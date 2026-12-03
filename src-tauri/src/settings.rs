@@ -106,6 +106,22 @@ pub enum PostProcessApiFormat {
     Anthropic,
 }
 
+/// An exact "when you hear `from`, write `to`" rule. `from` and `to` are the
+/// shape of upstream PR #1533; the other fields are fork-only and optional, so
+/// upstream builds ignore them.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct WordReplacement {
+    pub from: String,
+    pub to: String,
+    /// Apply only when the utterance is in this language (ISO code). None
+    /// applies in every language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// Match `from` only with its exact casing ("Bloomer" but not "bloomer").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub match_case: bool,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Type)]
 pub struct PostProcessProvider {
     pub id: String,
@@ -484,6 +500,10 @@ pub struct AppSettings {
     pub log_level: LogLevel,
     #[serde(default)]
     pub custom_words: Vec<String>,
+    /// Exact "when you hear X, write Y" rules, applied after fuzzy custom-word
+    /// correction. Same shape as upstream PR #1533.
+    #[serde(default)]
+    pub word_replacements: Vec<WordReplacement>,
     /// Master switch for the experimental Dictionary (deterministic
     /// wrong -> right corrections). See docs/DICTIONARY_DESIGN.md.
     #[serde(default)]
@@ -1089,6 +1109,7 @@ pub fn get_default_settings() -> AppSettings {
         debug_mode: false,
         log_level: default_log_level(),
         custom_words: Vec::new(),
+        word_replacements: Vec::new(),
         dictionary_enabled: false,
         dictionary_capture_enabled: false,
         dictionary_entries: Vec::new(),

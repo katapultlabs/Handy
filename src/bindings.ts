@@ -352,6 +352,14 @@ async updateCustomWords(words: string[]) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async updateWordReplacements(replacements: WordReplacement[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("update_word_replacements", { replacements }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeDictionaryEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_dictionary_enabled_setting", { enabled }) };
@@ -1318,6 +1326,11 @@ selected_channel?: number | null; clamshell_microphone?: string | null; selected
  */
 spoken_languages?: string[]; overlay_position?: OverlayPosition; debug_mode?: boolean; log_level?: LogLevel; custom_words?: string[]; 
 /**
+ * Exact "when you hear X, write Y" rules, applied after fuzzy custom-word
+ * correction. Same shape as upstream PR #1533.
+ */
+word_replacements?: WordReplacement[]; 
+/**
  * Master switch for the experimental Dictionary (deterministic
  * wrong -> right corrections). See docs/DICTIONARY_DESIGN.md.
  */
@@ -1865,6 +1878,21 @@ export type TranscriptionOutcome =
 export type TypingTool = "auto" | "wtype" | "kwtype" | "dotool" | "ydotool" | "xdotool"
 export type VadBackend = "silero" | "earshot"
 export type WindowsMicrophonePermissionStatus = { supported: boolean; overall_access: PermissionAccess; device_access: PermissionAccess; app_access: PermissionAccess; desktop_app_access: PermissionAccess }
+/**
+ * An exact "when you hear `from`, write `to`" rule. `from` and `to` are the
+ * shape of upstream PR #1533; the other fields are fork-only and optional, so
+ * upstream builds ignore them.
+ */
+export type WordReplacement = { from: string; to: string; 
+/**
+ * Apply only when the utterance is in this language (ISO code). None
+ * applies in every language.
+ */
+language?: string | null; 
+/**
+ * Match `from` only with its exact casing ("Bloomer" but not "bloomer").
+ */
+match_case: boolean }
 
 /** tauri-specta globals **/
 

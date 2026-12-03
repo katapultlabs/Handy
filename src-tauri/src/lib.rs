@@ -792,6 +792,7 @@ pub fn run(cli_args: CliArgs) {
             shortcut::delete_post_process_prompt,
             shortcut::set_post_process_selected_prompt,
             shortcut::update_custom_words,
+            shortcut::update_word_replacements,
             shortcut::change_dictionary_enabled_setting,
             shortcut::change_dictionary_capture_enabled_setting,
             commands::dictionary::list_dictionary_entries,
