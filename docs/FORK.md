@@ -132,7 +132,10 @@ and uploads it as a workflow artifact. Check the app with
 ## 3. Merging upstream
 
 Run `git merge upstream/main` into `main` (never rebase; the team builds
-from the branch). These conflicts repeat and have fixed answers:
+from the branch). The Claude Code skill `upstream-sync`
+(`.claude/skills/upstream-sync/SKILL.md`) has the full procedure: triage,
+merge, fit review, test build, release, and update check. It also has the
+locale merge script. These conflicts repeat and have fixed answers:
 
 - `src-tauri/tauri.conf.json` `version`: take the new upstream version
   and add `-katapult.1`. Set `wix.version` in
@@ -177,6 +180,7 @@ every upstream merge. Remove an item when upstream accepts it.
 | This document                                       | `docs/FORK.md`                                                                                                           | Never sent                                              |
 | Upstream plan and Discussion drafts                 | `docs/UPSTREAM.md`                                                                                                       | Never sent                                              |
 | Pointer to this document                            | `CLAUDE.md`, last line                                                                                                   | Never sent                                              |
+| Upstream sync skill                                 | `.claude/skills/upstream-sync/` (tracked with `git add -f`; upstream ignores `.claude/`)                                 | Never sent                                              |
 | Dictionary: store, matcher, learning, settings page | `src-tauri/src/dictionary*.rs`, `src/components/settings/dictionary/`                                                    | Not yet sent; needs a Discussion first (feature freeze) |
 | Correction notices in the overlay                   | `src-tauri/src/correction_notices.rs`, `src/overlay/`                                                                    | Part of the Dictionary pull request                     |
 | Learn from History edits                            | `src/components/settings/history/HistorySettings.tsx`, `commands/dictionary.rs`                                          | Follow-up to the Dictionary pull request                |
