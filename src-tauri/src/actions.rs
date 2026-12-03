@@ -843,6 +843,7 @@ impl ShortcutAction for TranscribeAction {
                     match transcription_result {
                         Ok(Transcription {
                             text: transcription,
+                            heard,
                             language,
                         }) => {
                             debug!(
@@ -917,6 +918,33 @@ impl ShortcutAction for TranscribeAction {
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
                             };
+
+                            // Fork: while the Debug playground has focus, the
+                            // text goes to it and is not pasted. It skips the
+                            // real learner and usage counts too.
+                            if crate::playground::current_route(&final_text)
+                                == crate::playground::Route::Playground
+                            {
+                                let _ = crate::dictionary_store::take_applied_rules();
+                                let trace = crate::playground::trace(
+                                    &get_settings(&ah),
+                                    heard,
+                                    final_text,
+                                    paste_language,
+                                    processed.post_processed_text.is_some(),
+                                );
+                                crate::playground::deliver(&ah, trace);
+                                notices::clear(&ah, NoticeSource::Dictation);
+                                utils::hide_recording_overlay(&ah);
+                                set_tray_state(&ah, TrayIconState::Idle);
+                                emit_transcription_complete(
+                                    &ah,
+                                    TranscriptionOutcome::Typed,
+                                    sample_count,
+                                    stop_time,
+                                );
+                                return;
+                            }
 
                             // Fork: what fuzzy correction would have changed
                             // becomes a suggestion, off the paste path.

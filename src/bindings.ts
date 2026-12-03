@@ -499,6 +499,63 @@ async benchState() : Promise<Result<BenchSnapshot, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * [`bench_apply`] for the playground: runs the model's text `heard` through
+ * the exact tier, filler removal, and normalization with the sandbox's
+ * rules, and says where each change landed.
+ */
+async benchApplyTraced(heard: string, language: string | null) : Promise<Result<BenchTraced, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_apply_traced", { heard, language }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Copies the sandbox's new Custom Words and word replacements into the real
+ * settings. A kept rule replaces a real one for the same heard words and
+ * language. This is the only bench command that writes real data; the
+ * playground calls it only on an explicit click.
+ */
+async benchKeep() : Promise<Result<BenchKept, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_keep") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Removes a Custom Word from the sandbox.
+ */
+async benchRemoveWord(word: string) : Promise<Result<BenchSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_remove_word", { word }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Removes a word replacement from the sandbox.
+ */
+async benchRemoveRule(rule: WordReplacement) : Promise<Result<BenchSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_remove_rule", { rule }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Turns playground mode on (one lease) or off. The playground calls it
+ * on focus, every few seconds while focused, and with `false` on blur
+ * and unmount.
+ */
+async playgroundSetActive(active: boolean) : Promise<void> {
+    await TAURI_INVOKE("playground_set_active", { active });
+},
 async getCorrectionNotice() : Promise<Result<CorrectionNoticeSnapshot, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_correction_notice") };
@@ -1298,6 +1355,7 @@ async dismissOverlayNotice() : Promise<void> {
 
 
 export const events = __makeEvents__<{
+dictationTrace: DictationTrace,
 historyUpdatePayload: HistoryUpdatePayload,
 noticesChanged: NoticesChanged,
 permissionHelperEvent: PermissionHelperEvent,
@@ -1308,6 +1366,7 @@ streamTextEvent: StreamTextEvent,
 transcriptionCompleteEvent: TranscriptionCompleteEvent,
 transcriptionJob: TranscriptionJob
 }>({
+dictationTrace: "dictation-trace",
 historyUpdatePayload: "history-update-payload",
 noticesChanged: "notices-changed",
 permissionHelperEvent: "permission-helper-event",
@@ -1490,6 +1549,10 @@ reason: string;
  */
 detail: string }
 /**
+ * What [`bench_keep`] copied into the real settings.
+ */
+export type BenchKept = { words: string[]; rules: WordReplacement[] }
+/**
  * A notice the overlay would show.
  */
 export type BenchNotice = { kind: CorrectionNoticeKind; entry_id: number; wrong: string; right: string; 
@@ -1581,6 +1644,12 @@ guard_language: string | null }
  * The sandbox as it is now.
  */
 export type BenchSnapshot = { rows: BenchRow[]; custom_words: string[]; word_replacements: WordReplacement[]; spoken_languages: string[]; learning_enabled: boolean }
+/**
+ * What the playground shows for a dictation: the text the pipeline writes
+ * for the model's text with the sandbox's words and rules, and each change
+ * as a span of that text.
+ */
+export type BenchTraced = { text: string; changes: TraceChange[] }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**
  * Script applied to Mandarin and Cantonese output. Traditional carries its region
@@ -1663,6 +1732,30 @@ day: string; dictations: number; words: number; rules_applied: number;
  * Edits the learner saw (History and capture).
  */
 corrections: number }
+/**
+ * A finished dictation that went to the playground instead of the paste.
+ */
+export type DictationTrace = { 
+/**
+ * The model's text, before any correction.
+ */
+heard: string; 
+/**
+ * The text the real pipeline would have pasted.
+ */
+text: string; 
+/**
+ * The spoken language, when known.
+ */
+language: string | null; 
+/**
+ * What changed `heard` into `text`, as spans of `text`.
+ */
+changes: TraceChange[]; 
+/**
+ * LLM post-processing rewrote the text.
+ */
+ai: boolean }
 /**
  * One learned pair, as the frontend sees it.
  */
@@ -2056,6 +2149,20 @@ export type StreamWorkKind = "transcribing" | "polishing"
  * and `Dark` force one of the two palettes Handy already ships.
  */
 export type Theme = "system" | "light" | "dark"
+/**
+ * One change in a dictation's text, in UTF-16 code units of that text, as
+ * JavaScript strings count.
+ */
+export type TraceChange = { start: number; end: number; heard: string; 
+/**
+ * Empty when the words were removed.
+ */
+wrote: string; 
+/**
+ * "word" (a Custom Word), "form" (a sounds-like form of a Custom
+ * Word), "rule" (another replacement), "fuzzy", or "ai".
+ */
+why: string }
 export type TranscribeAcceleratorSetting = "auto" | "cpu" | "gpu"
 /**
  * Emitted when a dictation finishes (not on cancel); onboarding uses it to measure speed.
