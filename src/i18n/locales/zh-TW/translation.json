@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "下一次聽寫",
           "focus_change": "焦點切換",
-          "idle": "閒置（5 秒）"
+          "idle": "閒置（30 秒）"
         },
         "replay": "重播",
         "captureOutcomes": {

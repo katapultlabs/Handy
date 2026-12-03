@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "Volgend dictaat",
           "focus_change": "Focuswissel",
-          "idle": "Inactiviteit (5 s)"
+          "idle": "Inactiviteit (30 s)"
         },
         "replay": "Afspelen",
         "captureOutcomes": {

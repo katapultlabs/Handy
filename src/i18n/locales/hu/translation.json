@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "Következő diktálás",
           "focus_change": "Fókuszváltás",
-          "idle": "Tétlenség (5 mp)"
+          "idle": "Tétlenség (30 mp)"
         },
         "replay": "Lejátszás",
         "captureOutcomes": {

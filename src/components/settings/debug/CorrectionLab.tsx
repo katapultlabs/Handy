@@ -367,8 +367,35 @@ const ReportView: React.FC<{ report: BenchReport }> = ({ report }) => {
               `${lab}.captureOutcomes.${report.capture.outcome}`,
               report.capture.outcome,
             )}
+            {report.capture.outcome === "learned" && (
+              <span className="ms-1 font-mono text-ink-3">
+                {t(
+                  `${lab}.closeReasons.${report.capture.close}`,
+                  report.capture.close,
+                )}
+              </span>
+            )}
           </div>
         </div>
+      )}
+      {report.rules.length > 0 && (
+        <ul
+          className="flex flex-wrap gap-2 text-xs"
+          data-testid="observation-rules"
+        >
+          {report.rules.map((rule) => (
+            <li
+              key={rule.rule}
+              title={rule.detail}
+              className={rule.fired ? "text-warning" : "text-ink-3"}
+            >
+              {t(`${lab}.gateNames.${rule.rule}`, rule.rule)}
+              {rule.fired && (
+                <span className="ms-1 font-mono">{rule.reason}</span>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
       {report.pairs.length === 0 && !report.learning_off && (
         <p className="text-xs text-ink-3">{t(`${lab}.noRuns`)}</p>

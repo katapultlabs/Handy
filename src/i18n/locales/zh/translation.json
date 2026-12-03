@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "下一次听写",
           "focus_change": "焦点切换",
-          "idle": "空闲（5 秒）"
+          "idle": "空闲（30 秒）"
         },
         "replay": "回放",
         "captureOutcomes": {

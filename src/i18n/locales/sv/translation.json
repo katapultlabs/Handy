@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "Nästa diktamen",
           "focus_change": "Fokusbyte",
-          "idle": "Inaktivitet (5 s)"
+          "idle": "Inaktivitet (30 s)"
         },
         "replay": "Spela upp",
         "captureOutcomes": {

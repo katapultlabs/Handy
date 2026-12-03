@@ -71,6 +71,7 @@ const report = (pair: BenchPair, source: string, id: string): BenchReport => ({
   custom_words: sandbox.custom_words,
   word_replacements: sandbox.word_replacements,
   capture: null,
+  rules: [],
 });
 
 const observe = (
@@ -242,13 +243,30 @@ mockIPC(
         return {
           ...result,
           capture: {
-            steps: snapshots.map((text) => ({
+            steps: snapshots.map((text, index) => ({
               observation: "edited",
               aligned: text,
+              at_ms: 950 * (index + 1),
             })),
             learned: snapshots[snapshots.length - 1] ?? null,
             outcome: "learned",
+            close: "stable",
+            close_at_ms: 950 * snapshots.length + 30000,
           },
+          rules: [
+            {
+              rule: "final",
+              fired: false,
+              reason: "stable",
+              detail: "closed by stable",
+            },
+            {
+              rule: "in_progress",
+              fired: true,
+              reason: "in_progress",
+              detail: "the caret stands on the word",
+            },
+          ],
         };
       }
       case "bench_act":

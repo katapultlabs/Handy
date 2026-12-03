@@ -1,0 +1,263 @@
+{
+  "about": "Invented capture traces for the observation rules (learning review 3.2, 4.4). Each step is one read of the pasted span: ms since the paste, the aligned text, and the caret (a character index into the text, \"outside\" when it left the pasted span, or absent when unknown: the judge then takes the end of the last change). close is how the anchor closed; close_at_ms when. expect: the decisions of the pairs joined with +, or drop. fired: the rules on the whole reading that found what they look for. Names and places are invented.",
+  "traces": [
+    {
+      "name": "recase of a first letter",
+      "language": "en",
+      "original": "Morning team, the deploy is done",
+      "steps": [
+        {
+          "at_ms": 1200,
+          "text": "orning team, the deploy is done",
+          "caret": 0
+        },
+        {
+          "at_ms": 1700,
+          "text": "morning team, the deploy is done",
+          "caret": 1
+        }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 8000,
+      "expect": "drop",
+      "fired": []
+    },
+    {
+      "name": "half-typed name over a phrase, then the next dictation",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        { "at_ms": 1000, "text": "open the S console" },
+        { "at_ms": 1400, "text": "open the Su console" },
+        { "at_ms": 1800, "text": "open the Sup console" },
+        { "at_ms": 2200, "text": "open the Supa console" }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 9000,
+      "expect": "hold",
+      "fired": ["in_progress"]
+    },
+    {
+      "name": "half-typed name over a real word, then the next dictation",
+      "language": "en",
+      "original": "we deploy on Versell every day",
+      "steps": [
+        { "at_ms": 1000, "text": "we deploy on V every day" },
+        { "at_ms": 1400, "text": "we deploy on Ve every day" },
+        { "at_ms": 1800, "text": "we deploy on Ver every day" },
+        { "at_ms": 2200, "text": "we deploy on Verc every day" }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 9000,
+      "expect": "hold_ask",
+      "fired": ["in_progress"]
+    },
+    {
+      "name": "pause to look up a spelling: text still for 30 s",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        { "at_ms": 1000, "text": "open the S console" },
+        { "at_ms": 1400, "text": "open the Su console" },
+        { "at_ms": 1800, "text": "open the Supa console" }
+      ],
+      "close": "stable",
+      "close_at_ms": 31800,
+      "expect": "hold",
+      "fired": ["in_progress"]
+    },
+    {
+      "name": "look up a spelling, come back, finish, move on",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        { "at_ms": 1000, "text": "open the S console" },
+        { "at_ms": 1400, "text": "open the Su console" },
+        { "at_ms": 1800, "text": "open the Supa console" },
+        { "at_ms": 20000, "text": "open the Supab console" },
+        { "at_ms": 20400, "text": "open the Supabas console" },
+        {
+          "at_ms": 20800,
+          "text": "open the Supabase console",
+          "caret": "outside"
+        }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 26000,
+      "expect": "act",
+      "fired": []
+    },
+    {
+      "name": "finished fix, caret moved to the end of the text",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        { "at_ms": 1000, "text": "open the Sup console" },
+        { "at_ms": 1400, "text": "open the Supaba console" },
+        { "at_ms": 1800, "text": "open the Supabase console", "caret": 25 }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 7000,
+      "expect": "act",
+      "fired": []
+    },
+    {
+      "name": "finished fix, caret left on the word",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        { "at_ms": 1000, "text": "open the Sup console" },
+        { "at_ms": 1400, "text": "open the Supaba console" },
+        { "at_ms": 1800, "text": "open the Supabase console" }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 7000,
+      "expect": "hold",
+      "fired": ["in_progress"]
+    },
+    {
+      "name": "next dictation right after the last keystroke",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        { "at_ms": 1000, "text": "open the Sup console" },
+        {
+          "at_ms": 1400,
+          "text": "open the Supabase console",
+          "caret": "outside"
+        }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 1700,
+      "expect": "hold",
+      "fired": ["still_typing"]
+    },
+    {
+      "name": "two fixes in one paste",
+      "language": "en",
+      "original": "we moved the super base tables and told Jonh Smyth about it",
+      "steps": [
+        {
+          "at_ms": 1000,
+          "text": "we moved the Supa tables and told Jonh Smyth about it"
+        },
+        {
+          "at_ms": 1400,
+          "text": "we moved the Supabase tables and told Jonh Smyth about it"
+        },
+        {
+          "at_ms": 5000,
+          "text": "we moved the Supabase tables and told Jonh Smi about it"
+        },
+        {
+          "at_ms": 5400,
+          "text": "we moved the Supabase tables and told Jonh Smith about it",
+          "caret": "outside"
+        }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 12000,
+      "expect": "act+hold_ask",
+      "fired": []
+    },
+    {
+      "name": "a rewrite of the sentence",
+      "language": "en",
+      "original": "the super base sync with jon went fine and the deploy was quick",
+      "steps": [
+        {
+          "at_ms": 1000,
+          "text": "the Supabase sync with jon went fine and the deploy was quick"
+        },
+        {
+          "at_ms": 3000,
+          "text": "the Supabase call with Jon went fine and the deploy was quick"
+        },
+        {
+          "at_ms": 6000,
+          "text": "the Supabase call with Jon went well and the release was quick",
+          "caret": "outside"
+        }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 12000,
+      "expect": "hold",
+      "fired": ["scope", "bulk"]
+    },
+    {
+      "name": "re-dictation or paste over a selection writes two words at once",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        {
+          "at_ms": 1500,
+          "text": "open the Supa Base console",
+          "caret": "outside"
+        }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 8000,
+      "expect": "hold",
+      "fired": ["bulk"]
+    },
+    {
+      "name": "one word pasted over a selection",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        {
+          "at_ms": 1500,
+          "text": "open the Supabase console",
+          "caret": "outside"
+        }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 8000,
+      "expect": "act",
+      "fired": []
+    },
+    {
+      "name": "a terminal that redraws its line",
+      "language": "en",
+      "original": "run the super base migration",
+      "steps": [
+        { "at_ms": 600, "text": "run the super base migration ✓ done" },
+        { "at_ms": 900, "text": "run the Supabase migration ✓ done in 2s" }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 9000,
+      "expect": "hold",
+      "fired": ["scope", "bulk"]
+    },
+    {
+      "name": "a fix typed, then undone (the undo restores two words at once)",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        { "at_ms": 1000, "text": "open the Supa console" },
+        { "at_ms": 2000, "text": "open the super base console" }
+      ],
+      "close": "next_dictation",
+      "close_at_ms": 8000,
+      "expect": "drop",
+      "fired": ["bulk"]
+    },
+    {
+      "name": "message sent: the field cleared after the fix",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        { "at_ms": 1000, "text": "open the Sup console" },
+        {
+          "at_ms": 1400,
+          "text": "open the Supabase console",
+          "caret": "outside"
+        }
+      ],
+      "close": "unknown",
+      "close_at_ms": 4000,
+      "expect": "hold",
+      "fired": ["final"]
+    }
+  ]
+}

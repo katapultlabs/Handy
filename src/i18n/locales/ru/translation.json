@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "Следующая диктовка",
           "focus_change": "Смена фокуса",
-          "idle": "Простой (5 с)"
+          "idle": "Простой (30 с)"
         },
         "replay": "Воспроизвести",
         "captureOutcomes": {

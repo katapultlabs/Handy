@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "Հաջորդ թելադրանքով",
           "focus_change": "Ֆոկուսի փոփոխությամբ",
-          "idle": "Անգործությամբ (5 վրկ)"
+          "idle": "Անգործությամբ (30 վրկ)"
         },
         "replay": "Վերարտադրել",
         "captureOutcomes": {

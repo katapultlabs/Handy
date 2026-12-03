@@ -1128,7 +1128,7 @@
         "closeReasons": {
           "next_dictation": "الإملاء التالي",
           "focus_change": "تغيير التركيز",
-          "idle": "الخمول (5 ث)"
+          "idle": "الخمول (30 ث)"
         },
         "replay": "إعادة تشغيل",
         "captureOutcomes": {

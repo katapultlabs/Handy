@@ -10,11 +10,11 @@
 //! notice or event. Only the debug-mode Correction lab card calls it.
 
 use crate::correction_notices::{CorrectionNoticeKind, NoticeRequest};
-use crate::dictionary::{Close, Decision, LearnedPair, RunTrace, Verdict};
-use crate::dictionary_capture::{replay, Replay, ReplayClose};
+use crate::dictionary::{Close, Decision, LearnedPair, RunTrace, Trajectory, Verdict};
+use crate::dictionary_capture::{replay, ReplayClose};
 use crate::dictionary_store::{
-    confirm, dictation_id, get_by_id, get_by_keys, list_rows, observe_edit_as, reject,
-    stored_dictations, DictionaryRow, Outcome, Scope,
+    confirm, dictation_id, get_by_id, get_by_keys, list_rows, observe_capture, observe_edit_as,
+    reject, stored_dictations, DictionaryRow, Outcome, Scope,
 };
 use crate::settings::{AppSettings, WordReplacement};
 use anyhow::{anyhow, Result};
@@ -33,7 +33,9 @@ const CLOCK_START: i64 = 1_700_000_000;
 pub struct BenchGate {
     /// Machine code: "diff", "shape", "charset", "truncation",
     /// "common_words", "contraction", "punctuation", "added_words", "fold",
-    /// "edit_distance", "sound", "verdict", or "dedupe".
+    /// "edit_distance", "sound", "verdict", "dedupe", "fragment", "target",
+    /// "heard", "decision", or, for a capture, the rules on the reading:
+    /// "final", "still_typing", "in_progress", "bulk", "scope".
     pub gate: String,
     pub passed: bool,
     /// Machine code of the outcome, e.g. "ok", "artifact", "cut_start".
@@ -105,6 +107,8 @@ pub struct BenchCaptureStep {
     /// "unchanged", "edited", "cleared", or "unresolved".
     pub observation: String,
     pub aligned: Option<String>,
+    /// Milliseconds since the paste.
+    pub at_ms: u32,
 }
 
 /// What a replayed capture anchor did before it reached the learner.
@@ -115,6 +119,25 @@ pub struct BenchCapture {
     pub learned: Option<String>,
     /// "learned", "nothing_waiting", or "dropped".
     pub outcome: String,
+    /// How the anchor closed: "next_dictation" or "stable" (final), or
+    /// "unknown".
+    pub close: String,
+    /// When the anchor closed, in milliseconds since the paste.
+    pub close_at_ms: u32,
+}
+
+/// One rule on the whole observation: Final, Scope, Still typing, In
+/// progress, or Bulk (capture only).
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchRule {
+    /// "final", "scope", "still_typing", "in_progress", or "bulk".
+    pub rule: String,
+    /// The rule found what it looks for: the pairs are held at most.
+    pub fired: bool,
+    /// Machine code of the outcome.
+    pub reason: String,
+    /// English debug text.
+    pub detail: String,
 }
 
 /// Everything one observation did in the sandbox.
@@ -137,6 +160,9 @@ pub struct BenchReport {
     pub custom_words: Vec<String>,
     pub word_replacements: Vec<WordReplacement>,
     pub capture: Option<BenchCapture>,
+    /// The rules on the whole observation; empty unless the source is
+    /// capture.
+    pub rules: Vec<BenchRule>,
 }
 
 /// One learning row of the sandbox.
@@ -271,7 +297,7 @@ impl Sandbox {
         close: Close,
     ) -> Result<BenchReport> {
         self.observe_with(
-            original, corrected, source, dictation, language, close, None,
+            original, corrected, source, dictation, language, close, None, None,
         )
     }
 
@@ -284,6 +310,7 @@ impl Sandbox {
         dictation: Option<&str>,
         language: Option<&str>,
         close: Close,
+        trajectory: Option<&Trajectory>,
         capture: Option<BenchCapture>,
     ) -> Result<BenchReport> {
         if !matches!(source, "history" | "capture" | "fuzzy") {
@@ -301,9 +328,14 @@ impl Sandbox {
 
         let (outcome, pairs, before) = self.mutate(|conn, settings, now| {
             let words_before = settings.custom_words.clone();
-            let outcome = observe_edit_as(
-                conn, settings, original, corrected, source, language, close, &dictation, now,
-            )?;
+            let outcome = match trajectory {
+                Some(trajectory) => observe_capture(
+                    conn, settings, original, trajectory, language, close, &dictation, now,
+                )?,
+                None => observe_edit_as(
+                    conn, settings, original, corrected, source, language, close, &dictation, now,
+                )?,
+            };
             // The traces the learner itself recorded, so the lab shows
             // exactly what it decided.
             let pairs = outcome
@@ -338,6 +370,16 @@ impl Sandbox {
             custom_words: after.custom_words.clone(),
             word_replacements: after.word_replacements.clone(),
             capture,
+            rules: outcome
+                .rules
+                .iter()
+                .map(|rule| BenchRule {
+                    rule: rule.rule.to_string(),
+                    fired: rule.fired,
+                    reason: rule.reason.to_string(),
+                    detail: rule.detail.clone(),
+                })
+                .collect(),
         })
     }
 
@@ -363,12 +405,14 @@ impl Sandbox {
             custom_words: self.settings.custom_words.clone(),
             word_replacements: self.settings.word_replacements.clone(),
             capture,
+            rules: Vec::new(),
         }
     }
 
     /// Replays a capture anchor: `pasted` lands in an empty field, each
     /// snapshot is the field after one edit step, and the anchor closes by
-    /// `close`. What the anchor hands over is learned as source "capture".
+    /// `close`. When the anchor judges, the learner gets its snapshots and
+    /// close, as source "capture", exactly as the real anchor hands them.
     pub fn capture(
         &mut self,
         pasted: &str,
@@ -377,33 +421,40 @@ impl Sandbox {
         dictation: Option<&str>,
         language: Option<&str>,
     ) -> Result<BenchReport> {
-        let Replay {
-            steps,
-            learned,
-            outcome,
-            close: read,
-        } = replay(pasted, snapshots, close);
+        let replay = replay(pasted, snapshots, close);
         let capture = BenchCapture {
-            steps: steps
-                .into_iter()
+            steps: replay
+                .steps
+                .iter()
                 .map(|step| BenchCaptureStep {
                     observation: step.observation.to_string(),
-                    aligned: step.aligned,
+                    aligned: step.aligned.clone(),
+                    at_ms: step.at_ms.min(u32::MAX as u64) as u32,
                 })
                 .collect(),
-            learned: learned.clone(),
-            outcome: outcome.to_string(),
+            learned: replay.learned().map(str::to_string),
+            outcome: replay.outcome.to_string(),
+            close: replay.close.code().to_string(),
+            close_at_ms: replay.close_at_ms.min(u32::MAX as u64) as u32,
         };
-        match learned {
-            Some(corrected) => self.observe_with(
-                pasted.trim_end(),
-                corrected.trim(),
-                "capture",
-                dictation,
-                language,
-                read,
-                Some(capture),
-            ),
+        match replay.learned() {
+            Some(corrected) => {
+                let trajectory = Trajectory {
+                    snapshots: &replay.snapshots,
+                    close_at_ms: replay.close_at_ms,
+                    from_paste: replay.from_paste,
+                };
+                self.observe_with(
+                    pasted.trim_end(),
+                    corrected,
+                    "capture",
+                    dictation,
+                    language,
+                    replay.close,
+                    Some(&trajectory),
+                    Some(capture),
+                )
+            }
             None => {
                 let id = dictation
                     .map(str::to_string)
@@ -699,23 +750,28 @@ impl BenchState {
     }
 }
 
-/// How a directly observed edit was read: only "next_dictation" is final.
+/// How a directly observed edit was read: "next_dictation" and "stable" are
+/// final. "idle" (the playground's short pause) and "focus_change" may be
+/// mid-edit.
 pub fn parse_read(close: Option<&str>) -> Result<Close> {
     match close {
         None => Ok(Close::Unknown),
-        Some(close) => Ok(match parse_close(close)? {
-            ReplayClose::NextDictation => Close::NextDictation,
-            _ => Close::Unknown,
-        }),
+        Some("next_dictation" | "next_dictation_now") => Ok(Close::NextDictation),
+        Some("stable") => Ok(Close::Stable),
+        Some("idle" | "focus_change") => Ok(Close::Unknown),
+        Some(other) => Err(anyhow!("unknown close reason {other:?}")),
     }
 }
 
-/// Parses a capture close reason.
+/// Parses a capture replay's close reason. "idle" and "stable" both let the
+/// text stand still until the stable close; "next_dictation_now" starts the
+/// next dictation right after the last edit step.
 pub fn parse_close(close: &str) -> Result<ReplayClose> {
     match close {
         "next_dictation" => Ok(ReplayClose::NextDictation),
+        "next_dictation_now" => Ok(ReplayClose::NextDictationAtOnce),
         "focus_change" => Ok(ReplayClose::FocusChange),
-        "idle" => Ok(ReplayClose::Idle),
+        "idle" | "stable" => Ok(ReplayClose::Idle),
         other => Err(anyhow!("unknown close reason {other:?}")),
     }
 }
@@ -1057,8 +1113,9 @@ mod tests {
         let capture = report.capture.as_ref().unwrap();
         assert_eq!(capture.outcome, "learned");
         assert_eq!(capture.learned.as_deref(), Some("we use Katapult daily"));
-        // Learned at the idle close: maybe mid-edit, and a name over a word
+        // Judged after 30 s of still text: final, but a name over a word
         // people say, so it is held until a repeat asks.
+        assert_eq!(capture.close, "stable");
         assert_eq!(pair(&report, "catapult").state, "held_ask");
 
         let report = sandbox
@@ -1066,6 +1123,68 @@ mod tests {
             .unwrap();
         assert_eq!(report.capture.unwrap().outcome, "nothing_waiting");
         assert!(report.pairs.is_empty());
+    }
+
+    fn fired(report: &BenchReport) -> Vec<&str> {
+        report
+            .rules
+            .iter()
+            .filter(|r| r.fired)
+            .map(|r| r.rule.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_replayed_half_typed_name_is_held_and_the_lab_says_why() {
+        let pasted = "open the super base console";
+        let half: Vec<String> = [
+            "open the S console",
+            "open the Su console",
+            "open the Supa console",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut sandbox = Sandbox::new(None).unwrap();
+        let report = sandbox
+            .capture(pasted, &half, ReplayClose::NextDictation, Some("d1"), None)
+            .unwrap();
+        let capture = report.capture.as_ref().unwrap();
+        assert_eq!(capture.close, "next_dictation");
+        assert_eq!(
+            capture.steps.iter().map(|s| s.at_ms).collect::<Vec<_>>(),
+            [950, 1900, 2850, 6850],
+            "three typed reads and the read at the next dictation"
+        );
+        let p = pair(&report, "super base");
+        assert_eq!(
+            (p.decision.as_deref(), p.state.as_str()),
+            (Some("hold"), "held")
+        );
+        assert_eq!(p.sees, "nothing");
+        assert!(p.gates.iter().any(|g| g.gate == "in_progress" && !g.passed));
+        assert_eq!(fired(&report), ["in_progress"]);
+        assert!(report.notices.is_empty() && report.rules_added.is_empty());
+
+        // The finished name, with the next dictation right after the last
+        // keystroke: still typing.
+        let done: Vec<String> = ["open the Supa console", "open the Supabase console"]
+            .map(String::from)
+            .to_vec();
+        let report = sandbox
+            .capture(
+                pasted,
+                &done,
+                ReplayClose::NextDictationAtOnce,
+                Some("d2"),
+                None,
+            )
+            .unwrap();
+        assert!(
+            fired(&report).contains(&"still_typing"),
+            "{:?}",
+            report.rules
+        );
+        assert_eq!(pair(&report, "super base").state, "held");
     }
 
     #[test]

@@ -31,8 +31,9 @@ pub async fn bench_reset(
 
 /// Learns from one edit in the sandbox and explains every step.
 /// `source` is "history", "capture", or "fuzzy". `close` is how a capture
-/// was read: "next_dictation" is final; "focus_change", "idle", or none
-/// may be mid-edit. A History edit is always final.
+/// was read: "next_dictation" and "stable" are final; "focus_change",
+/// "idle", or none may be mid-edit. A History edit is always final. With no
+/// snapshots, only the Final and Scope rules can apply.
 #[tauri::command]
 #[specta::specta]
 pub async fn bench_observe(
@@ -61,7 +62,10 @@ pub async fn bench_observe(
 
 /// Replays a capture anchor in the sandbox: `pasted` lands in an empty
 /// field, each snapshot is the field after one edit step, and the anchor
-/// closes by `close` ("next_dictation", "focus_change", or "idle").
+/// closes by `close`: "next_dictation" (a few seconds later),
+/// "next_dictation_now" (right after the last step), "focus_change" (read
+/// once, then 30 s of still text), or "idle" (30 s of still text). The
+/// report shows the snapshots, the close, and the rules on the reading.
 #[tauri::command]
 #[specta::specta]
 pub async fn bench_capture(

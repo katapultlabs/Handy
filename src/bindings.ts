@@ -453,8 +453,9 @@ async benchReset(seedFromSettings: boolean) : Promise<Result<BenchSnapshot, stri
 /**
  * Learns from one edit in the sandbox and explains every step.
  * `source` is "history", "capture", or "fuzzy". `close` is how a capture
- * was read: "next_dictation" is final; "focus_change", "idle", or none
- * may be mid-edit. A History edit is always final.
+ * was read: "next_dictation" and "stable" are final; "focus_change",
+ * "idle", or none may be mid-edit. A History edit is always final. With no
+ * snapshots, only the Final and Scope rules can apply.
  */
 async benchObserve(original: string, corrected: string, source: string, dictationId: string | null, language: string | null, close: string | null) : Promise<Result<BenchReport, string>> {
     try {
@@ -467,7 +468,10 @@ async benchObserve(original: string, corrected: string, source: string, dictatio
 /**
  * Replays a capture anchor in the sandbox: `pasted` lands in an empty
  * field, each snapshot is the field after one edit step, and the anchor
- * closes by `close` ("next_dictation", "focus_change", or "idle").
+ * closes by `close`: "next_dictation" (a few seconds later),
+ * "next_dictation_now" (right after the last step), "focus_change" (read
+ * once, then 30 s of still text), or "idle" (30 s of still text). The
+ * report shows the snapshots, the close, and the rules on the reading.
  */
 async benchCapture(snapshots: string[], close: string, pasted: string, dictationId: string | null, language: string | null) : Promise<Result<BenchReport, string>> {
     try {
@@ -1533,7 +1537,16 @@ learned: string | null;
 /**
  * "learned", "nothing_waiting", or "dropped".
  */
-outcome: string }
+outcome: string; 
+/**
+ * How the anchor closed: "next_dictation" or "stable" (final), or
+ * "unknown".
+ */
+close: string; 
+/**
+ * When the anchor closed, in milliseconds since the paste.
+ */
+close_at_ms: number }
 /**
  * One snapshot of a replayed capture.
  */
@@ -1541,7 +1554,11 @@ export type BenchCaptureStep = {
 /**
  * "unchanged", "edited", "cleared", or "unresolved".
  */
-observation: string; aligned: string | null }
+observation: string; aligned: string | null; 
+/**
+ * Milliseconds since the paste.
+ */
+at_ms: number }
 /**
  * One gate a changed run went through.
  */
@@ -1549,7 +1566,9 @@ export type BenchGate = {
 /**
  * Machine code: "diff", "shape", "charset", "truncation",
  * "common_words", "contraction", "punctuation", "added_words", "fold",
- * "edit_distance", "sound", "verdict", or "dedupe".
+ * "edit_distance", "sound", "verdict", "dedupe", "fragment", "target",
+ * "heard", "decision", or, for a capture, the rules on the reading:
+ * "final", "still_typing", "in_progress", "bulk", "scope".
  */
 gate: string; passed: boolean; 
 /**
@@ -1639,7 +1658,12 @@ language: string | null; pairs: BenchPair[]; reverted: BenchRevert[];
 /**
  * Every notice, in queue order.
  */
-notices: BenchNotice[]; words_added: string[]; words_removed: string[]; rules_added: WordReplacement[]; rules_removed: WordReplacement[]; custom_words: string[]; word_replacements: WordReplacement[]; capture: BenchCapture | null }
+notices: BenchNotice[]; words_added: string[]; words_removed: string[]; rules_added: WordReplacement[]; rules_removed: WordReplacement[]; custom_words: string[]; word_replacements: WordReplacement[]; capture: BenchCapture | null; 
+/**
+ * The rules on the whole observation; empty unless the source is
+ * capture.
+ */
+rules: BenchRule[] }
 /**
  * A learned rule the edit put back to what was heard.
  */
@@ -1652,6 +1676,27 @@ export type BenchRow = { entry: DictionaryRow; dictations: string[];
  * The guard language of the last Ask notice for this row.
  */
 guard_language: string | null }
+/**
+ * One rule on the whole observation: Final, Scope, Still typing, In
+ * progress, or Bulk (capture only).
+ */
+export type BenchRule = { 
+/**
+ * "final", "scope", "still_typing", "in_progress", or "bulk".
+ */
+rule: string; 
+/**
+ * The rule found what it looks for: the pairs are held at most.
+ */
+fired: boolean; 
+/**
+ * Machine code of the outcome.
+ */
+reason: string; 
+/**
+ * English debug text.
+ */
+detail: string }
 /**
  * The sandbox as it is now.
  */

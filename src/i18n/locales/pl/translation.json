@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "Następne dyktowanie",
           "focus_change": "Zmianę fokusu",
-          "idle": "Bezczynność (5 s)"
+          "idle": "Bezczynność (30 s)"
         },
         "replay": "Odtwórz",
         "captureOutcomes": {

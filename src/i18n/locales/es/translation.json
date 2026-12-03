@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "Siguiente dictado",
           "focus_change": "Cambio de foco",
-          "idle": "Inactividad (5 s)"
+          "idle": "Inactividad (30 s)"
         },
         "replay": "Reproducir",
         "captureOutcomes": {

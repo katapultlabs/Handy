@@ -1120,7 +1120,7 @@
         "closeReasons": {
           "next_dictation": "다음 받아쓰기",
           "focus_change": "포커스 변경",
-          "idle": "유휴(5초)"
+          "idle": "유휴(30초)"
         },
         "replay": "재생",
         "captureOutcomes": {

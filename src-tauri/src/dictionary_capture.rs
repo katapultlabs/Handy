@@ -1,23 +1,31 @@
 //! In-place dictionary capture (macOS). Handy learns corrections from edits
 //! the user makes to pasted text in the target application.
 //!
-//! This implements `docs/DICTIONARY_DESIGN.md` sections 7.3 and 16.3:
+//! This implements `docs/DICTIONARY_DESIGN.md` sections 7.3 and 16.3, with
+//! the observation rules of the learning review (section 3.5):
 //!
 //! - **Snapshot**, just before the paste. Read the focused AX element and the
 //!   caret position. This runs on a dedicated AX thread with a 100 ms budget.
 //!   The paste never waits longer. On timeout, capture skips this dictation.
 //!   The snapshot never reads field content.
-//! - **Check**, later. Read a bounded window around the anchor with
+//! - **Reads**, later. Read a bounded window around the anchor with
 //!   `AXStringForRange`, or a truncated `AXValue` read when the application
-//!   does not support it. Conservatively align the edited paste inside that
-//!   window, then feed only the aligned text through the same conservative
-//!   learning classifier as History edits.
-//! - **Triggers**: `AXValueChanged` notifications on the anchored element,
-//!   debounced on the AX thread, read the edit. Applications that do not
-//!   expose that notification get an anchor-scoped bounded fallback check.
-//! - **Learning** waits for the anchor to close: the next dictation, focus
-//!   leaving the field, the field being cleared, or 5 s without a change.
-//!   A pause mid-edit is never learned. Anchors expire after 180 s.
+//!   does not support it, and the caret. Conservatively align the edited
+//!   paste inside that window. Each new aligned text is kept in memory as a
+//!   snapshot (time, text, caret), at most 32 per anchor. Snapshots never
+//!   reach disk or the log.
+//! - **Triggers**: `AXValueChanged` notifications on the anchored element
+//!   read the field once the burst settles, and at least every 400 ms while
+//!   it goes on, so typing leaves intermediate states. Applications that do
+//!   not expose that notification get an anchor-scoped bounded fallback
+//!   read.
+//! - **Judging** happens when the anchor closes: the next dictation, or the
+//!   text standing still for 30 s. Both are final reads. The field being
+//!   cleared or the anchor expiring (180 s) judges as not final. Focus
+//!   leaving the field reads once and keeps the anchor. The learner gets the
+//!   snapshots and the close, and its Final, Still typing, In progress,
+//!   Bulk, and Scope rules decide (`dictionary::judge`). The anchor stays
+//!   after a judgement, so a second fix in the same paste is seen too.
 //!
 //! Every AX call happens on the dedicated thread with per-element messaging
 //! timeouts. An unresponsive target application can never stall dictation.
@@ -27,6 +35,7 @@
 // other platforms see them as dead code.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
+use crate::dictionary::{Caret, Close, Snapshot, Trajectory, STABLE_CLOSE_MS};
 use std::cell::RefCell;
 use tauri::AppHandle;
 
@@ -47,16 +56,18 @@ const SNAPSHOT_BUDGET_MS: u64 = 100;
 const ANCHOR_TTL_SECS: u64 = 180;
 /// Wait for a burst of AX value notifications to settle before reading. The
 /// observer callback itself never reads field text.
-const EDIT_DEBOUNCE_MS: u64 = 400;
-/// A safely aligned edit is learned only when the anchor closes. Without a
-/// next dictation or a focus change, 5 s with no change close it: a pause in
-/// a multi-step edit is shorter, and the edit is the person's final answer.
-const IDLE_CLOSE_MS: u64 = 5_000;
-/// While an edit waits, check this often whether focus left the field.
+const EDIT_DEBOUNCE_MS: u64 = 250;
+/// While notifications keep coming, read at least this often, so a typed
+/// word leaves intermediate states and a paste does not (the Bulk rule).
+const SAMPLE_MAX_WAIT_MS: u64 = 400;
+/// While an edit waits to be judged, check this often whether focus left
+/// the field.
 const FOCUS_CHECK_MS: u64 = 500;
 /// Only applications without AX value notifications use this active-anchor
 /// fallback. It stops with the anchor and never runs while capture is idle.
 const FALLBACK_CHECK_MS: u64 = 750;
+/// Snapshots kept per anchor; older ones are dropped first.
+const MAX_SNAPSHOTS: usize = 32;
 /// The channel cannot wake a CFRunLoop directly. Short run-loop slices keep
 /// the pre-paste snapshot response well inside its 100 ms caller budget.
 const RUN_LOOP_SLICE_MS: u64 = 50;
@@ -78,7 +89,11 @@ const MAX_END_EXTENSION_CHARS: usize = 48;
 #[derive(Debug, PartialEq, Eq)]
 enum SettledObservation {
     Unchanged,
-    Edited(String),
+    /// The aligned, trimmed span and where the caret stands in it.
+    Edited {
+        text: String,
+        caret: Caret,
+    },
     Cleared,
     Unresolved,
     Unavailable,
@@ -87,33 +102,56 @@ enum SettledObservation {
 #[derive(Debug, PartialEq, Eq)]
 enum TemporalAction {
     Read,
-    ConfirmRead,
     /// See whether focus is still on the anchored field.
     CheckFocus,
-    Learn(String),
+    /// Hand the snapshots to the learner. With `then_drop`, the anchor ends.
+    Judge {
+        close: Close,
+        then_drop: bool,
+    },
     Drop,
 }
 
 /// Pure timing/state model for one capture anchor. `Instant`s are supplied by
-/// the caller, so notification coalescing and finalization are unit-testable
+/// the caller, so notification coalescing and closing are unit-testable
 /// without Accessibility or wall-clock sleeps.
 struct CaptureTemporalState {
     observer_supported: bool,
+    /// When the paste happened; snapshot times count from here.
+    start: std::time::Instant,
+    /// The pasted text, trimmed: a read showing it again is no edit.
+    pasted: String,
     next_read: Option<std::time::Instant>,
-    confirm_at: Option<std::time::Instant>,
+    /// The first notification not yet read.
+    burst_start: Option<std::time::Instant>,
+    /// When the text will have stood still for [`STABLE_CLOSE_MS`].
+    stable_at: Option<std::time::Instant>,
     focus_check_at: Option<std::time::Instant>,
-    last_safe_edit: Option<String>,
+    snapshots: Vec<Snapshot>,
+    /// No snapshot was dropped: the first one follows the paste.
+    from_paste: bool,
+    /// The newest read could not be aligned: the last snapshot may not be
+    /// what the field holds now.
+    unresolved: bool,
+    /// The text of the last judgement, so the same text is not judged twice.
+    judged: Option<String>,
 }
 
 impl CaptureTemporalState {
-    fn new(now: std::time::Instant, observer_supported: bool) -> Self {
+    fn new(now: std::time::Instant, observer_supported: bool, pasted: &str) -> Self {
         Self {
             observer_supported,
+            start: now,
+            pasted: pasted.trim().to_string(),
             next_read: (!observer_supported)
                 .then_some(now + std::time::Duration::from_millis(FALLBACK_CHECK_MS)),
-            confirm_at: None,
+            burst_start: None,
+            stable_at: None,
             focus_check_at: None,
-            last_safe_edit: None,
+            snapshots: Vec::new(),
+            from_paste: true,
+            unresolved: false,
+            judged: None,
         }
     }
 
@@ -122,130 +160,173 @@ impl CaptureTemporalState {
         // but never deliver value notifications. The first callback confirms
         // the event path and turns off repeated fallback reads.
         self.observer_supported = true;
-        self.next_read = Some(now + std::time::Duration::from_millis(EDIT_DEBOUNCE_MS));
-        // Preserve a previously observed safe edit until the new value can be
-        // classified. A subsequent clear can then finalize that correction.
-        self.confirm_at = None;
+        let burst = *self.burst_start.get_or_insert(now);
+        let settled = now + std::time::Duration::from_millis(EDIT_DEBOUNCE_MS);
+        let sampled = burst + std::time::Duration::from_millis(SAMPLE_MAX_WAIT_MS);
+        self.next_read = Some(settled.min(sampled));
     }
 
     fn next_deadline(&self) -> Option<std::time::Instant> {
-        [self.next_read, self.confirm_at, self.focus_check_at]
+        [self.next_read, self.stable_at, self.focus_check_at]
             .into_iter()
             .flatten()
             .min()
     }
 
+    /// The last snapshot, when it holds an edit not judged yet.
+    fn pending(&self) -> Option<&Snapshot> {
+        self.snapshots
+            .last()
+            .filter(|snap| snap.text != self.pasted)
+            .filter(|snap| self.judged.as_deref() != Some(snap.text.as_str()))
+    }
+
     fn due_action(&mut self, now: std::time::Instant) -> Option<TemporalAction> {
         if self.next_read.is_some_and(|deadline| deadline <= now) {
             self.next_read = None;
+            self.burst_start = None;
             return Some(TemporalAction::Read);
         }
-        if self.confirm_at.is_some_and(|deadline| deadline <= now) {
-            self.confirm_at = None;
-            if self.observer_supported {
-                return self.last_safe_edit.take().map(TemporalAction::Learn);
+        if self.stable_at.is_some_and(|deadline| deadline <= now) {
+            self.stable_at = None;
+            self.focus_check_at = None;
+            if self.pending().is_some() && !self.unresolved {
+                return Some(TemporalAction::Judge {
+                    close: Close::Stable,
+                    then_drop: false,
+                });
             }
-            // A fallback read has no event stream proving that the value stayed
-            // stable. Re-read before learning instead of trusting the cached
-            // candidate across this confirmation window.
-            return self
-                .last_safe_edit
-                .as_ref()
-                .map(|_| TemporalAction::ConfirmRead);
+            return None;
         }
         if self.focus_check_at.is_some_and(|deadline| deadline <= now) {
             self.focus_check_at = None;
-            return self
-                .last_safe_edit
-                .as_ref()
-                .map(|_| TemporalAction::CheckFocus);
+            return self.pending().map(|_| TemporalAction::CheckFocus);
         }
         None
     }
 
     /// Focus is still on the field: check again later while an edit waits.
     fn focus_unchanged(&mut self, now: std::time::Instant) {
-        if self.last_safe_edit.is_some() {
+        if self.pending().is_some() {
             self.focus_check_at = Some(now + std::time::Duration::from_millis(FOCUS_CHECK_MS));
         }
+    }
+
+    /// Focus left the field and the caller read it once: keep the anchor
+    /// and its snapshots, and stop checking focus until the text changes.
+    fn focus_left(&mut self) {
+        self.focus_check_at = None;
+    }
+
+    fn push(&mut self, now: std::time::Instant, text: String, caret: Caret) {
+        if self.snapshots.len() == MAX_SNAPSHOTS {
+            self.snapshots.remove(0);
+            self.from_paste = false;
+        }
+        self.snapshots.push(Snapshot {
+            at_ms: now.saturating_duration_since(self.start).as_millis() as u64,
+            text,
+            caret,
+        });
     }
 
     fn observed(
         &mut self,
         now: std::time::Instant,
         observation: SettledObservation,
-        confirming: bool,
     ) -> Option<TemporalAction> {
         if !self.observer_supported {
             self.next_read = Some(now + std::time::Duration::from_millis(FALLBACK_CHECK_MS));
         }
         match observation {
             SettledObservation::Unchanged => {
-                // The user reverted the correction, or this is the initial
-                // paste notification. Do not retain an older candidate.
-                self.last_safe_edit = None;
-                self.confirm_at = None;
+                // The person put the paste back, or this is the paste's own
+                // notification: nothing waits to be judged.
+                self.unresolved = false;
+                if self.snapshots.last().is_some_and(|s| s.text != self.pasted) {
+                    let pasted = self.pasted.clone();
+                    self.push(now, pasted, Caret::Unknown);
+                }
+                self.stable_at = None;
                 self.focus_check_at = None;
                 None
             }
-            SettledObservation::Edited(corrected) => {
-                let same = self
-                    .last_safe_edit
-                    .as_deref()
-                    .is_some_and(|candidate| candidate == corrected.as_str());
-                if same && confirming {
-                    self.last_safe_edit = None;
-                    self.confirm_at = None;
-                    self.focus_check_at = None;
-                    return Some(TemporalAction::Learn(corrected));
+            SettledObservation::Edited { text, caret } => {
+                self.unresolved = false;
+                match self.snapshots.last_mut() {
+                    // The same text: only the caret may have moved.
+                    Some(last) if last.text == text => last.caret = caret,
+                    _ => {
+                        self.push(now, text, caret);
+                        self.stable_at =
+                            Some(now + std::time::Duration::from_millis(STABLE_CLOSE_MS));
+                        self.focus_check_at =
+                            Some(now + std::time::Duration::from_millis(FOCUS_CHECK_MS));
+                    }
                 }
-                if same && self.confirm_at.is_some() {
-                    // A fallback re-read of the same value is no new edit:
-                    // the idle window keeps running.
-                    return None;
+                if self.stable_at.is_none() && self.pending().is_some() {
+                    // A read after an unaligned one shows the text again.
+                    self.stable_at = Some(now + std::time::Duration::from_millis(STABLE_CLOSE_MS));
                 }
-                // A different safely aligned value means editing continued.
-                // Replace the candidate and restart its idle window.
-                self.last_safe_edit = Some(corrected);
-                self.confirm_at = Some(now + std::time::Duration::from_millis(IDLE_CLOSE_MS));
-                self.focus_check_at = Some(now + std::time::Duration::from_millis(FOCUS_CHECK_MS));
                 None
             }
-            SettledObservation::Cleared => self
-                .last_safe_edit
-                .take()
-                .map(TemporalAction::Learn)
-                .or(Some(TemporalAction::Drop)),
+            SettledObservation::Cleared => match self.pending() {
+                // The field was emptied (a message sent, say): the edit before
+                // it is judged, but not as a final read.
+                Some(_) if !self.unresolved => Some(TemporalAction::Judge {
+                    close: Close::Unknown,
+                    then_drop: true,
+                }),
+                _ => Some(TemporalAction::Drop),
+            },
             SettledObservation::Unresolved => {
-                // Do not auto-learn after a newer value that cannot be aligned.
-                // Keep the last safely observed span only so a later explicit
-                // clear can finalize that already-observed correction.
-                self.confirm_at = None;
+                // Do not judge after a newer value that cannot be aligned:
+                // the last snapshot may not be what the field holds.
+                self.unresolved = true;
+                self.stable_at = None;
                 None
             }
             SettledObservation::Unavailable => Some(TemporalAction::Drop),
         }
     }
 
-    fn learning_rejected(&mut self) {
-        self.last_safe_edit = None;
-        self.confirm_at = None;
+    /// The anchor closes now, after one last read: judge the edit that
+    /// waits, if any. A close right after a read that could not be aligned
+    /// is not final.
+    fn close_now(&mut self, close: Close, then_drop: bool) -> Option<TemporalAction> {
+        self.stable_at = None;
         self.focus_check_at = None;
+        self.pending()?;
+        Some(TemporalAction::Judge {
+            close: if self.unresolved {
+                Close::Unknown
+            } else {
+                close
+            },
+            then_drop,
+        })
     }
 
-    /// The anchor closes now (next dictation, focus left): the waiting edit,
-    /// if any, is final.
-    fn close(&mut self) -> Option<TemporalAction> {
-        self.confirm_at = None;
-        self.focus_check_at = None;
-        self.last_safe_edit.take().map(TemporalAction::Learn)
+    /// What the learner gets: the snapshots and when the anchor closed.
+    fn trajectory(&self, now: std::time::Instant) -> Trajectory<'_> {
+        Trajectory {
+            snapshots: &self.snapshots,
+            close_at_ms: now.saturating_duration_since(self.start).as_millis() as u64,
+            from_paste: self.from_paste,
+        }
+    }
+
+    /// The pending text was judged.
+    fn mark_judged(&mut self) {
+        self.judged = self.snapshots.last().map(|snap| snap.text.clone());
     }
 
     fn cancel(&mut self) {
         self.next_read = None;
-        self.confirm_at = None;
+        self.burst_start = None;
+        self.stable_at = None;
         self.focus_check_at = None;
-        self.last_safe_edit = None;
+        self.snapshots.clear();
     }
 }
 
@@ -364,8 +445,14 @@ fn align_captured_edit(pasted: &str, window: &str, expected_start_u16: usize) ->
 }
 
 /// What one read of the anchored field shows, from the text read around the
-/// anchor. `expected_start_u16` is where the paste starts in `window`.
-fn settle_window(pasted: &str, window: &str, expected_start_u16: usize) -> SettledObservation {
+/// anchor. `expected_start_u16` is where the paste starts in `window`, and
+/// `caret_u16` where the caret stands in it, when known.
+fn settle_window(
+    pasted: &str,
+    window: &str,
+    expected_start_u16: usize,
+    caret_u16: Option<usize>,
+) -> SettledObservation {
     if window.trim().is_empty() {
         return SettledObservation::Cleared;
     }
@@ -373,27 +460,54 @@ fn settle_window(pasted: &str, window: &str, expected_start_u16: usize) -> Settl
     if window.contains(pasted) {
         return SettledObservation::Unchanged;
     }
-    let Some(corrected) = align_captured_edit(pasted, window, expected_start_u16) else {
+    let Some(aligned) = align_captured_edit(pasted, window, expected_start_u16) else {
         return SettledObservation::Unresolved;
     };
-    let corrected = corrected.trim();
+    let corrected = aligned.trim();
     if corrected == pasted {
-        SettledObservation::Unchanged
-    } else {
-        SettledObservation::Edited(corrected.to_string())
+        return SettledObservation::Unchanged;
+    }
+    let caret = match caret_u16 {
+        None => Caret::Unknown,
+        Some(caret_u16) => {
+            let span_start = utf16_offset_to_char_index(window, expected_start_u16);
+            let at = utf16_offset_to_char_index(window, caret_u16);
+            let lead = aligned.chars().take_while(|c| c.is_whitespace()).count();
+            let len = corrected.chars().count();
+            match (span_start, at) {
+                (Some(start), Some(at)) if at >= start + lead && at - start - lead <= len => {
+                    Caret::At(at - start - lead)
+                }
+                _ => Caret::Outside,
+            }
+        }
+    };
+    SettledObservation::Edited {
+        text: corrected.to_string(),
+        caret,
     }
 }
 
 /// How a replayed anchor closes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReplayClose {
-    /// The next dictation starts: one more read, then the waiting edit is final.
+    /// The next dictation starts a few seconds after the last edit step.
     NextDictation,
-    /// Focus leaves the field: the same as the next dictation.
+    /// The next dictation starts right after the last edit step: the person
+    /// may still be typing.
+    NextDictationAtOnce,
+    /// Focus leaves the field a few seconds after the last edit step. That
+    /// reads once and keeps the anchor; then the text stands still.
     FocusChange,
-    /// Nothing happens: the idle window runs out.
+    /// Nothing happens: the text stands still until the stable close.
     Idle,
 }
+
+/// Gap between two replayed edit steps (typing).
+const REPLAY_STEP_MS: u64 = 700;
+/// Pause between the last replayed edit step and a next dictation or a
+/// focus change.
+const REPLAY_PAUSE_MS: u64 = 4_000;
 
 /// One snapshot of a replayed capture, as the anchor saw it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -402,62 +516,84 @@ pub(crate) struct ReplayStep {
     pub observation: &'static str,
     /// The aligned edit, for "edited".
     pub aligned: Option<String>,
+    /// Milliseconds since the paste.
+    pub at_ms: u64,
 }
 
 /// What a replayed capture did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Replay {
     pub steps: Vec<ReplayStep>,
-    /// The corrected text the anchor handed to the learner, if any.
-    pub learned: Option<String>,
-    /// "learned", "nothing_waiting", or "dropped".
+    /// The snapshots the anchor handed to the learner, when it judged.
+    pub snapshots: Vec<Snapshot>,
+    pub close_at_ms: u64,
+    pub from_paste: bool,
+    /// "learned" (judged), "nothing_waiting", or "dropped".
     pub outcome: &'static str,
-    /// How the learned text was read: final only when the next dictation
-    /// closed the anchor.
-    pub close: crate::dictionary::Close,
+    /// How the anchor closed when it judged.
+    pub close: Close,
+}
+
+impl Replay {
+    /// The text the learner judged, if any.
+    pub fn learned(&self) -> Option<&str> {
+        self.snapshots.last().map(|snap| snap.text.as_str())
+    }
 }
 
 /// Replays one anchor with no Accessibility: `pasted` was pasted at the start
 /// of an empty field, and each snapshot is the whole field after one edit
-/// step, read once its notifications settle. The timing model is the real
-/// one ([`CaptureTemporalState`]); only the clock is simulated.
+/// step, read once its notifications settle. The caret is not known, so the
+/// judge takes the end of the last change, where a typing caret stands. The
+/// timing model is the real one ([`CaptureTemporalState`]); only the clock
+/// is simulated.
 pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> Replay {
     use std::time::{Duration, Instant};
     let start = Instant::now();
     let mut now = start;
-    let mut state = CaptureTemporalState::new(start, true);
+    let mut state = CaptureTemporalState::new(start, true, pasted);
     let mut steps = Vec::new();
-    use crate::dictionary::Close;
-    fn finish(steps: Vec<ReplayStep>, action: Option<TemporalAction>, close: Close) -> Replay {
+
+    let finish = |state: &CaptureTemporalState,
+                  steps: Vec<ReplayStep>,
+                  action: Option<TemporalAction>,
+                  now: Instant| {
+        let trajectory = state.trajectory(now);
         match action {
-            Some(TemporalAction::Learn(text)) => Replay {
+            Some(TemporalAction::Judge { close, .. }) => Replay {
                 steps,
-                learned: Some(text),
+                snapshots: trajectory.snapshots.to_vec(),
+                close_at_ms: trajectory.close_at_ms,
+                from_paste: trajectory.from_paste,
                 outcome: "learned",
                 close,
             },
             Some(TemporalAction::Drop) => Replay {
                 steps,
-                learned: None,
+                snapshots: Vec::new(),
+                close_at_ms: trajectory.close_at_ms,
+                from_paste: trajectory.from_paste,
                 outcome: "dropped",
                 close: Close::Unknown,
             },
             _ => Replay {
                 steps,
-                learned: None,
+                snapshots: Vec::new(),
+                close_at_ms: trajectory.close_at_ms,
+                from_paste: trajectory.from_paste,
                 outcome: "nothing_waiting",
                 close: Close::Unknown,
             },
         }
-    }
+    };
     let observe = |state: &mut CaptureTemporalState,
                    now: Instant,
                    snapshot: &str,
                    steps: &mut Vec<ReplayStep>| {
-        let observation = settle_window(pasted, snapshot, 0);
+        let observation = settle_window(pasted, snapshot, 0, None);
         let (name, aligned) = match &observation {
             SettledObservation::Unchanged => ("unchanged", None),
-            SettledObservation::Edited(text) => ("edited", Some(text.clone())),
+            SettledObservation::Edited { text, .. } => ("edited", Some(text.clone())),
             SettledObservation::Cleared => ("cleared", None),
             SettledObservation::Unresolved => ("unresolved", None),
             SettledObservation::Unavailable => ("unavailable", None),
@@ -465,11 +601,14 @@ pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> 
         steps.push(ReplayStep {
             observation: name,
             aligned,
+            at_ms: now.saturating_duration_since(start).as_millis() as u64,
         });
-        state.observed(now, observation, false)
+        state.observed(now, observation)
     };
 
     for snapshot in snapshots {
+        // Typing toward this state, then a read once it settles.
+        now += Duration::from_millis(REPLAY_STEP_MS);
         state.value_changed(now);
         now += Duration::from_millis(EDIT_DEBOUNCE_MS);
         if state.due_action(now) != Some(TemporalAction::Read) {
@@ -478,50 +617,56 @@ pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> 
         let action = observe(&mut state, now, snapshot, &mut steps);
         if matches!(
             action,
-            Some(TemporalAction::Learn(_)) | Some(TemporalAction::Drop)
+            Some(TemporalAction::Judge { .. }) | Some(TemporalAction::Drop)
         ) {
-            return finish(steps, action, Close::Unknown);
+            return finish(&state, steps, action, now);
         }
-        // The next edit step comes before the idle window ends.
-        now += Duration::from_millis(FOCUS_CHECK_MS / 2);
     }
 
     match close {
-        ReplayClose::NextDictation | ReplayClose::FocusChange => {
+        ReplayClose::NextDictation | ReplayClose::NextDictationAtOnce => {
+            if close == ReplayClose::NextDictation {
+                now += Duration::from_millis(REPLAY_PAUSE_MS);
+            }
             // `close_anchor`: read the field once more, then close.
             if let Some(last) = snapshots.last() {
                 let action = observe(&mut state, now, last, &mut steps);
                 if action.is_some() {
-                    return finish(steps, action, Close::Unknown);
+                    return finish(&state, steps, action, now);
                 }
             }
-            let action = state.close();
-            // Only the next dictation makes the waiting edit final; focus
-            // leaving the field may be a pause to look something up.
-            let close = match close {
-                ReplayClose::NextDictation => Close::NextDictation,
-                _ => Close::Unknown,
-            };
-            finish(steps, action, close)
+            let action = state.close_now(Close::NextDictation, false);
+            finish(&state, steps, action, now)
         }
-        ReplayClose::Idle => {
-            // Focus stays; check it each time it is due until the idle window
-            // ends.
-            let deadline = now + Duration::from_millis(IDLE_CLOSE_MS * 2);
+        ReplayClose::FocusChange | ReplayClose::Idle => {
+            let mut focus_left = false;
+            if close == ReplayClose::FocusChange {
+                now += Duration::from_millis(REPLAY_PAUSE_MS);
+                if let Some(last) = snapshots.last() {
+                    let action = observe(&mut state, now, last, &mut steps);
+                    if action.is_some() {
+                        return finish(&state, steps, action, now);
+                    }
+                }
+                state.focus_left();
+                focus_left = true;
+            }
+            // Nothing more happens: run the deadlines until the stable close.
+            let deadline = now + Duration::from_millis(STABLE_CLOSE_MS * 2);
             while let Some(next) = state.next_deadline() {
                 if next > deadline {
                     break;
                 }
-                now = next;
+                now = now.max(next);
                 match state.due_action(now) {
-                    Some(TemporalAction::CheckFocus) => state.focus_unchanged(now),
-                    Some(action @ (TemporalAction::Learn(_) | TemporalAction::Drop)) => {
-                        return finish(steps, Some(action), Close::Unknown);
+                    Some(TemporalAction::CheckFocus) if !focus_left => state.focus_unchanged(now),
+                    Some(action @ (TemporalAction::Judge { .. } | TemporalAction::Drop)) => {
+                        return finish(&state, steps, Some(action), now);
                     }
                     _ => {}
                 }
             }
-            finish(steps, None, Close::Unknown)
+            finish(&state, steps, None, now)
         }
     }
 }
@@ -594,7 +739,6 @@ impl CaptureManager {
 #[cfg(target_os = "macos")]
 mod macos_impl {
     use super::*;
-    use crate::dictionary::Close;
     use accessibility_sys::{
         kAXErrorSuccess, kAXValueChangedNotification, AXError, AXObserverAddNotification,
         AXObserverCreate, AXObserverGetRunLoopSource, AXObserverRef, AXObserverRemoveNotification,
@@ -749,10 +893,16 @@ mod macos_impl {
         created: Instant,
         temporal: CaptureTemporalState,
         /// Fields that keep changing (a terminal, a live document) repeat the
-        /// same outcome every few hundred milliseconds. Log each one at info
-        /// once per paste, then at debug.
+        /// same outcome every few hundred milliseconds. Log and count it once
+        /// per paste.
         noted_unaligned: bool,
-        noted_no_pairs: bool,
+    }
+
+    /// Adds one to a coverage counter (review section 4.6). Counts only.
+    fn count(app: &AppHandle, name: &str) {
+        if let Some(manager) = app.try_state::<Arc<crate::dictionary_store::DictionaryManager>>() {
+            manager.count_event(name);
+        }
     }
 
     pub fn spawn(app: AppHandle) -> Sender<Msg> {
@@ -790,7 +940,9 @@ mod macos_impl {
 
             let now = Instant::now();
             if a.created.elapsed() > Duration::from_secs(ANCHOR_TTL_SECS) {
+                // An edit still waiting is judged, but not as a final read.
                 debug!("capture: anchor expired");
+                close_anchor(&app, &mut anchor, Close::Unknown, true);
                 anchor = None;
                 continue;
             }
@@ -800,7 +952,7 @@ mod macos_impl {
             }
 
             if let Some(action) = a.temporal.due_action(now) {
-                apply_temporal_action(&app, action, &mut anchor, Close::Unknown);
+                apply_temporal_action(&app, action, &mut anchor);
                 continue;
             }
 
@@ -850,14 +1002,25 @@ mod macos_impl {
                 // AX calls carry their own messaging timeouts and can outlive
                 // the caller's budget. A late caret can be post-paste, so the
                 // temporary anchor (including observer) must be discarded.
-                if Instant::now() > deadline {
+                let counter = if Instant::now() > deadline {
                     debug!("capture: snapshot finished late; discarding");
+                    "skip_late"
                 } else {
-                    *anchor = taken;
+                    let counter = match taken {
+                        Ok(taken) => {
+                            *anchor = Some(taken);
+                            "anchor"
+                        }
+                        Err(skip) => skip,
+                    };
                     let _ = ack.send(());
-                }
+                    counter
+                };
+                // Counted after the ack: the paste never waits on the store.
+                count(app, "paste");
+                count(app, counter);
             }
-            Msg::Check => close_anchor(app, anchor, Close::NextDictation),
+            Msg::Check => close_anchor(app, anchor, Close::NextDictation, false),
             Msg::Cancel => {
                 if let Some(a) = anchor.as_mut() {
                     debug!("capture: anchor cancelled (paste failed)");
@@ -1035,47 +1198,48 @@ mod macos_impl {
     // Snapshot and check
     // ------------------------------------------------------------------
 
-    fn take_snapshot(pasted: String, language: Option<String>) -> Option<Anchor> {
+    /// The anchor for this paste, or the coverage counter that says why
+    /// there is none.
+    fn take_snapshot(pasted: String, language: Option<String>) -> Result<Anchor, &'static str> {
         let Some((element, pid)) = focused_element() else {
             info!("capture: no focused AX element; skipping this dictation");
-            return None;
+            return Err("skip_no_element");
         };
         // Never read a password field. This is checked on the element itself.
         // A global "secure input is on" check is too wide: loginwindow or a
         // chat app can hold secure input for hours and block every capture.
         if is_secure_text_field(element.0 as AXUIElementRef) {
             info!("capture: focused element is a secure text field; skipping");
-            return None;
+            return Err("skip_secure");
         }
         let Some(range) = selected_range(element.0 as AXUIElementRef) else {
             info!("capture: focused element reports no selected-text range (app may not expose AX text); skipping");
-            return None;
+            return Err("skip_no_range");
         };
         if range.location < 0 {
-            return None;
+            return Err("skip_no_range");
         }
         let pasted_u16 = pasted.encode_utf16().count();
         let observer = ValueObserver::register(element.0 as AXUIElementRef, pid);
         let now = Instant::now();
         debug!("capture: anchored at {} in pid {}", range.location, pid);
-        Some(Anchor {
+        Ok(Anchor {
             observer,
             element,
             pid,
             caret: range.location as usize,
+            // Keep the fallback active until the observer proves that this
+            // application actually delivers AXValueChanged notifications.
+            temporal: CaptureTemporalState::new(now, false, &pasted),
             pasted,
             pasted_u16,
             language,
             created: now,
-            // Keep the fallback active until the observer proves that this
-            // application actually delivers AXValueChanged notifications.
-            temporal: CaptureTemporalState::new(now, false),
             noted_unaligned: false,
-            noted_no_pairs: false,
         })
     }
 
-    fn observe_anchor(a: &mut Anchor) -> SettledObservation {
+    fn observe_anchor(app: &AppHandle, a: &mut Anchor) -> SettledObservation {
         let start = a.caret.saturating_sub(PRE_MARGIN);
         let len = a.pasted_u16 + PRE_MARGIN + POST_MARGIN;
         let window = match read_window(a.element.0 as AXUIElementRef, start, len) {
@@ -1085,9 +1249,13 @@ mod macos_impl {
                 return SettledObservation::Unavailable;
             }
         };
+        // The caret, relative to the window. Only an offset: no text.
+        let caret = selected_range(a.element.0 as AXUIElementRef)
+            .filter(|range| range.location >= 0 && range.length == 0)
+            .and_then(|range| (range.location as usize).checked_sub(start));
 
         let expected_start_u16 = a.caret.saturating_sub(start);
-        let observation = settle_window(&a.pasted, &window, expected_start_u16);
+        let observation = settle_window(&a.pasted, &window, expected_start_u16, caret);
         match &observation {
             SettledObservation::Cleared => debug!("capture: anchored field is empty"),
             SettledObservation::Unchanged => debug!("capture: pasted text unchanged; watching"),
@@ -1098,6 +1266,7 @@ mod macos_impl {
                     debug!("{MSG}");
                 } else {
                     info!("{MSG}");
+                    count(app, "unaligned");
                 }
             }
             _ => {}
@@ -1105,18 +1274,19 @@ mod macos_impl {
         observation
     }
 
-    /// The next dictation started, or focus left the field: read the field
-    /// once more, then learn the edit that waits, if any. Synchronous on the
-    /// AX thread.
-    /// `close` says how final the waiting edit is: the next dictation makes
-    /// it final, focus leaving the field does not.
-    fn close_anchor(app: &AppHandle, anchor: &mut Option<Anchor>, close: Close) {
+    /// The next dictation started, or the anchor expired: read the field once
+    /// more, then judge the edit that waits, if any. Synchronous on the AX
+    /// thread. `close` says how final the read is.
+    fn close_anchor(app: &AppHandle, anchor: &mut Option<Anchor>, close: Close, then_drop: bool) {
         if anchor.is_none() {
             return;
         }
-        apply_temporal_action(app, TemporalAction::Read, anchor, Close::Unknown);
-        if let Some(action) = anchor.as_mut().and_then(|a| a.temporal.close()) {
-            apply_temporal_action(app, action, anchor, close);
+        apply_temporal_action(app, TemporalAction::Read, anchor);
+        if let Some(action) = anchor
+            .as_mut()
+            .and_then(|a| a.temporal.close_now(close, then_drop))
+        {
+            apply_temporal_action(app, action, anchor);
         }
     }
 
@@ -1132,116 +1302,87 @@ mod macos_impl {
         }
     }
 
-    /// `close` is how a `Learn` action's text was read.
-    fn apply_temporal_action(
-        app: &AppHandle,
-        action: TemporalAction,
-        anchor: &mut Option<Anchor>,
-        close: Close,
-    ) {
+    fn apply_temporal_action(app: &AppHandle, action: TemporalAction, anchor: &mut Option<Anchor>) {
         match action {
             TemporalAction::CheckFocus => {
                 let Some(a) = anchor.as_mut() else {
                     return;
                 };
                 if frontmost_pid().is_some_and(|pid| pid != a.pid) || !still_focused(a) {
-                    debug!("capture: focus left the field; closing anchor");
-                    close_anchor(app, anchor, Close::Unknown);
+                    // Maybe a pause to look something up: read once and keep
+                    // the anchor. Only the next dictation or still text close.
+                    debug!("capture: focus left the field; reading once, keeping anchor");
+                    apply_temporal_action(app, TemporalAction::Read, anchor);
+                    if let Some(a) = anchor.as_mut() {
+                        a.temporal.focus_left();
+                    }
                 } else {
                     a.temporal.focus_unchanged(Instant::now());
                 }
             }
-            read_action @ (TemporalAction::Read | TemporalAction::ConfirmRead) => {
-                let confirming = matches!(read_action, TemporalAction::ConfirmRead);
+            TemporalAction::Read => {
                 let Some(a) = anchor.as_mut() else {
                     return;
                 };
-                let observation = observe_anchor(a);
-                let action = a.temporal.observed(Instant::now(), observation, confirming);
+                let observation = observe_anchor(app, a);
+                let action = a.temporal.observed(Instant::now(), observation);
                 if let Some(action) = action {
-                    apply_temporal_action(app, action, anchor, Close::Unknown);
+                    apply_temporal_action(app, action, anchor);
                 }
             }
-            TemporalAction::Learn(corrected) => {
+            TemporalAction::Judge { close, then_drop } => {
                 let Some(a) = anchor.as_mut() else {
                     return;
                 };
-                match store_learned(
+                store_learned(
                     app,
                     a.pasted.trim_end(),
-                    corrected.trim(),
+                    &a.temporal.trajectory(Instant::now()),
                     a.language.as_deref(),
                     close,
-                ) {
-                    StoreOutcome::NoPairs => {
-                        // A rewrite or incomplete correction can pass AX
-                        // alignment but fail the conservative learning gates.
-                        // Keep watching without retaining its content.
-                        const MSG: &str =
-                            "capture: settled edit produced no learnable pairs; keeping anchor";
-                        if std::mem::replace(&mut a.noted_no_pairs, true) {
-                            debug!("{MSG}");
-                        } else {
-                            info!("{MSG}");
-                        }
-                        a.temporal.learning_rejected();
-                    }
-                    StoreOutcome::Done => *anchor = None,
+                );
+                // Keep the anchor: a second fix in the same paste counts too.
+                a.temporal.mark_judged();
+                if then_drop {
+                    *anchor = None;
                 }
             }
             TemporalAction::Drop => *anchor = None,
         }
     }
 
-    enum StoreOutcome {
-        NoPairs,
-        Done,
-    }
-
     fn store_learned(
         app: &AppHandle,
         original: &str,
-        corrected: &str,
+        trajectory: &Trajectory,
         language: Option<&str>,
         close: Close,
-    ) -> StoreOutcome {
+    ) {
         let settings = crate::settings::get_settings(app);
         // Authoritative runtime gate: the user may have turned the feature (or
         // Experimental as a whole) off while this anchor was live.
         if !settings.experimental_enabled || !settings.dictionary_capture_enabled {
             debug!("capture: learning disabled since anchor was taken; discarding");
-            return StoreOutcome::Done;
+            return;
         }
         let Some(manager) = app.try_state::<Arc<crate::dictionary_store::DictionaryManager>>()
         else {
             warn!("capture: dictionary store not ready; discarding");
-            return StoreOutcome::Done;
+            return;
         };
-        let report = match manager.learn_from_edit(original, corrected, "capture", language, close)
-        {
-            Ok(report) => report,
-            Err(err) => {
-                warn!("capture: could not store learned pairs: {err}");
-                return StoreOutcome::Done;
-            }
-        };
-        if report.added.is_empty() && report.known.is_empty() {
-            return StoreOutcome::NoPairs;
-        }
-        if report.added.is_empty() {
-            debug!(
-                "capture: {} pair(s) already known; nothing new",
+        match manager.learn_from_capture(original, trajectory, language, close) {
+            // Log counts only. Learned pairs can contain confidential names,
+            // and the log file must never hold field content (design doc
+            // section 12).
+            Ok(report) => info!(
+                "capture: judged {} snapshot(s) at {}: {} new, {} known pair(s)",
+                trajectory.snapshots.len(),
+                close.code(),
+                report.added.len(),
                 report.known.len()
-            );
-            return StoreOutcome::Done;
+            ),
+            Err(err) => warn!("capture: could not store learned pairs: {err}"),
         }
-        // Log counts only. Learned pairs can contain confidential names, and
-        // the log file must never hold field content (design doc section 12).
-        info!(
-            "capture: learned {} new dictionary entries",
-            report.added.len()
-        );
-        StoreOutcome::Done
     }
 }
 
@@ -1312,266 +1453,383 @@ mod tests {
         assert_eq!(align_captured_edit(&pasted, &window, 0), None);
     }
 
-    #[test]
-    fn rapid_value_changes_coalesce_into_one_settled_read() {
-        let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, true);
-        state.value_changed(start);
-        state.value_changed(start + std::time::Duration::from_millis(120));
-        state.value_changed(start + std::time::Duration::from_millis(260));
-
-        assert_eq!(
-            state.due_action(start + std::time::Duration::from_millis(659)),
-            None
-        );
-        assert_eq!(
-            state.due_action(start + std::time::Duration::from_millis(660)),
-            Some(TemporalAction::Read)
-        );
-        assert_eq!(
-            state.due_action(start + std::time::Duration::from_secs(2)),
-            None
-        );
-    }
-
-    #[test]
-    fn clearing_after_observed_edit_finalizes_last_safe_span() {
-        let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, true);
-        state.value_changed(start);
-        assert_eq!(
-            state.due_action(start + std::time::Duration::from_millis(EDIT_DEBOUNCE_MS)),
-            Some(TemporalAction::Read)
-        );
-        assert_eq!(
-            state.observed(
-                start + std::time::Duration::from_millis(EDIT_DEBOUNCE_MS),
-                SettledObservation::Edited("Katapult".into()),
-                false,
-            ),
-            None
-        );
-
-        state.value_changed(start + std::time::Duration::from_millis(450));
-        assert_eq!(
-            state.due_action(start + std::time::Duration::from_millis(850)),
-            Some(TemporalAction::Read)
-        );
-        assert_eq!(
-            state.observed(
-                start + std::time::Duration::from_millis(850),
-                SettledObservation::Cleared,
-                false,
-            ),
-            Some(TemporalAction::Learn("Katapult".into()))
-        );
-    }
-
-    #[test]
-    fn unresolved_intermediate_value_cannot_auto_learn_but_clear_keeps_safe_edit() {
-        let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, true);
-        state.last_safe_edit = Some("Katapult".into());
-        state.confirm_at = Some(start + std::time::Duration::from_millis(10));
-
-        assert_eq!(
-            state.observed(start, SettledObservation::Unresolved, false),
-            None
-        );
-        assert_eq!(
-            state.due_action(start + std::time::Duration::from_secs(1)),
-            None
-        );
-        assert_eq!(
-            state.observed(start, SettledObservation::Cleared, false),
-            Some(TemporalAction::Learn("Katapult".into()))
-        );
-    }
-
-    #[test]
-    fn cancellation_drops_pending_text_and_work() {
-        let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, true);
-        state.value_changed(start);
-        state.last_safe_edit = Some("private correction".into());
-        state.confirm_at = Some(start + std::time::Duration::from_millis(10));
-
-        state.cancel();
-
-        assert_eq!(state.next_deadline(), None);
-        assert_eq!(
-            state.due_action(start + std::time::Duration::from_secs(1)),
-            None
-        );
-        assert_eq!(state.last_safe_edit, None);
-    }
-
-    #[test]
-    fn unchanged_paste_never_creates_a_learning_action() {
-        let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, true);
-        state.value_changed(start);
-        assert_eq!(
-            state.due_action(start + std::time::Duration::from_millis(EDIT_DEBOUNCE_MS)),
-            Some(TemporalAction::Read)
-        );
-        assert_eq!(
-            state.observed(
-                start + std::time::Duration::from_millis(EDIT_DEBOUNCE_MS),
-                SettledObservation::Unchanged,
-                false,
-            ),
-            None
-        );
-        assert_eq!(state.next_deadline(), None);
-        assert_eq!(state.last_safe_edit, None);
-    }
-
     fn ms(start: std::time::Instant, ms: u64) -> std::time::Instant {
         start + std::time::Duration::from_millis(ms)
     }
 
+    fn edited(text: &str) -> SettledObservation {
+        SettledObservation::Edited {
+            text: text.into(),
+            caret: Caret::Unknown,
+        }
+    }
+
+    const PASTED: &str = "we use catapult daily";
+
+    /// The judgement due at `now`, after any reads and focus checks due.
+    fn judge_due(
+        state: &mut CaptureTemporalState,
+        now: std::time::Instant,
+    ) -> Option<TemporalAction> {
+        loop {
+            match state.due_action(now) {
+                Some(TemporalAction::CheckFocus) => state.focus_unchanged(now),
+                Some(TemporalAction::Read) => {}
+                other => return other,
+            }
+        }
+    }
+
     #[test]
-    fn a_settled_edit_waits_for_five_idle_seconds() {
+    fn a_burst_is_read_once_it_settles() {
         let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, true);
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.value_changed(start);
-        let read = ms(start, EDIT_DEBOUNCE_MS);
-        assert_eq!(state.due_action(read), Some(TemporalAction::Read));
+        state.value_changed(ms(start, 100));
+        assert_eq!(state.due_action(ms(start, 349)), None);
+        assert_eq!(state.due_action(ms(start, 350)), Some(TemporalAction::Read));
+        assert_eq!(state.due_action(ms(start, 2_000)), None);
+    }
+
+    #[test]
+    fn steady_typing_is_read_at_least_every_sample_interval() {
+        // Keystrokes every 150 ms never settle, but a read still comes, so a
+        // typed word leaves intermediate states.
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        for step in 0..3 {
+            state.value_changed(ms(start, step * 150));
+        }
+        assert_eq!(state.due_action(ms(start, SAMPLE_MAX_WAIT_MS - 1)), None);
         assert_eq!(
-            state.observed(read, SettledObservation::Edited("Katapult".into()), false),
-            None
+            state.due_action(ms(start, SAMPLE_MAX_WAIT_MS)),
+            Some(TemporalAction::Read)
         );
-        // Focus checks run while the edit waits; nothing is learned early.
+        // The next burst starts its own sample window.
+        state.value_changed(ms(start, 450));
+        assert_eq!(state.next_read, Some(ms(start, 450 + EDIT_DEBOUNCE_MS)));
+    }
+
+    #[test]
+    fn an_edit_is_judged_only_when_the_text_stood_still_for_thirty_seconds() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        let read = ms(start, 1_000);
+        assert_eq!(state.observed(read, edited("we use Katapult daily")), None);
+        // The old 5 s idle close is gone: focus checks run, nothing judges.
         let mut now = read;
-        while now < ms(read, IDLE_CLOSE_MS - FOCUS_CHECK_MS) {
+        while now < ms(read, STABLE_CLOSE_MS - FOCUS_CHECK_MS) {
             now = ms(now, FOCUS_CHECK_MS);
             assert_eq!(state.due_action(now), Some(TemporalAction::CheckFocus));
             state.focus_unchanged(now);
         }
         assert_eq!(
-            state.due_action(ms(read, IDLE_CLOSE_MS)),
-            Some(TemporalAction::Learn("Katapult".into()))
+            state.due_action(ms(read, STABLE_CLOSE_MS)),
+            Some(TemporalAction::Judge {
+                close: Close::Stable,
+                then_drop: false
+            })
         );
-        assert_eq!(state.last_safe_edit, None);
+        let trajectory = state.trajectory(ms(read, STABLE_CLOSE_MS));
+        assert_eq!(trajectory.snapshots.len(), 1);
+        assert_eq!(trajectory.snapshots[0].at_ms, 1_000);
+        assert_eq!(trajectory.close_at_ms, 1_000 + STABLE_CLOSE_MS);
+        assert!(trajectory.from_paste);
     }
 
     #[test]
-    fn typing_again_restarts_the_idle_window() {
+    fn typing_again_restarts_the_stable_window_and_keeps_each_state() {
         let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, true);
-        state.observed(start, SettledObservation::Edited("Kata".into()), false);
-        let later = ms(start, 3_000);
-        state.value_changed(later);
-        let read = ms(later, EDIT_DEBOUNCE_MS);
-        assert_eq!(state.due_action(read), Some(TemporalAction::Read));
-        state.observed(read, SettledObservation::Edited("Katapult".into()), false);
-        assert_eq!(state.confirm_at, Some(ms(read, IDLE_CLOSE_MS)));
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        state.observed(start, edited("we use Kata daily"));
+        let later = ms(start, 20_000);
+        state.observed(later, edited("we use Katapult daily"));
+        assert_eq!(state.stable_at, Some(ms(later, STABLE_CLOSE_MS)));
+        assert_eq!(judge_due(&mut state, ms(start, STABLE_CLOSE_MS)), None);
+        let texts: Vec<&str> = state.snapshots.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(texts, ["we use Kata daily", "we use Katapult daily"]);
     }
 
     #[test]
-    fn closing_the_anchor_learns_the_waiting_edit_at_once() {
+    fn focus_leaving_reads_once_and_keeps_the_anchor() {
         let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, true);
-        state.observed(start, SettledObservation::Edited("Katapult".into()), false);
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        state.observed(start, edited("we use Kat daily"));
         assert_eq!(
-            state.close(),
-            Some(TemporalAction::Learn("Katapult".into()))
+            state.due_action(ms(start, FOCUS_CHECK_MS)),
+            Some(TemporalAction::CheckFocus)
         );
-        assert_eq!(state.next_deadline(), None);
-        assert_eq!(state.close(), None, "nothing waits after a close");
-    }
-
-    #[test]
-    fn unproven_fallback_rereads_do_not_restart_the_idle_window() {
-        let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, false);
-        let first_read = ms(start, FALLBACK_CHECK_MS);
-        assert_eq!(state.due_action(first_read), Some(TemporalAction::Read));
-        state.observed(
-            first_read,
-            SettledObservation::Edited("Katapult".into()),
-            false,
-        );
-        let close_at = ms(first_read, IDLE_CLOSE_MS);
-        // Fallback reads keep coming; the same value keeps the deadline.
-        loop {
-            let next = state.next_deadline().unwrap();
-            if next >= close_at {
-                break;
-            }
-            let now = next;
-            match state.due_action(now) {
-                Some(TemporalAction::Read) => {
-                    state.observed(now, SettledObservation::Edited("Katapult".into()), false);
-                }
-                Some(TemporalAction::CheckFocus) => state.focus_unchanged(now),
-                other => panic!("unexpected {other:?}"),
-            }
-            assert_eq!(state.confirm_at, Some(close_at));
-        }
-        // Without an event stream, the value is read once more before learning.
-        let mut action = state.due_action(close_at);
-        while action == Some(TemporalAction::Read) || action == Some(TemporalAction::CheckFocus) {
-            if action == Some(TemporalAction::Read) {
-                state.observed(
-                    close_at,
-                    SettledObservation::Edited("Katapult".into()),
-                    false,
-                );
-            } else {
-                state.focus_unchanged(close_at);
-            }
-            action = state.due_action(close_at);
-        }
-        assert_eq!(action, Some(TemporalAction::ConfirmRead));
+        // The caller saw focus leave: it reads once, then calls focus_left.
         assert_eq!(
-            state.observed(
-                close_at,
-                SettledObservation::Edited("Katapult".into()),
-                true
-            ),
-            Some(TemporalAction::Learn("Katapult".into()))
-        );
-    }
-
-    #[test]
-    fn unproven_fallback_confirmation_cancels_when_edit_reverted() {
-        let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, false);
-        let first_read = ms(start, FALLBACK_CHECK_MS);
-        assert_eq!(state.due_action(first_read), Some(TemporalAction::Read));
-        state.observed(
-            first_read,
-            SettledObservation::Edited("Katapul".into()),
-            false,
-        );
-        let next = ms(first_read, FALLBACK_CHECK_MS);
-        assert_eq!(state.due_action(next), Some(TemporalAction::Read));
-        assert_eq!(
-            state.observed(next, SettledObservation::Unchanged, false),
+            state.observed(ms(start, FOCUS_CHECK_MS), edited("we use Kat daily")),
             None
         );
-        assert_eq!(state.last_safe_edit, None);
-        assert_eq!(state.confirm_at, None);
+        state.focus_left();
         assert_eq!(state.focus_check_at, None);
+        // Nothing judges on the focus change; the snapshots stay.
+        assert_eq!(state.snapshots.len(), 1);
+        assert!(state.pending().is_some());
+        // Back in the field, typing goes on and is judged later.
+        state.observed(ms(start, 9_000), edited("we use Katapult daily"));
+        assert_eq!(state.snapshots.len(), 2);
+    }
+
+    #[test]
+    fn the_next_dictation_judges_and_a_second_fix_is_still_seen() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        state.observed(start, edited("we use Katapult daily"));
+        assert_eq!(
+            state.close_now(Close::NextDictation, false),
+            Some(TemporalAction::Judge {
+                close: Close::NextDictation,
+                then_drop: false
+            })
+        );
+        state.mark_judged();
+        assert_eq!(state.next_deadline(), None);
+        assert_eq!(
+            state.close_now(Close::NextDictation, false),
+            None,
+            "the same text is not judged twice"
+        );
+        // A stable close with the same text does not judge again either.
+        state.observed(ms(start, 1_000), edited("we use Katapult daily"));
+        assert_eq!(
+            judge_due(&mut state, ms(start, 1_000 + STABLE_CLOSE_MS)),
+            None
+        );
+        // A second fix in the same paste (review L9).
+        state.observed(ms(start, 40_000), edited("we use Katapult weekly"));
+        assert_eq!(
+            judge_due(&mut state, ms(start, 40_000 + STABLE_CLOSE_MS)),
+            Some(TemporalAction::Judge {
+                close: Close::Stable,
+                then_drop: false
+            })
+        );
+    }
+
+    #[test]
+    fn clearing_the_field_judges_the_edit_as_not_final_and_ends_the_anchor() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        state.observed(start, edited("we use Katapult daily"));
+        assert_eq!(
+            state.observed(ms(start, 500), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
+        );
+        let mut quiet = CaptureTemporalState::new(start, true, PASTED);
+        assert_eq!(
+            quiet.observed(start, SettledObservation::Cleared),
+            Some(TemporalAction::Drop)
+        );
+    }
+
+    #[test]
+    fn a_newer_value_that_cannot_be_aligned_is_never_judged_final() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        state.observed(start, edited("we use Katapult daily"));
+        assert_eq!(
+            state.observed(ms(start, 500), SettledObservation::Unresolved),
+            None
+        );
+        assert_eq!(judge_due(&mut state, ms(start, STABLE_CLOSE_MS * 2)), None);
+        assert_eq!(
+            state.close_now(Close::NextDictation, false),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: false
+            })
+        );
+        // Aligned again: the stable window runs again.
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        state.observed(start, edited("we use Katapult daily"));
+        state.observed(ms(start, 500), SettledObservation::Unresolved);
+        state.observed(ms(start, 900), edited("we use Katapult daily"));
+        assert_eq!(state.stable_at, Some(ms(start, 900 + STABLE_CLOSE_MS)));
+    }
+
+    #[test]
+    fn cancellation_drops_snapshots_and_work() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        state.value_changed(start);
+        state.observed(start, edited("private correction"));
+        state.cancel();
+        assert_eq!(state.next_deadline(), None);
+        assert!(state.snapshots.is_empty());
+        assert_eq!(state.close_now(Close::NextDictation, false), None);
+    }
+
+    #[test]
+    fn an_unchanged_or_reverted_paste_is_never_judged() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        assert_eq!(state.observed(start, SettledObservation::Unchanged), None);
+        assert!(state.snapshots.is_empty());
+        assert_eq!(state.next_deadline(), None);
+        assert_eq!(state.close_now(Close::NextDictation, false), None);
+        // Edited, then put back: nothing waits.
+        state.observed(start, edited("we use Katapul daily"));
+        state.observed(ms(start, 700), SettledObservation::Unchanged);
+        assert_eq!(state.next_deadline(), None);
+        assert_eq!(state.close_now(Close::NextDictation, false), None);
+    }
+
+    #[test]
+    fn at_most_thirty_two_snapshots_are_kept() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true, PASTED);
+        for step in 0..40u64 {
+            state.observed(
+                ms(start, step * 100),
+                edited(&format!("we use K{step} daily")),
+            );
+        }
+        assert_eq!(state.snapshots.len(), MAX_SNAPSHOTS);
+        assert!(!state.from_paste, "older states were dropped");
+        assert_eq!(state.snapshots[0].text, "we use K8 daily");
     }
 
     #[test]
     fn unsupported_app_fallback_schedules_bounded_single_reads() {
         let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, false);
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
         for step in 1..=4 {
             let due = start + std::time::Duration::from_millis(FALLBACK_CHECK_MS * step);
             assert_eq!(state.due_action(due), Some(TemporalAction::Read));
-            assert_eq!(
-                state.observed(due, SettledObservation::Unchanged, false),
-                None
-            );
+            assert_eq!(state.observed(due, SettledObservation::Unchanged), None);
             assert_eq!(
                 state.next_deadline(),
                 Some(due + std::time::Duration::from_millis(FALLBACK_CHECK_MS))
             );
         }
+    }
+
+    #[test]
+    fn fallback_rereads_of_the_same_text_keep_the_stable_window() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
+        let first = ms(start, FALLBACK_CHECK_MS);
+        assert_eq!(state.due_action(first), Some(TemporalAction::Read));
+        state.observed(first, edited("we use Katapult daily"));
+        let close_at = ms(first, STABLE_CLOSE_MS);
+        let mut judged = None;
+        while let Some(next) = state.next_deadline() {
+            if next > close_at {
+                break;
+            }
+            match state.due_action(next) {
+                Some(TemporalAction::Read) => {
+                    state.observed(next, edited("we use Katapult daily"));
+                }
+                Some(TemporalAction::CheckFocus) => state.focus_unchanged(next),
+                Some(action) => {
+                    judged = Some((next, action));
+                    break;
+                }
+                None => {}
+            }
+        }
+        assert_eq!(
+            judged,
+            Some((
+                close_at,
+                TemporalAction::Judge {
+                    close: Close::Stable,
+                    then_drop: false
+                }
+            ))
+        );
+        assert_eq!(state.snapshots.len(), 1);
+    }
+
+    #[test]
+    fn the_caret_is_read_relative_to_the_aligned_span() {
+        let prefix = "notes: ";
+        let window = format!("{prefix}we use Katap daily. Later text");
+        let start = prefix.encode_utf16().count();
+        let caret = start + "we use Katap".len();
+        assert_eq!(
+            settle_window(PASTED, &window, start, Some(caret)),
+            SettledObservation::Edited {
+                text: "we use Katap daily".into(),
+                caret: Caret::At("we use Katap".len()),
+            }
+        );
+        // The caret moved past the pasted span, or before it.
+        let past = settle_window(PASTED, &window, start, Some(window.encode_utf16().count()));
+        assert!(matches!(
+            past,
+            SettledObservation::Edited {
+                caret: Caret::Outside,
+                ..
+            }
+        ));
+        let before = settle_window(PASTED, &window, start, Some(2));
+        assert!(matches!(
+            before,
+            SettledObservation::Edited {
+                caret: Caret::Outside,
+                ..
+            }
+        ));
+        assert!(matches!(
+            settle_window(PASTED, &window, start, None),
+            SettledObservation::Edited {
+                caret: Caret::Unknown,
+                ..
+            }
+        ));
+    }
+
+    fn typed(steps: &[&str]) -> Vec<String> {
+        steps.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn replay_judges_at_the_next_dictation_with_every_typed_state() {
+        let snapshots = typed(&[
+            "we use K daily",
+            "we use Kat daily",
+            "we use Katapult daily",
+        ]);
+        let replay = replay(PASTED, &snapshots, ReplayClose::NextDictation);
+        assert_eq!(replay.outcome, "learned");
+        assert_eq!(replay.close, Close::NextDictation);
+        assert_eq!(replay.learned(), Some("we use Katapult daily"));
+        assert_eq!(replay.snapshots.len(), 3);
+        let last = replay.snapshots.last().unwrap().at_ms;
+        assert_eq!(replay.close_at_ms, last + REPLAY_PAUSE_MS);
+    }
+
+    #[test]
+    fn replay_focus_change_reads_once_then_waits_for_still_text() {
+        let snapshots = typed(&["we use Katapult daily"]);
+        let replay = replay(PASTED, &snapshots, ReplayClose::FocusChange);
+        assert_eq!(replay.outcome, "learned");
+        assert_eq!(replay.close, Close::Stable, "focus loss is not a close");
+        assert_eq!(
+            replay.steps.len(),
+            2,
+            "one read per edit step and one when focus left"
+        );
+    }
+
+    #[test]
+    fn replay_idle_closes_after_thirty_still_seconds() {
+        let snapshots = typed(&["we use Katapult daily"]);
+        let replay = replay(PASTED, &snapshots, ReplayClose::Idle);
+        assert_eq!(replay.close, Close::Stable);
+        let last = replay.snapshots.last().unwrap().at_ms;
+        assert_eq!(replay.close_at_ms, last + STABLE_CLOSE_MS);
+        // Nothing changed: nothing waits.
+        let replay = super::replay(PASTED, &[], ReplayClose::Idle);
+        assert_eq!(replay.outcome, "nothing_waiting");
     }
 }
