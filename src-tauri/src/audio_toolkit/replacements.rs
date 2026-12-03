@@ -226,6 +226,12 @@ fn fold(s: &str) -> String {
         .collect()
 }
 
+/// What a Custom Word matches by: its words folded and glued together,
+/// without the spaces or punctuation between them ("UX/UI" → "uxui").
+pub(crate) fn fold_key(s: &str) -> String {
+    word_runs(s).iter().map(|&(a, b)| fold(&s[a..b])).collect()
+}
+
 /// Byte ranges of the runs of word characters in `s`.
 fn word_runs(s: &str) -> Vec<(usize, usize)> {
     let mut runs = Vec::new();
@@ -282,7 +288,7 @@ impl Term {
     fn new(canonical: &str) -> Option<(Self, String)> {
         let canonical = canonical.trim();
         let runs = word_runs(canonical);
-        let key: String = runs.iter().map(|&(s, e)| fold(&canonical[s..e])).collect();
+        let key = fold_key(canonical);
         // One letter folds onto too many ordinary words ("C++" → "c").
         if key.chars().count() < 2 {
             return None;

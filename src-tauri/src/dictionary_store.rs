@@ -169,6 +169,8 @@ impl DictionaryManager {
         if let Err(err) = manager.import_from_settings() {
             warn!("dictionary: import from settings failed: {err}");
         }
+        // The paste path reads settings now; copy the active rows there once.
+        crate::dictionary_import::run_once(app_handle, &manager.db_path);
         manager.refresh_cache()?;
         Ok(manager)
     }
