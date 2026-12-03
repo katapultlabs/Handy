@@ -495,10 +495,10 @@ pub(crate) async fn process_transcription_output(
             PostProcessOutcome::Done(processed_text) => {
                 // The LLM can undo a correction ("Katapult" back to
                 // "Catapult"), so the exact tier runs again on its reply.
-                let (processed_text, applied) =
+                let (processed_text, applied, fixes) =
                     crate::managers::transcription::word_corrections(&settings)
-                        .apply_and_report(&processed_text, language);
-                crate::dictionary_store::note_applied_rules(applied);
+                        .apply_and_report_fixes(&processed_text, language);
+                crate::dictionary_store::note_applied(applied, fixes);
                 post_processed_text = Some(processed_text.clone());
                 final_text = processed_text;
 
@@ -623,7 +623,7 @@ impl ShortcutAction for TranscribeAction {
             capture.check_now();
         }
         // Rules noted for a dictation that never pasted are not use.
-        crate::dictionary_store::take_applied_rules();
+        crate::dictionary_store::take_applied();
 
         // Everything above runs before capture can begin, so each span here is
         // added keypress->capture latency.
@@ -925,7 +925,7 @@ impl ShortcutAction for TranscribeAction {
                             if crate::playground::current_route(&final_text)
                                 == crate::playground::Route::Playground
                             {
-                                let _ = crate::dictionary_store::take_applied_rules();
+                                let _ = crate::dictionary_store::take_applied();
                                 let trace = crate::playground::trace(
                                     &get_settings(&ah),
                                     heard,
@@ -1068,7 +1068,7 @@ impl ShortcutAction for TranscribeAction {
                                         );
                                         // Fork: count what this dictation used,
                                         // after the paste and on its own thread.
-                                        let applied = crate::dictionary_store::take_applied_rules();
+                                        let applied = crate::dictionary_store::take_applied();
                                         if typed {
                                             crate::dictionary_store::record_usage_later(
                                                 &ah_clone, usage_text, applied,

@@ -3,7 +3,9 @@
 //! Rules are edited in Settings (`word_replacements`, `custom_words`); these
 //! commands only list the learner's pairs and answer them.
 
-use crate::dictionary_store::{DictionaryManager, DictionaryRow, LearnReport, UsageReport};
+use crate::dictionary_store::{
+    DictationStats, DictionaryManager, DictionaryRow, LearnReport, UsageReport,
+};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
@@ -61,6 +63,20 @@ pub async fn get_dictionary_usage(
     tauri::async_runtime::spawn_blocking(move || manager.usage_report())
         .await
         .map_err(|err| format!("Dictionary usage task panicked: {err}"))?
+        .map_err(|err| err.to_string())
+}
+
+/// Today's and the last 7 days' totals: dictations, words fixed, rules
+/// learned. Counted only while Experimental is on.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_dictation_stats(
+    manager: State<'_, Arc<DictionaryManager>>,
+) -> Result<DictationStats, String> {
+    let manager = Arc::clone(&manager);
+    tauri::async_runtime::spawn_blocking(move || manager.dictation_stats())
+        .await
+        .map_err(|err| format!("Dictation stats task panicked: {err}"))?
         .map_err(|err| err.to_string())
 }
 

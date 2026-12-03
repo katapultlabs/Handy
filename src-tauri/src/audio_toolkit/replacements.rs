@@ -456,6 +456,28 @@ impl Replacer {
         (out, applied)
     }
 
+    /// [`Replacer::apply_and_report`], also returning what each change
+    /// wrote, once per change, Custom Words included. A deletion writes "".
+    /// The rules are what usage counts; the writes are the "words fixed".
+    pub fn apply_and_report_fixes(
+        &self,
+        text: &str,
+        language: Option<&str>,
+    ) -> (String, Vec<(String, String)>, Vec<String>) {
+        let mut fired = Vec::new();
+        let mut spans = Vec::new();
+        let out = self.apply_inner(text, language, &mut fired, Some(&mut spans));
+        let applied = fired
+            .into_iter()
+            .map(|index| {
+                let rule = &self.rules[index];
+                (rule.from.clone(), rule.to.clone())
+            })
+            .collect();
+        let fixes = spans.into_iter().map(|span| span.wrote).collect();
+        (out, applied, fixes)
+    }
+
     fn apply_inner(
         &self,
         text: &str,
@@ -902,6 +924,20 @@ mod tests {
             ],
             "a Custom Word fold is no rule"
         );
+    }
+
+    #[test]
+    fn apply_and_report_fixes_counts_custom_words_too() {
+        let r = Replacer::new(["WorkOS"], [rule("catapult", "Katapult"), rule("um", "")]);
+        let text = "catapult um moved to work os, then WorkOS";
+        let (out, applied, fixes) = r.apply_and_report_fixes(text, None);
+        assert_eq!(out, r.apply(text, None));
+        assert_eq!(applied.len(), 2, "the two rules, not the Custom Word");
+        // The rule, the deletion, and the Custom Word; "WorkOS" as written
+        // is no change.
+        assert_eq!(fixes.len(), 3, "{fixes:?}");
+        assert!(fixes.contains(&"WorkOS".to_string()), "{fixes:?}");
+        assert_eq!(fixes.iter().filter(|w| w.is_empty()).count(), 1);
     }
 
     #[test]
