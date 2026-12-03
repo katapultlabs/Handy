@@ -1425,9 +1425,42 @@ export type ChineseScript =
  */
 "traditional_hk"
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
-export type CorrectionNotice = { token: number; entry: DictionaryRow; kind: CorrectionNoticeKind; guard_language: string | null; remaining_ms: number; pending_count: number; busy: boolean }
-export type CorrectionNoticeAction = "accept" | "reject" | "accept_in_language" | "undo"
-export type CorrectionNoticeKind = "ask" | "learned"
+export type CorrectionNotice = { token: number; entry: DictionaryRow; kind: CorrectionNoticeKind; 
+/**
+ * `Some("es")` when "Always in <language>" applies to an Ask notice.
+ */
+guard_language: string | null; remaining_ms: number; pending_count: number; busy: boolean }
+export type CorrectionNoticeAction = 
+/**
+ * Ask: make the rule active in every language.
+ */
+"accept" | 
+/**
+ * Ask: never propose the pair again.
+ */
+"reject" | 
+/**
+ * Ask: make the rule active in `guard_language` only.
+ */
+"accept_in_language" | 
+/**
+ * Learned: remove the rule and never learn the pair again.
+ */
+"undo"
+/**
+ * What a notice is about.
+ */
+export type CorrectionNoticeKind = 
+/**
+ * A proposed pair waits for an answer: Accept, Reject, and
+ * AcceptInLanguage when `guard_language` is set.
+ */
+"ask" | 
+/**
+ * A rule just became active by itself (a History edit, or capture's
+ * second sighting). The notice offers Undo.
+ */
+"learned"
 export type CorrectionNoticeSnapshot = { revision: number; recording: boolean; notice: CorrectionNotice | null }
 export type CustomSounds = { start: boolean; stop: boolean }
 /**

@@ -469,7 +469,22 @@ impl DictionaryManager {
         let report = Self::learn_candidates(&tx, &candidates, source, &language)?;
         tx.commit()?;
         self.notify();
-        crate::correction_notices::enqueue(&self.app_handle, report.added.clone());
+        // Fuzzy proposals stay in Settings: one per dictation would nag.
+        if source != "fuzzy" {
+            use crate::correction_notices::NoticeRequest;
+            let requests = report
+                .added
+                .iter()
+                .map(|row| {
+                    if row.state == "active" {
+                        NoticeRequest::learned(row.clone())
+                    } else {
+                        NoticeRequest::ask(row.clone(), None)
+                    }
+                })
+                .collect();
+            crate::correction_notices::enqueue(&self.app_handle, requests);
+        }
         Ok(report)
     }
 

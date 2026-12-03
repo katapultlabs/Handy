@@ -12,10 +12,25 @@ use tauri::{AppHandle, Emitter, Manager};
 const READING_MS: u64 = 8_000;
 const CHANGED: &str = "correction-notice-changed";
 
+/// What a notice is about.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum CorrectionNoticeKind {
+    /// A proposed pair waits for an answer: Accept, Reject, and
+    /// AcceptInLanguage when `guard_language` is set.
+    Ask,
+    /// A rule just became active by itself (a History edit, or capture's
+    /// second sighting). The notice offers Undo.
+    Learned,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
 pub struct CorrectionNotice {
     pub token: u64,
     pub entry: DictionaryRow,
+    pub kind: CorrectionNoticeKind,
+    /// `Some("es")` when "Always in <language>" applies to an Ask notice.
+    pub guard_language: Option<String>,
     pub remaining_ms: u64,
     pub pending_count: u32,
     pub busy: bool,
@@ -31,12 +46,44 @@ pub struct CorrectionNoticeSnapshot {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum CorrectionNoticeAction {
+    /// Ask: make the rule active in every language.
     Accept,
+    /// Ask: never propose the pair again.
     Reject,
+    /// Ask: make the rule active in `guard_language` only.
+    AcceptInLanguage,
+    /// Learned: remove the rule and never learn the pair again.
+    Undo,
+}
+
+/// One notice waiting for its turn on screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoticeRequest {
+    pub entry: DictionaryRow,
+    pub kind: CorrectionNoticeKind,
+    pub guard_language: Option<String>,
+}
+
+impl NoticeRequest {
+    pub fn ask(entry: DictionaryRow, guard_language: Option<String>) -> Self {
+        Self {
+            entry,
+            kind: CorrectionNoticeKind::Ask,
+            guard_language,
+        }
+    }
+
+    pub fn learned(entry: DictionaryRow) -> Self {
+        Self {
+            entry,
+            kind: CorrectionNoticeKind::Learned,
+            guard_language: None,
+        }
+    }
 }
 
 struct ActiveNotice {
-    entry: DictionaryRow,
+    request: NoticeRequest,
     token: u64,
     remaining: u64,
     started: Option<u64>,
@@ -59,7 +106,7 @@ impl ActiveNotice {
 
 #[derive(Default)]
 struct NoticeQueue {
-    pending: VecDeque<DictionaryRow>,
+    pending: VecDeque<NoticeRequest>,
     active: Option<ActiveNotice>,
     recording: bool,
     revision: u64,
@@ -75,10 +122,10 @@ impl NoticeQueue {
         if self.recording || self.active.is_some() {
             return;
         }
-        if let Some(entry) = self.pending.pop_front() {
+        if let Some(request) = self.pending.pop_front() {
             self.next_token += 1;
             self.active = Some(ActiveNotice {
-                entry,
+                request,
                 token: self.next_token,
                 remaining: READING_MS,
                 started: None,
@@ -89,15 +136,19 @@ impl NoticeQueue {
         }
     }
 
-    fn enqueue(&mut self, entries: Vec<DictionaryRow>) {
-        for entry in entries {
-            if entry.state == "rejected"
-                || self.active.as_ref().is_some_and(|a| a.entry.id == entry.id)
-                || self.pending.iter().any(|p| p.id == entry.id)
+    fn enqueue(&mut self, requests: Vec<NoticeRequest>) {
+        for request in requests {
+            let id = request.entry.id;
+            if request.entry.state == "rejected"
+                || self
+                    .active
+                    .as_ref()
+                    .is_some_and(|a| a.request.entry.id == id)
+                || self.pending.iter().any(|p| p.entry.id == id)
             {
                 continue;
             }
-            self.pending.push_back(entry);
+            self.pending.push_back(request);
         }
         self.activate_next();
         self.changed();
@@ -171,8 +222,12 @@ impl NoticeQueue {
     }
 
     fn remove_entry(&mut self, id: i64) {
-        self.pending.retain(|entry| entry.id != id);
-        if self.active.as_ref().is_some_and(|a| a.entry.id == id) {
+        self.pending.retain(|request| request.entry.id != id);
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|a| a.request.entry.id == id)
+        {
             self.active = None;
         }
         self.activate_next();
@@ -185,7 +240,7 @@ impl NoticeQueue {
         self.changed();
     }
 
-    fn begin_action(&mut self, token: u64, now: u64) -> Result<i64, String> {
+    fn begin_action(&mut self, token: u64, now: u64) -> Result<(i64, Option<String>), String> {
         let active = self
             .current_mut(token)
             .ok_or("This correction notice has changed")?;
@@ -194,14 +249,15 @@ impl NoticeQueue {
         }
         active.stop_clock(now);
         active.busy = true;
-        let id = active.entry.id;
+        let id = active.request.entry.id;
+        let guard = active.request.guard_language.clone();
         self.changed();
-        Ok(id)
+        Ok((id, guard))
     }
 
     fn failed_action(&mut self, id: i64) {
         if let Some(active) = &mut self.active {
-            if active.entry.id == id {
+            if active.request.entry.id == id {
                 active.busy = false;
                 // Preserve the failed decision on screen for a retry. A user
                 // action must not consume its remaining reading time.
@@ -238,7 +294,9 @@ impl NoticeQueue {
             } else {
                 self.active.as_ref().map(|a| CorrectionNotice {
                     token: a.token,
-                    entry: a.entry.clone(),
+                    entry: a.request.entry.clone(),
+                    kind: a.request.kind,
+                    guard_language: a.request.guard_language.clone(),
                     remaining_ms: a.remaining_at(now),
                     pending_count: self.pending.len().min(u32::MAX as usize) as u32,
                     busy: a.busy,
@@ -331,10 +389,11 @@ async fn on_main<R: Send + 'static>(
         .map_err(|_| "Correction notice presenter unavailable".to_string())?
 }
 
-/// Both History and capture publish only newly committed pairs here. Previously
-/// seen pairs remain silent, and all pairs remain available in Dictionary.
-pub fn enqueue(app: &AppHandle, entries: Vec<DictionaryRow>) {
-    if entries.is_empty() {
+/// The learner publishes a rule that just became active by itself
+/// (Learned) or a pair that waits for an answer (Ask). A rule that merely
+/// applies shows nothing, and fuzzy proposals stay in Settings.
+pub fn enqueue(app: &AppHandle, requests: Vec<NoticeRequest>) {
+    if requests.is_empty() {
         return;
     }
     let cloned = app.clone();
@@ -344,7 +403,7 @@ pub fn enqueue(app: &AppHandle, entries: Vec<DictionaryRow>) {
             return;
         }
         let _ = mutate(&cloned, false, |state, _| {
-            state.enqueue(entries);
+            state.enqueue(requests);
             Ok(())
         });
     });
@@ -452,7 +511,7 @@ pub async fn act_on_correction_notice(
     token: u64,
     action: CorrectionNoticeAction,
 ) -> Result<CorrectionNoticeSnapshot, String> {
-    let (id, _) = on_main(app.clone(), false, move |state, now| {
+    let ((id, guard), _) = on_main(app.clone(), false, move |state, now| {
         state.begin_action(token, now)
     })
     .await?;
@@ -462,7 +521,14 @@ pub async fn act_on_correction_notice(
     let result = if let Some(manager) = manager {
         tauri::async_runtime::spawn_blocking(move || match action {
             CorrectionNoticeAction::Accept => manager.confirm_dictionary_entry(id),
-            CorrectionNoticeAction::Reject => manager.reject_dictionary_entry(id),
+            CorrectionNoticeAction::AcceptInLanguage => {
+                let language = guard.ok_or_else(|| anyhow::anyhow!("no language to keep to"))?;
+                manager.confirm_dictionary_entry(id)?;
+                manager.set_language(id, Some(&language))
+            }
+            CorrectionNoticeAction::Reject | CorrectionNoticeAction::Undo => {
+                manager.reject_dictionary_entry(id)
+            }
         })
         .await
         .map_err(|err| err.to_string())
@@ -506,6 +572,10 @@ mod tests {
         }
     }
 
+    fn ask(id: i64) -> NoticeRequest {
+        NoticeRequest::ask(row(id), None)
+    }
+
     fn token(q: &NoticeQueue) -> u64 {
         q.active.as_ref().unwrap().token
     }
@@ -513,7 +583,7 @@ mod tests {
     #[test]
     fn disabling_discards_notices_and_invalidates_in_flight_timers() {
         let mut q = NoticeQueue::default();
-        q.enqueue(vec![row(1), row(2)]);
+        q.enqueue(vec![ask(1), ask(2)]);
         let old = token(&q);
         q.acknowledge(old, 0);
         q.clear();
@@ -521,7 +591,7 @@ mod tests {
         q.set_recording(true, 100);
         q.set_recording(false, 200);
         assert!(q.snapshot(200).notice.is_none());
-        q.enqueue(vec![row(3)]);
+        q.enqueue(vec![ask(3)]);
         q.expire(old, 8000, 8000);
         assert_eq!(q.snapshot(8000).notice.unwrap().entry.id, 3);
         assert!(q.begin_action(old, 8000).is_err());
@@ -531,8 +601,8 @@ mod tests {
     fn burst_batches_are_fifo_and_deduplicated() {
         let mut q = NoticeQueue::default();
         q.set_recording(true, 0);
-        q.enqueue(vec![row(1), row(2)]);
-        q.enqueue(vec![row(2), row(3)]);
+        q.enqueue(vec![ask(1), ask(2)]);
+        q.enqueue(vec![ask(2), ask(3)]);
         assert!(q.snapshot(0).notice.is_none());
         q.set_recording(false, 100);
         for id in [1, 2, 3] {
@@ -545,7 +615,7 @@ mod tests {
     #[test]
     fn reading_time_starts_only_after_actual_render_acknowledgement() {
         let mut q = NoticeQueue::default();
-        q.enqueue(vec![row(1)]);
+        q.enqueue(vec![ask(1)]);
         let id = token(&q);
         assert!(q.timer().is_none());
         q.acknowledge(id, 100_000);
@@ -557,7 +627,7 @@ mod tests {
     #[test]
     fn recording_restores_remaining_reading_time_with_a_fresh_token() {
         let mut q = NoticeQueue::default();
-        q.enqueue(vec![row(1), row(2)]);
+        q.enqueue(vec![ask(1), ask(2)]);
         let old = token(&q);
         q.acknowledge(old, 0);
         q.set_recording(true, 2000);
@@ -572,13 +642,13 @@ mod tests {
         q.acknowledge(new, 11_000);
         assert_eq!(q.timer(), Some((new, 17_000)));
         q.expire(old, 8000, 12_000);
-        assert_eq!(q.active.as_ref().unwrap().entry.id, 1);
+        assert_eq!(q.active.as_ref().unwrap().request.entry.id, 1);
     }
 
     #[test]
     fn hover_and_slow_actions_do_not_consume_reading_time() {
         let mut q = NoticeQueue::default();
-        q.enqueue(vec![row(1)]);
+        q.enqueue(vec![ask(1)]);
         let id = token(&q);
         q.acknowledge(id, 0);
         q.pause(id, true, 1000);
@@ -596,15 +666,15 @@ mod tests {
     #[test]
     fn old_timer_cannot_hide_next_notice_and_each_gets_full_time() {
         let mut q = NoticeQueue::default();
-        q.enqueue(vec![row(1)]);
+        q.enqueue(vec![ask(1)]);
         let old = token(&q);
         q.acknowledge(old, 0);
-        q.enqueue(vec![row(2)]);
+        q.enqueue(vec![ask(2)]);
         q.dismiss(old);
         let new = token(&q);
         q.acknowledge(new, 3000);
         q.expire(old, 8000, 8000);
-        assert_eq!(q.active.as_ref().unwrap().entry.id, 2);
+        assert_eq!(q.active.as_ref().unwrap().request.entry.id, 2);
         assert_eq!(q.timer(), Some((new, 11_000)));
         q.expire(new, 11_000, 11_000);
         assert!(q.active.is_none());
@@ -613,25 +683,45 @@ mod tests {
     #[test]
     fn stale_clicks_and_external_decisions_do_not_affect_next_entry() {
         let mut q = NoticeQueue::default();
-        q.enqueue(vec![row(1), row(2), row(3)]);
+        q.enqueue(vec![ask(1), ask(2), ask(3)]);
         let old = token(&q);
         q.remove_entry(1);
         q.remove_entry(3);
         assert!(q.begin_action(old, 0).is_err());
         q.dismiss(old);
-        assert_eq!(q.active.as_ref().unwrap().entry.id, 2);
+        assert_eq!(q.active.as_ref().unwrap().request.entry.id, 2);
         assert_eq!(q.snapshot(0).notice.unwrap().pending_count, 0);
+    }
+
+    #[test]
+    fn notices_carry_their_kind_and_guard_language() {
+        let mut q = NoticeQueue::default();
+        q.enqueue(vec![
+            NoticeRequest::learned(row(1)),
+            NoticeRequest::ask(row(2), Some("en".into())),
+        ]);
+        let learned = q.snapshot(0).notice.unwrap();
+        assert_eq!(learned.kind, CorrectionNoticeKind::Learned);
+        assert_eq!(learned.guard_language, None);
+        q.dismiss(token(&q));
+        let asked = q.snapshot(0).notice.unwrap();
+        assert_eq!(asked.kind, CorrectionNoticeKind::Ask);
+        assert_eq!(asked.guard_language.as_deref(), Some("en"));
+        assert_eq!(
+            q.begin_action(token(&q), 0).unwrap(),
+            (2, Some("en".to_string()))
+        );
     }
 
     #[test]
     fn action_can_complete_after_recording_interrupts_its_notice() {
         let mut q = NoticeQueue::default();
-        q.enqueue(vec![row(1), row(2)]);
-        let id = q.begin_action(token(&q), 0).unwrap();
+        q.enqueue(vec![ask(1), ask(2)]);
+        let (id, _) = q.begin_action(token(&q), 0).unwrap();
         q.set_recording(true, 1);
         q.remove_entry(id);
         q.set_recording(false, 2);
-        assert_eq!(q.active.as_ref().unwrap().entry.id, 2);
+        assert_eq!(q.active.as_ref().unwrap().request.entry.id, 2);
         assert!(!q.active.as_ref().unwrap().busy);
     }
 }
