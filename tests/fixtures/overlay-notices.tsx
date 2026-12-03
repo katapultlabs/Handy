@@ -6,6 +6,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type {
   CorrectionNotice,
+  CorrectionNoticeKind,
   CorrectionNoticeSnapshot,
   DictionaryRow,
 } from "../../src/bindings";
@@ -31,35 +32,55 @@ const makeRow = (
   auto_learned: autoLearned,
   context_words: autoLearned ? ["release"] : [],
   seen_count: 1,
+  language: null,
   created_at: 1,
   updated_at: 1,
 });
 
 const searchParams = new URLSearchParams(location.search);
 const longPair = searchParams.has("long");
-const rows = [
-  makeRow(
-    1,
-    longPair ? "catapult catapult catapult ".repeat(12).trim() : "catapult",
-    longPair ? "Katapult Labs Platform ".repeat(12).trim() : "Katapult",
-  ),
-  makeRow(2, "sense again", "Sensei Gen"),
-  makeRow(3, "codexx", "Codex", true),
+// The queue: an ask, an ask the learner can limit to English, and a rule the
+// learner turned on by itself. `?start=N` opens the queue at notice N.
+type QueuedNotice = {
+  entry: DictionaryRow;
+  kind: CorrectionNoticeKind;
+  guard_language: string | null;
+};
+const rows: QueuedNotice[] = [
+  {
+    entry: makeRow(
+      1,
+      longPair ? "catapult catapult catapult ".repeat(12).trim() : "catapult",
+      longPair ? "Katapult Labs Platform ".repeat(12).trim() : "Katapult",
+    ),
+    kind: "ask",
+    guard_language: null,
+  },
+  {
+    entry: makeRow(2, "sense again", "Sensei Gen"),
+    kind: "ask",
+    guard_language: "en",
+  },
+  {
+    entry: makeRow(3, "codexx", "Codex", true),
+    kind: "learned",
+    guard_language: null,
+  },
 ];
 
 let revision = 1;
-let queueIndex = 0;
+let queueIndex = Number(searchParams.get("start") ?? 0);
 let tokenEpoch = 0;
 let currentSnapshot: CorrectionNoticeSnapshot = makeSnapshot();
 let failAction = searchParams.get("fail");
 const calls: FixtureCall[] = [];
 
 function currentNotice(): CorrectionNotice | null {
-  const entry = rows[queueIndex];
-  if (!entry) return null;
+  const queued = rows[queueIndex];
+  if (!queued) return null;
   return {
     token: tokenEpoch * 1_000 + 100 + queueIndex,
-    entry,
+    ...structuredClone(queued),
     remaining_ms: 8_000,
     pending_count: rows.length - queueIndex - 1,
     busy: false,
@@ -136,7 +157,10 @@ mockIPC(
   async (command, payload) => {
     calls.push({ command, payload });
     if (command === "get_app_settings") {
-      return { app_language: "en", overlay_position: "bottom" };
+      return {
+        app_language: searchParams.get("ui") ?? "en",
+        overlay_position: searchParams.get("position") ?? "bottom",
+      };
     }
     if (command === "get_correction_notice") {
       const replay = cloneSnapshot();
