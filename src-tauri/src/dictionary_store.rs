@@ -727,8 +727,13 @@ fn observe_pair(
     };
     match step {
         Step::Offer => {
+            // A pair held from capture or fuzzy that the person now fixes in
+            // History becomes that entry's one-click offer.
+            if row.state != OFFERED {
+                set_state(conn, row.id, OFFERED, false, now)?;
+            }
             count(conn, now, "offer", 1)?;
-            report(outcome, row);
+            report(outcome, require(conn, row.id)?);
         }
         Step::Hold => {
             if row.state == HELD && pair.decision == Decision::HoldAsk {
@@ -1707,6 +1712,15 @@ mod tests {
         );
         assert!(out.report.added.is_empty() && out.report.known.is_empty());
         assert_eq!(counter(&conn, "drop_plain_target"), 1);
+    }
+
+    #[test]
+    fn a_held_guess_fixed_in_history_becomes_its_offer() {
+        let (conn, mut s) = (fresh(), settings());
+        edit(&conn, &mut s, "we deploy it", "we deployed it", "fuzzy");
+        let out = edit(&conn, &mut s, "we deploy it", "we deployed it", "history");
+        assert_eq!(out.report.known[0].state, OFFERED);
+        assert!(s.word_replacements.is_empty());
     }
 
     #[test]
