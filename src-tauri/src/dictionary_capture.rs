@@ -893,9 +893,16 @@ mod macos_impl {
         created: Instant,
         temporal: CaptureTemporalState,
         /// Fields that keep changing (a terminal, a live document) repeat the
-        /// same outcome every few hundred milliseconds. Log each one at info
-        /// once per paste, then at debug.
+        /// same outcome every few hundred milliseconds. Log and count it once
+        /// per paste.
         noted_unaligned: bool,
+    }
+
+    /// Adds one to a coverage counter (review section 4.6). Counts only.
+    fn count(app: &AppHandle, name: &str) {
+        if let Some(manager) = app.try_state::<Arc<crate::dictionary_store::DictionaryManager>>() {
+            manager.count_event(name);
+        }
     }
 
     pub fn spawn(app: AppHandle) -> Sender<Msg> {
@@ -995,12 +1002,23 @@ mod macos_impl {
                 // AX calls carry their own messaging timeouts and can outlive
                 // the caller's budget. A late caret can be post-paste, so the
                 // temporary anchor (including observer) must be discarded.
-                if Instant::now() > deadline {
+                let counter = if Instant::now() > deadline {
                     debug!("capture: snapshot finished late; discarding");
+                    "skip_late"
                 } else {
-                    *anchor = taken;
+                    let counter = match taken {
+                        Ok(taken) => {
+                            *anchor = Some(taken);
+                            "anchor"
+                        }
+                        Err(skip) => skip,
+                    };
                     let _ = ack.send(());
-                }
+                    counter
+                };
+                // Counted after the ack: the paste never waits on the store.
+                count(app, "paste");
+                count(app, counter);
             }
             Msg::Check => close_anchor(app, anchor, Close::NextDictation, false),
             Msg::Cancel => {
@@ -1180,30 +1198,32 @@ mod macos_impl {
     // Snapshot and check
     // ------------------------------------------------------------------
 
-    fn take_snapshot(pasted: String, language: Option<String>) -> Option<Anchor> {
+    /// The anchor for this paste, or the coverage counter that says why
+    /// there is none.
+    fn take_snapshot(pasted: String, language: Option<String>) -> Result<Anchor, &'static str> {
         let Some((element, pid)) = focused_element() else {
             info!("capture: no focused AX element; skipping this dictation");
-            return None;
+            return Err("skip_no_element");
         };
         // Never read a password field. This is checked on the element itself.
         // A global "secure input is on" check is too wide: loginwindow or a
         // chat app can hold secure input for hours and block every capture.
         if is_secure_text_field(element.0 as AXUIElementRef) {
             info!("capture: focused element is a secure text field; skipping");
-            return None;
+            return Err("skip_secure");
         }
         let Some(range) = selected_range(element.0 as AXUIElementRef) else {
             info!("capture: focused element reports no selected-text range (app may not expose AX text); skipping");
-            return None;
+            return Err("skip_no_range");
         };
         if range.location < 0 {
-            return None;
+            return Err("skip_no_range");
         }
         let pasted_u16 = pasted.encode_utf16().count();
         let observer = ValueObserver::register(element.0 as AXUIElementRef, pid);
         let now = Instant::now();
         debug!("capture: anchored at {} in pid {}", range.location, pid);
-        Some(Anchor {
+        Ok(Anchor {
             observer,
             element,
             pid,
@@ -1219,7 +1239,7 @@ mod macos_impl {
         })
     }
 
-    fn observe_anchor(a: &mut Anchor) -> SettledObservation {
+    fn observe_anchor(app: &AppHandle, a: &mut Anchor) -> SettledObservation {
         let start = a.caret.saturating_sub(PRE_MARGIN);
         let len = a.pasted_u16 + PRE_MARGIN + POST_MARGIN;
         let window = match read_window(a.element.0 as AXUIElementRef, start, len) {
@@ -1246,6 +1266,7 @@ mod macos_impl {
                     debug!("{MSG}");
                 } else {
                     info!("{MSG}");
+                    count(app, "unaligned");
                 }
             }
             _ => {}
@@ -1303,7 +1324,7 @@ mod macos_impl {
                 let Some(a) = anchor.as_mut() else {
                     return;
                 };
-                let observation = observe_anchor(a);
+                let observation = observe_anchor(app, a);
                 let action = a.temporal.observed(Instant::now(), observation);
                 if let Some(action) = action {
                     apply_temporal_action(app, action, anchor);

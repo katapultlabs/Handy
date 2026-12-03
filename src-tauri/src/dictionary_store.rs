@@ -1547,6 +1547,15 @@ impl DictionaryManager {
         })
     }
 
+    /// Adds one to today's counter `name`. Counts only, never text. Used by
+    /// capture for its coverage (review section 4.6).
+    pub fn count_event(&self, name: &str) {
+        let result = self.conn().and_then(|conn| count(&conn, now(), name, 1));
+        if let Err(err) = result {
+            warn!("dictionary: could not count {name}: {err}");
+        }
+    }
+
     /// Learns from an edit to pasted text. Never called from the paste path.
     ///
     /// `source` is "history", "capture", or "fuzzy". `language` is the
