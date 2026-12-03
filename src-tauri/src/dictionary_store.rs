@@ -440,7 +440,11 @@ impl DictionaryManager {
             .collect();
         trusted_terms.extend(Self::explicit_trusted_terms(&conn)?);
 
-        let mut candidates = classify_pairs(original, corrected, &trusted_terms);
+        let ctx = crate::dictionary::LearnContext {
+            spoken: &settings.spoken_languages,
+            language: Some(language.as_str()).filter(|code| !code.is_empty()),
+        };
+        let mut candidates = classify_pairs(original, corrected, &trusted_terms, &ctx);
         // Debug builds only: the texts are dictation content. Release builds
         // never log them.
         #[cfg(debug_assertions)]
@@ -1208,7 +1212,12 @@ mod tests {
 
         let original = "Catapult manages our releases daily";
         let corrected = "Katapult manages our releases daily";
-        let candidates = classify_pairs(original, corrected, &trusted);
+        let candidates = classify_pairs(
+            original,
+            corrected,
+            &trusted,
+            &crate::dictionary::LearnContext::default(),
+        );
         assert_eq!(candidates.len(), 1);
         assert!(!candidates[0].context_words.is_empty());
         let learned = DictionaryManager::learn_candidates(&conn, &candidates, "history", "")

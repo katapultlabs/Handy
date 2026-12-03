@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use crate::dictionary::{learn_pairs, DictionaryEntry};
+use crate::dictionary::{learn_pairs, DictionaryEntry, LearnContext};
 
 const MAX_INPUT_BYTES: usize = 32 * 1024;
 const MAX_WHITESPACE_WORDS: usize = 2_048;
@@ -45,6 +45,7 @@ pub fn classify_pairs(
     original: &str,
     corrected: &str,
     trusted_terms: &HashSet<String>,
+    ctx: &LearnContext,
 ) -> Vec<LearningCandidate> {
     let Some(original_tokens) = bounded_tokens(original) else {
         return Vec::new();
@@ -53,7 +54,7 @@ pub fn classify_pairs(
         return Vec::new();
     };
 
-    let pairs: Vec<(DictionaryEntry, bool)> = learn_pairs(original, corrected)
+    let pairs: Vec<(DictionaryEntry, bool)> = learn_pairs(original, corrected, ctx)
         .into_iter()
         .take(MAX_CANDIDATES)
         .map(|entry| {
@@ -361,6 +362,7 @@ mod tests {
             "Magnitude deploys Catapult earthquake alerts daily",
             "Magnitude deploys Katapult earthquake alerts daily",
             &trusted(&["katapult"]),
+            &LearnContext::default(),
         );
 
         assert_eq!(candidates.len(), 1);
@@ -388,7 +390,12 @@ mod tests {
                 "github desktop",
             ),
         ] {
-            let pairs = classify_pairs(original, corrected, &trusted(&[target]));
+            let pairs = classify_pairs(
+                original,
+                corrected,
+                &trusted(&[target]),
+                &LearnContext::default(),
+            );
             assert_eq!(pairs.len(), 1, "{original}");
             assert!(!pairs[0].context_words.is_empty(), "{original}");
         }
@@ -400,6 +407,7 @@ mod tests {
             "Magnitude deploys Catapult earthquake alerts daily",
             "Magnitude deploys Katapult earthquake alerts daily",
             &HashSet::new(),
+            &LearnContext::default(),
         );
 
         assert_eq!(candidates.len(), 1);
@@ -410,8 +418,18 @@ mod tests {
     fn case_only_change_needs_a_trusted_target() {
         let original = "Developers browse github repositories daily";
         let corrected = "Developers browse GitHub repositories daily";
-        let suggested = classify_pairs(original, corrected, &HashSet::new());
-        let automatic = classify_pairs(original, corrected, &trusted(&["github"]));
+        let suggested = classify_pairs(
+            original,
+            corrected,
+            &HashSet::new(),
+            &LearnContext::default(),
+        );
+        let automatic = classify_pairs(
+            original,
+            corrected,
+            &trusted(&["github"]),
+            &LearnContext::default(),
+        );
 
         assert_eq!(suggested.len(), 1);
         assert!(suggested[0].context_words.is_empty());
@@ -424,6 +442,7 @@ mod tests {
             "Developers document api clients daily",
             "Developers document API clients daily",
             &trusted(&["api"]),
+            &LearnContext::default(),
         );
 
         assert_eq!(candidates.len(), 1);
@@ -436,6 +455,7 @@ mod tests {
             "Magnitude routes Bededa earthquake alerts daily",
             "Magnitude routes Pereira earthquake alerts daily",
             &trusted(&["pereira"]),
+            &LearnContext::default(),
         );
 
         assert_eq!(candidates.len(), 1);
@@ -445,8 +465,20 @@ mod tests {
 
     #[test]
     fn base_learner_still_rejects_deletions_and_contextual_rewrites() {
-        assert!(classify_pairs("sense again.", "sense.", &HashSet::new()).is_empty());
-        assert!(classify_pairs("enabled", "end-to-end", &HashSet::new()).is_empty());
+        assert!(classify_pairs(
+            "sense again.",
+            "sense.",
+            &HashSet::new(),
+            &LearnContext::default()
+        )
+        .is_empty());
+        assert!(classify_pairs(
+            "enabled",
+            "end-to-end",
+            &HashSet::new(),
+            &LearnContext::default()
+        )
+        .is_empty());
     }
 
     #[test]
@@ -456,7 +488,12 @@ mod tests {
             "automatically? • Y",
             "automatically?\n• Y",
         ] {
-            let candidates = classify_pairs("automatically", corrected, &HashSet::new());
+            let candidates = classify_pairs(
+                "automatically",
+                corrected,
+                &HashSet::new(),
+                &LearnContext::default(),
+            );
             assert!(
                 candidates.is_empty(),
                 "formatting became a correction: {candidates:?}"
@@ -470,17 +507,27 @@ mod tests {
             "over their by the door",
             "over there by the door",
             &trusted(&["there"]),
+            &LearnContext::default()
         )
         .is_empty());
-        assert!(
-            classify_pairs("more then that", "more than that", &trusted(&["than"]),).is_empty()
-        );
+        assert!(classify_pairs(
+            "more then that",
+            "more than that",
+            &trusted(&["than"]),
+            &LearnContext::default()
+        )
+        .is_empty());
     }
 
     #[test]
     fn numbers_and_short_tokens_cannot_unlock_automatic_rules() {
         let terms = trusted(&["katapult"]);
-        let weak = classify_pairs("We have Catapult 2026 x", "We have Katapult 2026 x", &terms);
+        let weak = classify_pairs(
+            "We have Catapult 2026 x",
+            "We have Katapult 2026 x",
+            &terms,
+            &LearnContext::default(),
+        );
         assert_eq!(weak.len(), 1);
         assert!(weak[0].context_words.is_empty());
 
@@ -488,6 +535,7 @@ mod tests {
             "We shipped Catapult 2026 x today",
             "We shipped Katapult 2026 x today",
             &terms,
+            &LearnContext::default(),
         );
         assert_eq!(mixed.len(), 1);
         assert!(!mixed[0].context_words.is_empty());
@@ -516,7 +564,12 @@ mod tests {
 
     #[test]
     fn missing_context_keeps_a_strong_pair_suggested() {
-        let candidates = classify_pairs("Catapult", "Katapult", &trusted(&["katapult"]));
+        let candidates = classify_pairs(
+            "Catapult",
+            "Katapult",
+            &trusted(&["katapult"]),
+            &LearnContext::default(),
+        );
 
         assert_eq!(candidates.len(), 1);
         assert!(candidates[0].context_words.is_empty());
@@ -528,6 +581,7 @@ mod tests {
             "Teams discuss Málaga earthquakes daily",
             "Teams discuss Malaga earthquakes daily",
             &trusted(&["malaga"]),
+            &LearnContext::default(),
         );
 
         assert_eq!(candidates.len(), 1);
@@ -540,6 +594,7 @@ mod tests {
             "Catapult alpha Catapult beta",
             "Katapult alpha Catapult beta",
             &trusted(&["katapult"]),
+            &LearnContext::default(),
         );
 
         assert_eq!(candidates.len(), 1);
@@ -552,6 +607,7 @@ mod tests {
             "alpha Catapult omega old material one two three",
             "alpha Katapult omega new content four five six",
             &trusted(&["katapult"]),
+            &LearnContext::default(),
         );
 
         assert_eq!(candidates.len(), 1);
@@ -594,13 +650,23 @@ mod tests {
     #[test]
     fn oversized_or_pathological_inputs_are_skipped_before_diffing() {
         let oversized = "a".repeat(MAX_INPUT_BYTES + 1);
-        assert!(classify_pairs(&oversized, "b", &HashSet::new()).is_empty());
+        assert!(
+            classify_pairs(&oversized, "b", &HashSet::new(), &LearnContext::default()).is_empty()
+        );
 
         let long_token = "a".repeat(MAX_TOKEN_CHARS + 1);
-        assert!(classify_pairs(&long_token, "b", &HashSet::new()).is_empty());
+        assert!(
+            classify_pairs(&long_token, "b", &HashSet::new(), &LearnContext::default()).is_empty()
+        );
 
         let too_many_words = vec!["word"; MAX_WHITESPACE_WORDS + 1].join(" ");
-        assert!(classify_pairs(&too_many_words, "word", &HashSet::new()).is_empty());
+        assert!(classify_pairs(
+            &too_many_words,
+            "word",
+            &HashSet::new(),
+            &LearnContext::default()
+        )
+        .is_empty());
     }
 
     #[test]
@@ -614,7 +680,12 @@ mod tests {
             .collect::<Vec<_>>()
             .join(" ");
 
-        let candidates = classify_pairs(&original, &corrected, &HashSet::new());
+        let candidates = classify_pairs(
+            &original,
+            &corrected,
+            &HashSet::new(),
+            &LearnContext::default(),
+        );
         assert_eq!(candidates.len(), MAX_CANDIDATES);
     }
 
@@ -642,6 +713,7 @@ mod tests {
                 black_box(&original),
                 black_box(&corrected),
                 black_box(&trusted),
+                &LearnContext::default(),
             );
             let candidates = black_box(candidates);
             samples.push(start.elapsed());
