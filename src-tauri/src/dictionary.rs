@@ -81,31 +81,64 @@ fn starts_sentence(words: &[&str], index: usize) -> bool {
             .ends_with(SENTENCE_END)
 }
 
-/// Compute changed runs with a word-level diff.
-fn changed_runs(original: &str, corrected: &str) -> Vec<ChangedRun> {
+/// How a diff op changed the words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RunKind {
+    Replace,
+    /// Words added only: an edit, not a correction.
+    Insert,
+    /// Words removed only: an edit, not a correction.
+    Delete,
+}
+
+/// Every changed op of a word-level diff, with its kind.
+fn diff_runs(original: &str, corrected: &str) -> Vec<(RunKind, ChangedRun)> {
     let old: Vec<&str> = original.split_whitespace().collect();
     let new: Vec<&str> = corrected.split_whitespace().collect();
     let diff = similar::TextDiff::from_slices(&old, &new);
 
     let mut runs = Vec::new();
     for op in diff.ops() {
-        if let similar::DiffOp::Replace {
-            old_index,
-            old_len,
-            new_index,
-            new_len,
-        } = *op
-        {
-            runs.push(ChangedRun {
+        let (kind, old_index, old_len, new_index, new_len) = match *op {
+            similar::DiffOp::Replace {
+                old_index,
+                old_len,
+                new_index,
+                new_len,
+            } => (RunKind::Replace, old_index, old_len, new_index, new_len),
+            similar::DiffOp::Insert {
+                old_index,
+                new_index,
+                new_len,
+            } => (RunKind::Insert, old_index, 0, new_index, new_len),
+            similar::DiffOp::Delete {
+                old_index,
+                old_len,
+                new_index,
+            } => (RunKind::Delete, old_index, old_len, new_index, 0),
+            similar::DiffOp::Equal { .. } => continue,
+        };
+        runs.push((
+            kind,
+            ChangedRun {
                 wrong: old[old_index..old_index + old_len].join(" "),
                 right: new[new_index..new_index + new_len].join(" "),
                 wrong_at_start: starts_sentence(&old, old_index),
                 right_at_start: starts_sentence(&new, new_index),
-            });
-        }
-        // Pure insertions and deletions are edits, not corrections. Skip.
+            },
+        ));
     }
     runs
+}
+
+/// Compute changed runs with a word-level diff. Pure insertions and
+/// deletions are edits, not corrections: they are skipped.
+fn changed_runs(original: &str, corrected: &str) -> Vec<ChangedRun> {
+    diff_runs(original, corrected)
+        .into_iter()
+        .filter(|(kind, _)| *kind == RunKind::Replace)
+        .map(|(_, run)| run)
+        .collect()
 }
 
 /// What the learner knows about the person while it classifies an edit.
@@ -311,17 +344,102 @@ pub struct LearnedPair {
     pub namey: bool,
 }
 
+/// One gate a changed run went through, in order. Only the correction lab
+/// (`dictionary_bench`) asks for these; learning itself records nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GateStep {
+    /// Machine code of the gate, e.g. "charset".
+    pub gate: &'static str,
+    pub passed: bool,
+    /// Machine code of the outcome, e.g. "ok" or "artifact".
+    pub reason: &'static str,
+    /// English debug text.
+    pub detail: String,
+}
+
+/// Collects [`GateStep`]s when on. Off, it builds no text.
+struct Trace {
+    steps: Option<Vec<GateStep>>,
+}
+
+impl Trace {
+    fn off() -> Self {
+        Self { steps: None }
+    }
+
+    fn on() -> Self {
+        Self {
+            steps: Some(Vec::new()),
+        }
+    }
+
+    fn step(
+        &mut self,
+        gate: &'static str,
+        passed: bool,
+        reason: &'static str,
+        detail: impl FnOnce() -> String,
+    ) {
+        if let Some(steps) = &mut self.steps {
+            steps.push(GateStep {
+                gate,
+                passed,
+                reason,
+                detail: detail(),
+            });
+        }
+    }
+
+    fn pass(&mut self, gate: &'static str, detail: impl FnOnce() -> String) {
+        self.step(gate, true, "ok", detail);
+    }
+
+    fn fail(&mut self, gate: &'static str, reason: &'static str, detail: impl FnOnce() -> String) {
+        self.step(gate, false, reason, detail);
+    }
+
+    fn take(self) -> Vec<GateStep> {
+        self.steps.unwrap_or_default()
+    }
+}
+
 /// Decide whether one changed run is a learnable correction, and how.
 fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
+    evaluate_run_traced(run, ctx, &mut Trace::off())
+}
+
+/// [`evaluate_run`], recording each gate in `trace`.
+fn evaluate_run_traced(
+    run: &ChangedRun,
+    ctx: &LearnContext,
+    trace: &mut Trace,
+) -> Option<LearnedPair> {
     let mut wrong = trim_edges(&run.wrong).trim();
     let mut right = trim_edges(&run.right).trim();
-    if wrong.is_empty() || right.is_empty() || wrong == right {
+    if wrong.is_empty() || right.is_empty() {
+        trace.fail("shape", "empty", || {
+            "one side is only punctuation".to_string()
+        });
+        return None;
+    }
+    if wrong == right {
+        trace.fail("shape", "unchanged", || {
+            "only edge punctuation changed".to_string()
+        });
         return None;
     }
     let word_count = |s: &str| s.split_whitespace().count();
     if !(1..=3).contains(&word_count(wrong)) || !(1..=3).contains(&word_count(right)) {
+        trace.fail("shape", "too_many_words", || {
+            format!(
+                "{} -> {} words; a pair has 1 to 3 words a side",
+                word_count(wrong),
+                word_count(right)
+            )
+        });
         return None;
     }
+    trace.pass("shape", || "1 to 3 words a side".to_string());
     // The exact tier carries a trailing 's past a match, so the bare pair
     // covers the possessive too ("Catapult's" → "Katapult's").
     if let (Some(w), Some(r)) = (without_possessive(wrong), without_possessive(right)) {
@@ -330,12 +448,22 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
 
     // Gate 2: editing artifacts, not words.
     if !has_word_charset(wrong) || !has_word_charset(right) {
+        trace.fail("charset", "artifact", || {
+            "a character no word holds: an editing artifact".to_string()
+        });
         return None;
     }
+    trace.pass("charset", || {
+        "letters, digits, and word punctuation".to_string()
+    });
     // Gate 1: a dropped first or last letter is a read in mid-edit.
     if is_truncation(wrong, right) {
+        trace.fail("truncation", "cut_start", || {
+            "the fix is the heard form with its start cut: a read in mid-edit".to_string()
+        });
         return None;
     }
+    trace.pass("truncation", || "not a cut-off word".to_string());
 
     let languages = ctx.languages();
     // Style and grammar edits are not corrections of a misheard term. A rule
@@ -345,23 +473,42 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
     //    language: "there" -> "their", "were" -> "we're", "the" -> "The",
     //    "porque" -> "por qué".
     if all_common_in_any(wrong, &languages) && all_common_in_any(right, &languages) {
+        trace.fail("common_words", "both_common", || {
+            format!(
+                "every word on both sides is common in {}: grammar or style",
+                languages.join("/")
+            )
+        });
         return None;
     }
+    trace.pass("common_words", || {
+        "a side holds a word that is not common".to_string()
+    });
     // Contraction shape: two or more words become one with an apostrophe
     // (or the reverse): "we are" -> "we're", "Handy is" -> "Handy's".
     let multi_word = |s: &str| word_count(s) > 1;
     if (has_apostrophe(right) && !has_apostrophe(wrong) && multi_word(wrong))
         || (has_apostrophe(wrong) && !has_apostrophe(right) && multi_word(right))
     {
+        trace.fail("contraction", "contraction", || {
+            "words joined or split with an apostrophe".to_string()
+        });
         return None;
     }
+    trace.pass("contraction", || "not a contraction".to_string());
     // The same words on both sides, and only the punctuation or spacing
     // between them changed: "so there" -> "so, there", "hand created" ->
     // "hand-created". A merge into a new token ("char gebee" ->
     // "ChargeBee") or a split ("UXUI" -> "UX/UI") is not this case.
     if (multi_word(wrong) || multi_word(right)) && alnum_tokens(wrong) == alnum_tokens(right) {
+        trace.fail("punctuation", "punctuation_only", || {
+            "the same words; only punctuation or spacing between them changed".to_string()
+        });
         return None;
     }
+    trace.pass("punctuation", || {
+        "more than punctuation changed".to_string()
+    });
     // One side only adds or removes complete words. Punctuation can make
     // the word-level diff report this as a replacement instead of a pure
     // insertion/deletion ("sense again." -> "sense."). Compare the
@@ -373,8 +520,14 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
     if is_strict_token_subsequence(&wrong_tokens, &right_tokens)
         || is_strict_token_subsequence(&right_tokens, &wrong_tokens)
     {
+        trace.fail("added_words", "words_added_or_removed", || {
+            "one side only adds or removes whole words".to_string()
+        });
         return None;
     }
+    trace.pass("added_words", || {
+        "not only added or removed words".to_string()
+    });
 
     let from_is_common = all_common_in_any(wrong, &languages);
     let namey = is_namey(right, run.right_at_start);
@@ -393,11 +546,17 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
         if first_letter_case_only(wrong, right) {
             // A capital at a sentence start is sentence casing, not a name.
             if run.right_at_start || run.wrong_at_start {
+                trace.fail("fold", "sentence_case", || {
+                    "only the first letter's case changed, at a sentence start".to_string()
+                });
                 return None;
             }
             // "cerritos" -> "Cerritos" may be a name or plain casing. A
             // Custom Word would not fix it (the exact tier leaves a name
             // written as an ordinary lowercase word alone), so ask.
+            trace.step("fold", true, "ask_capital", || {
+                "only the first letter's case changed mid-sentence: name or casing? ask".to_string()
+            });
             return Some(LearnedPair {
                 match_case: false,
                 ..pair(
@@ -411,6 +570,10 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
         if from_is_common {
             // A term made of common words would fold-match ordinary speech
             // ("del U" -> "de Lu").
+            trace.step("fold", true, "ask_common_term", || {
+                "same letters, but the heard form is common: a term would match speech; ask"
+                    .to_string()
+            });
             return Some(pair(
                 Verdict::Ask {
                     guard_language: guard_language(wrong, ctx),
@@ -419,10 +582,16 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
             ));
         }
         if namey {
+            trace.step("fold", true, "term_only", || {
+                "same letters and a namey fix: a Custom Word covers it, no rule".to_string()
+            });
             return Some(pair(Verdict::TermOnly, true));
         }
         // An accent or spacing fix of an ordinary word ("reunion" ->
         // "reunión") would rewrite that word everywhere as a term. Ask.
+        trace.step("fold", true, "ask_accent", || {
+            "an accent or spacing fix of an ordinary word: ask".to_string()
+        });
         return Some(pair(
             Verdict::Ask {
                 guard_language: None,
@@ -430,9 +599,15 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
             false,
         ));
     }
+    trace.pass("fold", || {
+        "differs in more than case and accents".to_string()
+    });
 
     let (nw, nr) = (norm_key(wrong), norm_key(right));
     if nw.is_empty() || nr.is_empty() {
+        trace.fail("edit_distance", "no_letters", || {
+            "no letters or digits to compare".to_string()
+        });
         return None;
     }
 
@@ -440,8 +615,14 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
     let longer = nw.chars().count().max(nr.chars().count());
     let distance = strsim::levenshtein(&nw, &nr);
     if longer == 0 || (distance as f64) / (longer as f64) > 0.6 {
+        trace.fail("edit_distance", "too_different", || {
+            format!("{distance} edits over {longer} letters is more than 60%")
+        });
         return None;
     }
+    trace.pass("edit_distance", || {
+        format!("{distance} edits over {longer} letters")
+    });
 
     // Gate 5b, sound similar: equal Double Metaphone keys, or keys one apart,
     // are a strong match. Badly misheard proper nouns can differ more.
@@ -458,8 +639,16 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
         let same_first_sound = kw.chars().next() == kr.chars().next();
         let named_right = right.chars().any(char::is_uppercase);
         if !close_keys && !(same_first_sound && named_right) {
+            trace.fail("sound", "sounds_different", || {
+                format!("sound keys {kw} and {kr} are too far apart")
+            });
             return None;
         }
+        trace.pass("sound", || format!("sound keys {kw} and {kr}"));
+    } else {
+        trace.step("sound", true, "not_ascii", || {
+            "no sound key outside ASCII letters; edit distance stands alone".to_string()
+        });
     }
 
     // Ask instead of act when the misheard form is a common word of a
@@ -471,7 +660,73 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
     } else {
         Verdict::Act
     };
+    match &verdict {
+        Verdict::Act => trace.step("verdict", true, "act", || {
+            "the heard form is no common word: may act".to_string()
+        }),
+        _ => trace.step("verdict", true, "ask_common_from", || {
+            "the heard form is a common word: a rule would rewrite speech; ask".to_string()
+        }),
+    }
     Some(pair(verdict, namey))
+}
+
+/// One changed run of an edit and its way through the gates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunTrace {
+    pub wrong: String,
+    pub right: String,
+    pub steps: Vec<GateStep>,
+    /// The pair it taught, when it passed.
+    pub pair: Option<LearnedPair>,
+}
+
+/// [`classify_edit`], explained: every changed run of the edit, including
+/// pure insertions and deletions, with each gate it passed or failed.
+/// `classify_edit` returns exactly the passing pairs, deduplicated.
+pub fn explain_edit(original: &str, corrected: &str, ctx: &LearnContext) -> Vec<RunTrace> {
+    let mut out: Vec<RunTrace> = Vec::new();
+    for (kind, run) in diff_runs(original, corrected) {
+        let mut trace = Trace::on();
+        let pair = match kind {
+            RunKind::Replace => evaluate_run_traced(&run, ctx, &mut trace),
+            RunKind::Insert => {
+                trace.fail("diff", "inserted", || {
+                    "words only added: an edit, not a correction".to_string()
+                });
+                None
+            }
+            RunKind::Delete => {
+                trace.fail("diff", "deleted", || {
+                    "words only removed: an edit, not a correction".to_string()
+                });
+                None
+            }
+        };
+        let mut steps = trace.take();
+        let pair = pair.filter(|pair| {
+            let dup = out
+                .iter()
+                .filter_map(|t| t.pair.as_ref())
+                .any(|p| p.from.to_lowercase() == pair.from.to_lowercase() && p.to == pair.to);
+            if dup {
+                steps.push(GateStep {
+                    gate: "dedupe",
+                    passed: false,
+                    reason: "duplicate",
+                    detail: "the same pair appeared earlier in this edit".to_string(),
+                });
+            }
+            !dup
+        });
+        out.push(RunTrace {
+            wrong: run.wrong,
+            right: run.right,
+            steps,
+            pair,
+        });
+    }
+    out
 }
 
 /// Classify the corrections in an edit.
@@ -1019,5 +1274,47 @@ pub(crate) mod tests {
         // The two rows seen twice, which would have activated without gate 1.
         assert!(dropped.iter().any(|(from, _)| *from == "Something"));
         assert!(dropped.iter().any(|(from, _)| *from == "Nice"));
+    }
+
+    #[test]
+    fn explain_edit_passes_exactly_what_classify_edit_returns() {
+        let spoken = en_es();
+        let mut edits: Vec<(String, String, &str)> = FIXTURE_H
+            .iter()
+            .map(|&(from, to, _, _, _, language)| {
+                let (original, corrected) = fixture_edit(from, to);
+                (original, corrected, language)
+            })
+            .collect();
+        edits.push((
+            "I think we should ship catapult and catapult".into(),
+            "we should ship Katapult and Katapult".into(),
+            "en",
+        ));
+        edits.push((
+            "Something broke. ok".into(),
+            "omething broke! ok".into(),
+            "",
+        ));
+        for (original, corrected, language) in &edits {
+            let ctx = LearnContext {
+                spoken: &spoken,
+                language: (!language.is_empty()).then_some(*language),
+            };
+            let explained: Vec<LearnedPair> = explain_edit(original, corrected, &ctx)
+                .into_iter()
+                .filter_map(|trace| {
+                    let passed = trace.pair.is_some();
+                    let last = trace.steps.last().expect("every run has a step");
+                    assert_eq!(last.passed, passed, "{original}: {:?}", trace.steps);
+                    trace.pair
+                })
+                .collect();
+            assert_eq!(
+                explained,
+                classify_edit(original, corrected, &ctx),
+                "{original} -> {corrected}"
+            );
+        }
     }
 }

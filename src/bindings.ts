@@ -425,6 +425,78 @@ async getDictionaryUsage() : Promise<Result<UsageReport, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * A new, empty sandbox; with `seed_from_settings`, it starts with a copy
+ * of the current Custom Words, word replacements, spoken languages, and
+ * Experimental switch.
+ */
+async benchReset(seedFromSettings: boolean) : Promise<Result<BenchSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_reset", { seedFromSettings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Learns from one edit in the sandbox and explains every step.
+ * `source` is "history", "capture", or "fuzzy".
+ */
+async benchObserve(original: string, corrected: string, source: string, dictationId: string | null, language: string | null) : Promise<Result<BenchReport, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_observe", { original, corrected, source, dictationId, language }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Replays a capture anchor in the sandbox: `pasted` lands in an empty
+ * field, each snapshot is the field after one edit step, and the anchor
+ * closes by `close` ("next_dictation", "focus_change", or "idle").
+ */
+async benchCapture(snapshots: string[], close: string, pasted: string, dictationId: string | null, language: string | null) : Promise<Result<BenchReport, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_capture", { snapshots, close, pasted, dictationId, language }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Answers a sandbox row as the overlay would: "accept", "reject", "undo",
+ * or "accept_in_language".
+ */
+async benchAct(pairId: number, action: string) : Promise<Result<BenchSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_act", { pairId, action }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * What the exact tier writes for `text` with the sandbox's rules.
+ */
+async benchApply(text: string, language: string | null) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_apply", { text, language }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The sandbox's learning rows, rules, and words.
+ */
+async benchState() : Promise<Result<BenchSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bench_state") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getCorrectionNotice() : Promise<Result<CorrectionNoticeSnapshot, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_correction_notice") };
@@ -1377,6 +1449,116 @@ export type AutoUnavailableReason =
  */
 { kind: "no_match" }
 export type AvailableAccelerators = { transcribe: string[]; gpu_devices: GpuDeviceOption[] }
+/**
+ * What a replayed capture anchor did before it reached the learner.
+ */
+export type BenchCapture = { steps: BenchCaptureStep[]; 
+/**
+ * The corrected text handed to the learner, if any.
+ */
+learned: string | null; 
+/**
+ * "learned", "nothing_waiting", or "dropped".
+ */
+outcome: string }
+/**
+ * One snapshot of a replayed capture.
+ */
+export type BenchCaptureStep = { 
+/**
+ * "unchanged", "edited", "cleared", or "unresolved".
+ */
+observation: string; aligned: string | null }
+/**
+ * One gate a changed run went through.
+ */
+export type BenchGate = { 
+/**
+ * Machine code: "diff", "shape", "charset", "truncation",
+ * "common_words", "contraction", "punctuation", "added_words", "fold",
+ * "edit_distance", "sound", "verdict", or "dedupe".
+ */
+gate: string; passed: boolean; 
+/**
+ * Machine code of the outcome, e.g. "ok", "artifact", "cut_start".
+ */
+reason: string; 
+/**
+ * English debug text.
+ */
+detail: string }
+/**
+ * A notice the overlay would show.
+ */
+export type BenchNotice = { kind: CorrectionNoticeKind; entry_id: number; wrong: string; right: string; 
+/**
+ * Set when "Always in <language>" would show.
+ */
+guard_language: string | null }
+/**
+ * One changed run of the edit and what became of it.
+ */
+export type BenchPair = { 
+/**
+ * The run as the diff saw it, before trimming.
+ */
+wrong: string; right: string; gates: BenchGate[]; 
+/**
+ * The pair the run taught, when it passed every gate.
+ */
+from: string | null; to: string | null; 
+/**
+ * "act", "ask", or "term_only"; `None` when dropped by a gate.
+ */
+verdict: string | null; namey: boolean; match_case: boolean; 
+/**
+ * "dropped", "noted", "proposed", "ask", "active", or "rejected".
+ */
+state: string; 
+/**
+ * Machine code for the state, e.g. "waits_second_dictation".
+ */
+state_reason: string; entry_id: number | null; sightings: number; 
+/**
+ * The dictation ids that count toward promotion.
+ */
+dictations: string[]; 
+/**
+ * `to` joined the Custom Words with this edit.
+ */
+word_added: boolean; notice: BenchNotice | null }
+/**
+ * Everything one observation did in the sandbox.
+ */
+export type BenchReport = { 
+/**
+ * Experimental is off in the sandbox: the real app learns nothing then.
+ */
+learning_off: boolean; source: string; dictation_id: string; 
+/**
+ * The language the pairs were tagged with; `None` when unknown.
+ */
+language: string | null; pairs: BenchPair[]; reverted: BenchRevert[]; 
+/**
+ * Every notice, in queue order.
+ */
+notices: BenchNotice[]; words_added: string[]; words_removed: string[]; rules_added: WordReplacement[]; rules_removed: WordReplacement[]; custom_words: string[]; word_replacements: WordReplacement[]; capture: BenchCapture | null }
+/**
+ * A learned rule the edit put back to what was heard.
+ */
+export type BenchRevert = { output: string; heard: string }
+/**
+ * One learning row of the sandbox.
+ */
+export type BenchRow = { entry: DictionaryRow; dictations: string[]; 
+/**
+ * The guard language of the last Ask notice for this row.
+ */
+guard_language: string | null }
+/**
+ * The sandbox as it is now.
+ */
+export type BenchSnapshot = { rows: BenchRow[]; custom_words: string[]; word_replacements: WordReplacement[]; spoken_languages: string[]; learning_enabled: boolean }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**
  * Script applied to Mandarin and Cantonese output. Traditional carries its region

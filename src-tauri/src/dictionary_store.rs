@@ -102,7 +102,11 @@ pub fn dictation_id(pasted: &str) -> String {
 /// The language learned pairs are tagged with: the transcription's own
 /// language when known; otherwise the language of the text, detected with
 /// high confidence among the person's spoken languages. Unsure: `""`.
-fn learned_language(language: Option<&str>, original: &str, spoken: &[String]) -> String {
+pub(crate) fn learned_language(
+    language: Option<&str>,
+    original: &str,
+    spoken: &[String],
+) -> String {
     language
         .map(language_key)
         .filter(|code| !code.is_empty())
@@ -272,13 +276,17 @@ fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DictionaryRow> {
     })
 }
 
-fn get_by_id(conn: &Connection, id: i64) -> Result<Option<DictionaryRow>> {
+pub(crate) fn get_by_id(conn: &Connection, id: i64) -> Result<Option<DictionaryRow>> {
     Ok(conn
         .query_row(&format!("{SELECT} WHERE id = ?1"), params![id], map_row)
         .optional()?)
 }
 
-fn get_by_keys(conn: &Connection, from: &str, to: &str) -> Result<Option<DictionaryRow>> {
+pub(crate) fn get_by_keys(
+    conn: &Connection,
+    from: &str,
+    to: &str,
+) -> Result<Option<DictionaryRow>> {
     Ok(conn
         .query_row(
             &format!("{SELECT} WHERE from_key = ?1 AND to_key = ?2"),
@@ -308,7 +316,16 @@ fn require(conn: &Connection, id: i64) -> Result<DictionaryRow> {
     get_by_id(conn, id)?.ok_or_else(|| anyhow!("entry {id} not found"))
 }
 
-fn stored_dictations(conn: &Connection, id: i64) -> Result<Vec<String>> {
+/// Every pair, newest change first.
+pub(crate) fn list_rows(conn: &Connection) -> Result<Vec<DictionaryRow>> {
+    let mut stmt = conn.prepare(&format!("{SELECT} ORDER BY updated_at DESC, id DESC"))?;
+    let rows = stmt
+        .query_map([], map_row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+pub(crate) fn stored_dictations(conn: &Connection, id: i64) -> Result<Vec<String>> {
     let stored: String = conn.query_row(
         "SELECT dictations FROM learning WHERE id = ?1",
         params![id],
@@ -386,6 +403,13 @@ pub(crate) struct Outcome {
     pub notices: Vec<NoticeRequest>,
     /// Settings were changed and must be written.
     pub settings_changed: bool,
+    /// Classified pairs the learner set aside before recording, with a
+    /// machine reason. Read only by the correction lab.
+    pub set_aside: Vec<(LearnedPair, &'static str)>,
+    /// Every `(rule output, heard form)` the edit put back.
+    pub reverted: Vec<(String, String)>,
+    /// The language the edit's pairs were tagged with (`""`: unknown).
+    pub language: String,
 }
 
 /// How a confirmation scopes its rule.
@@ -412,9 +436,29 @@ pub(crate) fn observe_edit(
     language: Option<&str>,
     now: i64,
 ) -> Result<Outcome> {
+    let dictation = dictation_id(original);
+    observe_edit_as(
+        conn, settings, original, corrected, source, language, &dictation, now,
+    )
+}
+
+/// [`observe_edit`] with the dictation id given. The correction lab uses
+/// it so the same text can count as a second dictation.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn observe_edit_as(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    original: &str,
+    corrected: &str,
+    source: &str,
+    language: Option<&str>,
+    dictation: &str,
+    now: i64,
+) -> Result<Outcome> {
     let mut outcome = Outcome::default();
     let spoken = settings.spoken_languages.clone();
     let language = learned_language(language, original, &spoken);
+    outcome.language = language.clone();
     let ctx = LearnContext {
         spoken: &spoken,
         language: Some(language.as_str()).filter(|code| !code.is_empty()),
@@ -429,6 +473,7 @@ pub(crate) fn observe_edit(
     };
 
     let mut pairs = classify_edit(original, corrected, &ctx);
+    let set_aside = &mut outcome.set_aside;
     pairs.retain(|pair| {
         let (from, to) = (key(&pair.from), key(&pair.to));
         let undoes_a_rule = settings
@@ -438,11 +483,19 @@ pub(crate) fn observe_edit(
         let undoes_a_demoted_rule = reverted
             .iter()
             .any(|(before, after)| key(before) == from && key(after) == to);
+        if undoes_a_rule {
+            set_aside.push((pair.clone(), "undoes_rule"));
+        } else if undoes_a_demoted_rule {
+            set_aside.push((pair.clone(), "undoes_demoted_rule"));
+        }
         !undoes_a_rule && !undoes_a_demoted_rule
     });
-    if source == "capture" {
-        pairs.truncate(MAX_CAPTURE_PAIRS);
+    if source == "capture" && pairs.len() > MAX_CAPTURE_PAIRS {
+        for pair in pairs.drain(MAX_CAPTURE_PAIRS..) {
+            outcome.set_aside.push((pair, "capture_limit"));
+        }
     }
+    outcome.reverted = reverted.clone();
     #[cfg(debug_assertions)]
     log::debug!(
         "dictionary: learn ({source}, language {language:?}) pairs={:?}",
@@ -457,14 +510,13 @@ pub(crate) fn observe_edit(
         add_corrections(conn, now, 1)?;
     }
 
-    let dictation = dictation_id(original);
     for pair in &pairs {
         observe_pair(
             conn,
             settings,
             pair,
             source,
-            &dictation,
+            dictation,
             &language,
             now,
             &mut outcome,
@@ -1121,12 +1173,7 @@ impl DictionaryManager {
 
     /// Every pair, newest change first.
     pub fn list(&self) -> Result<Vec<DictionaryRow>> {
-        let conn = self.conn()?;
-        let mut stmt = conn.prepare(&format!("{SELECT} ORDER BY updated_at DESC, id DESC"))?;
-        let rows = stmt
-            .query_map([], map_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
+        list_rows(&self.conn()?)
     }
 
     /// Learns from an edit to pasted text. Never called from the paste path.

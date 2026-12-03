@@ -363,6 +363,156 @@ fn align_captured_edit(pasted: &str, window: &str, expected_start_u16: usize) ->
     Some(tail[..end].iter().collect())
 }
 
+/// What one read of the anchored field shows, from the text read around the
+/// anchor. `expected_start_u16` is where the paste starts in `window`.
+fn settle_window(pasted: &str, window: &str, expected_start_u16: usize) -> SettledObservation {
+    if window.trim().is_empty() {
+        return SettledObservation::Cleared;
+    }
+    let pasted = pasted.trim_end();
+    if window.contains(pasted) {
+        return SettledObservation::Unchanged;
+    }
+    let Some(corrected) = align_captured_edit(pasted, window, expected_start_u16) else {
+        return SettledObservation::Unresolved;
+    };
+    let corrected = corrected.trim();
+    if corrected == pasted {
+        SettledObservation::Unchanged
+    } else {
+        SettledObservation::Edited(corrected.to_string())
+    }
+}
+
+/// How a replayed anchor closes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReplayClose {
+    /// The next dictation starts: one more read, then the waiting edit is final.
+    NextDictation,
+    /// Focus leaves the field: the same as the next dictation.
+    FocusChange,
+    /// Nothing happens: the idle window runs out.
+    Idle,
+}
+
+/// One snapshot of a replayed capture, as the anchor saw it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReplayStep {
+    /// "unchanged", "edited", "cleared", or "unresolved".
+    pub observation: &'static str,
+    /// The aligned edit, for "edited".
+    pub aligned: Option<String>,
+}
+
+/// What a replayed capture did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Replay {
+    pub steps: Vec<ReplayStep>,
+    /// The corrected text the anchor handed to the learner, if any.
+    pub learned: Option<String>,
+    /// "learned", "nothing_waiting", or "dropped".
+    pub outcome: &'static str,
+}
+
+/// Replays one anchor with no Accessibility: `pasted` was pasted at the start
+/// of an empty field, and each snapshot is the whole field after one edit
+/// step, read once its notifications settle. The timing model is the real
+/// one ([`CaptureTemporalState`]); only the clock is simulated.
+pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> Replay {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let mut now = start;
+    let mut state = CaptureTemporalState::new(start, true);
+    let mut steps = Vec::new();
+    fn finish(steps: Vec<ReplayStep>, action: Option<TemporalAction>) -> Replay {
+        match action {
+            Some(TemporalAction::Learn(text)) => Replay {
+                steps,
+                learned: Some(text),
+                outcome: "learned",
+            },
+            Some(TemporalAction::Drop) => Replay {
+                steps,
+                learned: None,
+                outcome: "dropped",
+            },
+            _ => Replay {
+                steps,
+                learned: None,
+                outcome: "nothing_waiting",
+            },
+        }
+    }
+    let observe = |state: &mut CaptureTemporalState,
+                   now: Instant,
+                   snapshot: &str,
+                   steps: &mut Vec<ReplayStep>| {
+        let observation = settle_window(pasted, snapshot, 0);
+        let (name, aligned) = match &observation {
+            SettledObservation::Unchanged => ("unchanged", None),
+            SettledObservation::Edited(text) => ("edited", Some(text.clone())),
+            SettledObservation::Cleared => ("cleared", None),
+            SettledObservation::Unresolved => ("unresolved", None),
+            SettledObservation::Unavailable => ("unavailable", None),
+        };
+        steps.push(ReplayStep {
+            observation: name,
+            aligned,
+        });
+        state.observed(now, observation, false)
+    };
+
+    for snapshot in snapshots {
+        state.value_changed(now);
+        now += Duration::from_millis(EDIT_DEBOUNCE_MS);
+        if state.due_action(now) != Some(TemporalAction::Read) {
+            continue;
+        }
+        let action = observe(&mut state, now, snapshot, &mut steps);
+        if matches!(
+            action,
+            Some(TemporalAction::Learn(_)) | Some(TemporalAction::Drop)
+        ) {
+            return finish(steps, action);
+        }
+        // The next edit step comes before the idle window ends.
+        now += Duration::from_millis(FOCUS_CHECK_MS / 2);
+    }
+
+    match close {
+        ReplayClose::NextDictation | ReplayClose::FocusChange => {
+            // `close_anchor`: read the field once more, then close.
+            if let Some(last) = snapshots.last() {
+                let action = observe(&mut state, now, last, &mut steps);
+                if action.is_some() {
+                    return finish(steps, action);
+                }
+            }
+            let action = state.close();
+            finish(steps, action)
+        }
+        ReplayClose::Idle => {
+            // Focus stays; check it each time it is due until the idle window
+            // ends.
+            let deadline = now + Duration::from_millis(IDLE_CLOSE_MS * 2);
+            while let Some(next) = state.next_deadline() {
+                if next > deadline {
+                    break;
+                }
+                now = next;
+                match state.due_action(now) {
+                    Some(TemporalAction::CheckFocus) => state.focus_unchanged(now),
+                    Some(action @ (TemporalAction::Learn(_) | TemporalAction::Drop)) => {
+                        return finish(steps, Some(action));
+                    }
+                    _ => {}
+                }
+            }
+            finish(steps, None)
+        }
+    }
+}
+
 pub struct CaptureManager {
     #[cfg(target_os = "macos")]
     tx: std::sync::mpsc::Sender<macos_impl::Msg>,
@@ -922,34 +1072,23 @@ mod macos_impl {
             }
         };
 
-        if window.trim().is_empty() {
-            debug!("capture: anchored field is empty");
-            return SettledObservation::Cleared;
-        }
-
-        if window.contains(a.pasted.trim_end()) {
-            debug!("capture: pasted text unchanged; watching");
-            return SettledObservation::Unchanged;
-        }
-
-        let pasted = a.pasted.trim_end();
         let expected_start_u16 = a.caret.saturating_sub(start);
-        let Some(corrected) = align_captured_edit(pasted, &window, expected_start_u16) else {
-            const MSG: &str =
-                "capture: edit detected but the pasted span could not be aligned safely; keeping anchor";
-            if std::mem::replace(&mut a.noted_unaligned, true) {
-                debug!("{MSG}");
-            } else {
-                info!("{MSG}");
+        let observation = settle_window(&a.pasted, &window, expected_start_u16);
+        match &observation {
+            SettledObservation::Cleared => debug!("capture: anchored field is empty"),
+            SettledObservation::Unchanged => debug!("capture: pasted text unchanged; watching"),
+            SettledObservation::Unresolved => {
+                const MSG: &str =
+                    "capture: edit detected but the pasted span could not be aligned safely; keeping anchor";
+                if std::mem::replace(&mut a.noted_unaligned, true) {
+                    debug!("{MSG}");
+                } else {
+                    info!("{MSG}");
+                }
             }
-            return SettledObservation::Unresolved;
-        };
-        let corrected = corrected.trim();
-        if corrected == pasted {
-            SettledObservation::Unchanged
-        } else {
-            SettledObservation::Edited(corrected.to_string())
+            _ => {}
         }
+        observation
     }
 
     /// The next dictation started, or focus left the field: read the field

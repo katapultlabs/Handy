@@ -1,0 +1,894 @@
+//! The correction lab: the real learner, run against a sandbox.
+//!
+//! A [`Sandbox`] holds its own in-memory SQLite store (the same tables as
+//! `dictionary.db`, from `dictionary_db::ensure_learning_tables`) and its
+//! own copy of the settings the learner reads and writes. Every call runs
+//! the same code as a real edit (`dictionary_store::observe_edit_as`,
+//! `confirm`, `reject`, the gates in `dictionary`, the exact tier in
+//! `managers::transcription::word_corrections`), then explains what
+//! happened. Nothing here opens `dictionary.db`, writes settings, or sends a
+//! notice or event. Only the debug-mode Correction lab card calls it.
+
+use crate::correction_notices::{CorrectionNoticeKind, NoticeRequest};
+use crate::dictionary::{explain_edit, LearnContext, LearnedPair, RunTrace, Verdict};
+use crate::dictionary_capture::{replay, Replay, ReplayClose};
+use crate::dictionary_store::{
+    confirm, dictation_id, get_by_id, get_by_keys, list_rows, observe_edit_as, reject,
+    stored_dictations, DictionaryRow, Outcome, Scope,
+};
+use crate::settings::{AppSettings, WordReplacement};
+use anyhow::{anyhow, Result};
+use rusqlite::Connection;
+use serde::Serialize;
+use specta::Type;
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+/// A fixed start for the sandbox clock, so the same inputs give the same
+/// report.
+const CLOCK_START: i64 = 1_700_000_000;
+
+/// One gate a changed run went through.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchGate {
+    /// Machine code: "diff", "shape", "charset", "truncation",
+    /// "common_words", "contraction", "punctuation", "added_words", "fold",
+    /// "edit_distance", "sound", "verdict", or "dedupe".
+    pub gate: String,
+    pub passed: bool,
+    /// Machine code of the outcome, e.g. "ok", "artifact", "cut_start".
+    pub reason: String,
+    /// English debug text.
+    pub detail: String,
+}
+
+/// A notice the overlay would show.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchNotice {
+    pub kind: CorrectionNoticeKind,
+    pub entry_id: i64,
+    pub wrong: String,
+    pub right: String,
+    /// Set when "Always in <language>" would show.
+    pub guard_language: Option<String>,
+}
+
+/// One changed run of the edit and what became of it.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchPair {
+    /// The run as the diff saw it, before trimming.
+    pub wrong: String,
+    pub right: String,
+    pub gates: Vec<BenchGate>,
+    /// The pair the run taught, when it passed every gate.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// "act", "ask", or "term_only"; `None` when dropped by a gate.
+    pub verdict: Option<String>,
+    pub namey: bool,
+    pub match_case: bool,
+    /// "dropped", "noted", "proposed", "ask", "active", or "rejected".
+    pub state: String,
+    /// Machine code for the state, e.g. "waits_second_dictation".
+    pub state_reason: String,
+    pub entry_id: Option<i64>,
+    pub sightings: i64,
+    /// The dictation ids that count toward promotion.
+    pub dictations: Vec<String>,
+    /// `to` joined the Custom Words with this edit.
+    pub word_added: bool,
+    pub notice: Option<BenchNotice>,
+}
+
+/// A learned rule the edit put back to what was heard.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchRevert {
+    pub output: String,
+    pub heard: String,
+}
+
+/// One snapshot of a replayed capture.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchCaptureStep {
+    /// "unchanged", "edited", "cleared", or "unresolved".
+    pub observation: String,
+    pub aligned: Option<String>,
+}
+
+/// What a replayed capture anchor did before it reached the learner.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchCapture {
+    pub steps: Vec<BenchCaptureStep>,
+    /// The corrected text handed to the learner, if any.
+    pub learned: Option<String>,
+    /// "learned", "nothing_waiting", or "dropped".
+    pub outcome: String,
+}
+
+/// Everything one observation did in the sandbox.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchReport {
+    /// Experimental is off in the sandbox: the real app learns nothing then.
+    pub learning_off: bool,
+    pub source: String,
+    pub dictation_id: String,
+    /// The language the pairs were tagged with; `None` when unknown.
+    pub language: Option<String>,
+    pub pairs: Vec<BenchPair>,
+    pub reverted: Vec<BenchRevert>,
+    /// Every notice, in queue order.
+    pub notices: Vec<BenchNotice>,
+    pub words_added: Vec<String>,
+    pub words_removed: Vec<String>,
+    pub rules_added: Vec<WordReplacement>,
+    pub rules_removed: Vec<WordReplacement>,
+    pub custom_words: Vec<String>,
+    pub word_replacements: Vec<WordReplacement>,
+    pub capture: Option<BenchCapture>,
+}
+
+/// One learning row of the sandbox.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchRow {
+    pub entry: DictionaryRow,
+    pub dictations: Vec<String>,
+    /// The guard language of the last Ask notice for this row.
+    pub guard_language: Option<String>,
+}
+
+/// The sandbox as it is now.
+#[derive(Serialize, Debug, Clone, PartialEq, Type)]
+pub struct BenchSnapshot {
+    pub rows: Vec<BenchRow>,
+    pub custom_words: Vec<String>,
+    pub word_replacements: Vec<WordReplacement>,
+    pub spoken_languages: Vec<String>,
+    pub learning_enabled: bool,
+}
+
+/// The learner's world, apart from the real one.
+pub struct Sandbox {
+    conn: Connection,
+    settings: AppSettings,
+    clock: i64,
+    /// Guard language of the last Ask notice per row, as the notice queue
+    /// would hold it.
+    guards: HashMap<i64, Option<String>>,
+}
+
+fn key(s: &str) -> String {
+    s.trim().to_lowercase()
+}
+
+fn notice(request: &NoticeRequest) -> BenchNotice {
+    BenchNotice {
+        kind: request.kind,
+        entry_id: request.entry.id,
+        wrong: request.entry.wrong.clone(),
+        right: request.entry.right.clone(),
+        guard_language: request.guard_language.clone(),
+    }
+}
+
+fn verdict_code(verdict: &Verdict) -> &'static str {
+    match verdict {
+        Verdict::Act => "act",
+        Verdict::Ask { .. } => "ask",
+        Verdict::TermOnly => "term_only",
+    }
+}
+
+fn missing_words(from: &[String], other: &[String]) -> Vec<String> {
+    from.iter()
+        .filter(|word| !other.iter().any(|o| key(o) == key(word)))
+        .cloned()
+        .collect()
+}
+
+fn missing_rules(from: &[WordReplacement], other: &[WordReplacement]) -> Vec<WordReplacement> {
+    from.iter()
+        .filter(|rule| !other.contains(rule))
+        .cloned()
+        .collect()
+}
+
+impl Sandbox {
+    /// A new, empty sandbox. With `seed`, it starts with a copy of the
+    /// seed's Custom Words, word replacements, spoken languages, and
+    /// Experimental switch; without, Experimental is on and the rest empty.
+    pub fn new(seed: Option<&AppSettings>) -> Result<Self> {
+        let conn = Connection::open_in_memory()?;
+        crate::dictionary_db::ensure_learning_tables(&conn)?;
+        let mut settings = crate::settings::get_default_settings();
+        settings.custom_words = Vec::new();
+        settings.word_replacements = Vec::new();
+        settings.spoken_languages = Vec::new();
+        settings.experimental_enabled = true;
+        if let Some(seed) = seed {
+            settings.custom_words = seed.custom_words.clone();
+            settings.word_replacements = seed.word_replacements.clone();
+            settings.spoken_languages = seed.spoken_languages.clone();
+            settings.experimental_enabled = seed.experimental_enabled;
+        }
+        Ok(Self {
+            conn,
+            settings,
+            clock: CLOCK_START,
+            guards: HashMap::new(),
+        })
+    }
+
+    fn tick(&mut self) -> i64 {
+        self.clock += 1;
+        self.clock
+    }
+
+    /// Runs `change` in one transaction on a copy of the settings, as
+    /// `DictionaryManager::mutate` does; keeps both only when it succeeds.
+    fn mutate<R>(
+        &mut self,
+        change: impl FnOnce(&Connection, &mut AppSettings, i64) -> Result<(Outcome, R)>,
+    ) -> Result<(Outcome, R, AppSettings)> {
+        let now = self.tick();
+        let before = self.settings.clone();
+        let mut settings = before.clone();
+        let tx = self.conn.transaction()?;
+        let (outcome, extra) = change(&tx, &mut settings, now)?;
+        tx.commit()?;
+        self.settings = settings;
+        for request in &outcome.notices {
+            if request.kind == CorrectionNoticeKind::Ask {
+                self.guards
+                    .insert(request.entry.id, request.guard_language.clone());
+            }
+        }
+        Ok((outcome, extra, before))
+    }
+
+    /// Learns from one edit, as a History edit, a capture, or a fuzzy
+    /// proposal would, and explains it. `dictation` replaces the id the
+    /// real path derives from `original`, so the same text can count as a
+    /// new dictation.
+    pub fn observe(
+        &mut self,
+        original: &str,
+        corrected: &str,
+        source: &str,
+        dictation: Option<&str>,
+        language: Option<&str>,
+    ) -> Result<BenchReport> {
+        self.observe_with(original, corrected, source, dictation, language, None)
+    }
+
+    fn observe_with(
+        &mut self,
+        original: &str,
+        corrected: &str,
+        source: &str,
+        dictation: Option<&str>,
+        language: Option<&str>,
+        capture: Option<BenchCapture>,
+    ) -> Result<BenchReport> {
+        if !matches!(source, "history" | "capture" | "fuzzy") {
+            return Err(anyhow!("unknown source {source:?}"));
+        }
+        let dictation = dictation
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| dictation_id(original));
+        let language = language.map(str::trim).filter(|code| !code.is_empty());
+        if !self.settings.experimental_enabled {
+            return Ok(self.empty_report(source, dictation, true, capture));
+        }
+
+        let (outcome, pairs, before) = self.mutate(|conn, settings, now| {
+            let spoken = settings.spoken_languages.clone();
+            let words_before = settings.custom_words.clone();
+            let outcome = observe_edit_as(
+                conn, settings, original, corrected, source, language, &dictation, now,
+            )?;
+            let ctx = LearnContext {
+                spoken: &spoken,
+                language: Some(outcome.language.as_str()).filter(|code| !code.is_empty()),
+            };
+            let pairs = explain_edit(original, corrected, &ctx)
+                .into_iter()
+                .map(|trace| fate(conn, settings, &words_before, &outcome, source, trace))
+                .collect::<Result<Vec<_>>>()?;
+            Ok((outcome, pairs))
+        })?;
+
+        let after = &self.settings;
+        Ok(BenchReport {
+            learning_off: false,
+            source: source.to_string(),
+            dictation_id: dictation,
+            language: Some(outcome.language.clone()).filter(|code| !code.is_empty()),
+            pairs,
+            reverted: outcome
+                .reverted
+                .iter()
+                .map(|(output, heard)| BenchRevert {
+                    output: output.clone(),
+                    heard: heard.clone(),
+                })
+                .collect(),
+            notices: outcome.notices.iter().map(notice).collect(),
+            words_added: missing_words(&after.custom_words, &before.custom_words),
+            words_removed: missing_words(&before.custom_words, &after.custom_words),
+            rules_added: missing_rules(&after.word_replacements, &before.word_replacements),
+            rules_removed: missing_rules(&before.word_replacements, &after.word_replacements),
+            custom_words: after.custom_words.clone(),
+            word_replacements: after.word_replacements.clone(),
+            capture,
+        })
+    }
+
+    fn empty_report(
+        &self,
+        source: &str,
+        dictation: String,
+        learning_off: bool,
+        capture: Option<BenchCapture>,
+    ) -> BenchReport {
+        BenchReport {
+            learning_off,
+            source: source.to_string(),
+            dictation_id: dictation,
+            language: None,
+            pairs: Vec::new(),
+            reverted: Vec::new(),
+            notices: Vec::new(),
+            words_added: Vec::new(),
+            words_removed: Vec::new(),
+            rules_added: Vec::new(),
+            rules_removed: Vec::new(),
+            custom_words: self.settings.custom_words.clone(),
+            word_replacements: self.settings.word_replacements.clone(),
+            capture,
+        }
+    }
+
+    /// Replays a capture anchor: `pasted` lands in an empty field, each
+    /// snapshot is the field after one edit step, and the anchor closes by
+    /// `close`. What the anchor hands over is learned as source "capture".
+    pub fn capture(
+        &mut self,
+        pasted: &str,
+        snapshots: &[String],
+        close: ReplayClose,
+        dictation: Option<&str>,
+        language: Option<&str>,
+    ) -> Result<BenchReport> {
+        let Replay {
+            steps,
+            learned,
+            outcome,
+        } = replay(pasted, snapshots, close);
+        let capture = BenchCapture {
+            steps: steps
+                .into_iter()
+                .map(|step| BenchCaptureStep {
+                    observation: step.observation.to_string(),
+                    aligned: step.aligned,
+                })
+                .collect(),
+            learned: learned.clone(),
+            outcome: outcome.to_string(),
+        };
+        match learned {
+            Some(corrected) => self.observe_with(
+                pasted.trim_end(),
+                corrected.trim(),
+                "capture",
+                dictation,
+                language,
+                Some(capture),
+            ),
+            None => {
+                let id = dictation
+                    .map(str::to_string)
+                    .unwrap_or_else(|| dictation_id(pasted));
+                Ok(self.empty_report("capture", id, false, Some(capture)))
+            }
+        }
+    }
+
+    /// Answers a row as the overlay's buttons do: "accept" (every
+    /// language), "accept_in_language" (the notice's guard language),
+    /// "reject", or "undo" (both reject).
+    pub fn act(&mut self, id: i64, action: &str) -> Result<BenchSnapshot> {
+        let row = get_by_id(&self.conn, id)?.ok_or_else(|| anyhow!("entry {id} not found"))?;
+        let scope = match action {
+            "accept" => Some(Scope::Everywhere),
+            "accept_in_language" => {
+                let guard = self.guards.get(&id).cloned().flatten().or_else(|| {
+                    crate::dictionary::scope_language(
+                        &row.wrong,
+                        &self.settings.spoken_languages,
+                        row.language.as_deref(),
+                    )
+                });
+                Some(Scope::Language(guard.ok_or_else(|| {
+                    anyhow!("entry {id} has no language to keep the rule to")
+                })?))
+            }
+            "reject" | "undo" => None,
+            other => return Err(anyhow!("unknown action {other:?}")),
+        };
+        self.mutate(|conn, settings, now| {
+            let outcome = match scope {
+                Some(scope) => confirm(conn, settings, id, scope, now)?,
+                None => reject(conn, settings, id, now)?,
+            };
+            Ok((outcome, ()))
+        })?;
+        self.guards.remove(&id);
+        self.snapshot()
+    }
+
+    /// What the exact tier writes for `text` with the sandbox's rules. When
+    /// `language` is unknown and a rule is scoped, the text's language is
+    /// detected among the spoken languages, as the paste path does.
+    pub fn apply(&self, text: &str, language: Option<&str>) -> String {
+        let replacer = crate::managers::transcription::word_corrections(&self.settings);
+        let language = language
+            .map(str::trim)
+            .filter(|code| !code.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                replacer
+                    .has_language_rules()
+                    .then(|| {
+                        crate::audio_toolkit::detect_output_language(
+                            text,
+                            &self.settings.spoken_languages,
+                        )
+                    })
+                    .flatten()
+            });
+        replacer.apply(text, language.as_deref())
+    }
+
+    pub fn snapshot(&self) -> Result<BenchSnapshot> {
+        let rows = list_rows(&self.conn)?
+            .into_iter()
+            .map(|entry| {
+                Ok(BenchRow {
+                    dictations: stored_dictations(&self.conn, entry.id)?,
+                    guard_language: self.guards.get(&entry.id).cloned().flatten(),
+                    entry,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(BenchSnapshot {
+            rows,
+            custom_words: self.settings.custom_words.clone(),
+            word_replacements: self.settings.word_replacements.clone(),
+            spoken_languages: self.settings.spoken_languages.clone(),
+            learning_enabled: self.settings.experimental_enabled,
+        })
+    }
+
+    /// True when the store is in memory, never a file.
+    #[cfg(test)]
+    fn is_in_memory(&self) -> bool {
+        self.conn.path().is_none_or(str::is_empty)
+    }
+}
+
+/// What became of one changed run, read from the store after the edit.
+fn fate(
+    conn: &Connection,
+    settings: &AppSettings,
+    words_before: &[String],
+    outcome: &Outcome,
+    source: &str,
+    trace: RunTrace,
+) -> Result<BenchPair> {
+    let gates = trace
+        .steps
+        .iter()
+        .map(|step| BenchGate {
+            gate: step.gate.to_string(),
+            passed: step.passed,
+            reason: step.reason.to_string(),
+            detail: step.detail.clone(),
+        })
+        .collect::<Vec<_>>();
+    let mut out = BenchPair {
+        wrong: trace.wrong,
+        right: trace.right,
+        state: "dropped".to_string(),
+        state_reason: trace
+            .steps
+            .iter()
+            .rev()
+            .find(|step| !step.passed)
+            .map_or("no_pair", |step| step.reason)
+            .to_string(),
+        gates,
+        from: None,
+        to: None,
+        verdict: None,
+        namey: false,
+        match_case: false,
+        entry_id: None,
+        sightings: 0,
+        dictations: Vec::new(),
+        word_added: false,
+        notice: None,
+    };
+    let Some(pair) = trace.pair else {
+        return Ok(out);
+    };
+    let LearnedPair {
+        from,
+        to,
+        verdict,
+        match_case,
+        namey,
+    } = &pair;
+    out.from = Some(from.clone());
+    out.to = Some(to.clone());
+    out.verdict = Some(verdict_code(verdict).to_string());
+    out.namey = *namey;
+    out.match_case = *match_case;
+    out.word_added = !words_before.iter().any(|w| key(w) == key(to))
+        && settings.custom_words.iter().any(|w| key(w) == key(to));
+
+    if let Some((_, why)) = outcome.set_aside.iter().find(|(p, _)| *p == pair) {
+        out.state_reason = why.to_string();
+        return Ok(out);
+    }
+    if *verdict == Verdict::TermOnly {
+        out.state = "noted".to_string();
+        out.state_reason = "term_only".to_string();
+        return Ok(out);
+    }
+    let Some(row) = get_by_keys(conn, from, to)? else {
+        out.state_reason = "not_recorded".to_string();
+        return Ok(out);
+    };
+    let request = outcome.notices.iter().find(|n| n.entry.id == row.id);
+    out.notice = request.map(notice);
+    out.entry_id = Some(row.id);
+    out.sightings = row.seen_count;
+    out.dictations = stored_dictations(conn, row.id)?;
+    let asks = request.is_some_and(|n| n.kind == CorrectionNoticeKind::Ask);
+    let (state, reason) = match row.state.as_str() {
+        "active" if request.is_some() => ("active", "learned"),
+        "active" => ("active", "already_active"),
+        "rejected" => ("rejected", "rejected"),
+        _ if asks && *verdict == Verdict::Act => ("ask", "rule_conflict"),
+        _ if asks => ("ask", "needs_answer"),
+        _ if source == "fuzzy" => ("proposed", "fuzzy_proposes_only"),
+        _ if matches!(verdict, Verdict::Ask { .. }) => ("proposed", "asked_before"),
+        _ if source == "capture" => ("proposed", "waits_second_dictation"),
+        _ => ("proposed", "waiting"),
+    };
+    out.state = state.to_string();
+    out.state_reason = reason.to_string();
+    Ok(out)
+}
+
+/// The sandbox, held in app state. Created on first use.
+#[derive(Default)]
+pub struct BenchState(Mutex<Option<Sandbox>>);
+
+impl BenchState {
+    /// Runs `f` on the sandbox, creating an empty one first if needed.
+    pub fn with<R>(&self, f: impl FnOnce(&mut Sandbox) -> Result<R>) -> Result<R> {
+        let mut guard = self
+            .0
+            .lock()
+            .map_err(|_| anyhow!("correction lab lock poisoned"))?;
+        if guard.is_none() {
+            *guard = Some(Sandbox::new(None)?);
+        }
+        f(guard.as_mut().expect("sandbox just created"))
+    }
+
+    /// Replaces the sandbox with a new one.
+    pub fn reset(&self, seed: Option<&AppSettings>) -> Result<BenchSnapshot> {
+        let sandbox = Sandbox::new(seed)?;
+        let snapshot = sandbox.snapshot()?;
+        *self
+            .0
+            .lock()
+            .map_err(|_| anyhow!("correction lab lock poisoned"))? = Some(sandbox);
+        Ok(snapshot)
+    }
+}
+
+/// Parses a capture close reason.
+pub fn parse_close(close: &str) -> Result<ReplayClose> {
+    match close {
+        "next_dictation" => Ok(ReplayClose::NextDictation),
+        "focus_change" => Ok(ReplayClose::FocusChange),
+        "idle" => Ok(ReplayClose::Idle),
+        other => Err(anyhow!("unknown close reason {other:?}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seeded() -> AppSettings {
+        let mut settings = crate::settings::get_default_settings();
+        settings.experimental_enabled = true;
+        settings.spoken_languages = vec!["en".into(), "es".into()];
+        settings.custom_words = vec!["Vercel".into()];
+        settings.word_replacements = vec![WordReplacement {
+            from: "Maine".into(),
+            to: "main".into(),
+            language: None,
+            match_case: false,
+        }];
+        settings
+    }
+
+    fn pair<'a>(report: &'a BenchReport, from: &str) -> &'a BenchPair {
+        report
+            .pairs
+            .iter()
+            .find(|p| p.from.as_deref() == Some(from))
+            .unwrap_or_else(|| panic!("no pair from {from}: {report:#?}"))
+    }
+
+    #[test]
+    fn the_same_inputs_give_the_same_report() {
+        let run = || {
+            let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
+            let first = sandbox
+                .observe(
+                    "we use catapult daily",
+                    "we use Katapult daily",
+                    "capture",
+                    Some("d1"),
+                    Some("en"),
+                )
+                .unwrap();
+            let second = sandbox
+                .observe(
+                    "we use catapult daily",
+                    "we use Katapult daily",
+                    "capture",
+                    Some("d2"),
+                    Some("en"),
+                )
+                .unwrap();
+            (first, second, sandbox.snapshot().unwrap())
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn a_capture_waits_for_a_second_dictation_then_learns() {
+        let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
+        let first = sandbox
+            .observe(
+                "we use catapult daily",
+                "we use Katapult daily",
+                "capture",
+                Some("d1"),
+                Some("en"),
+            )
+            .unwrap();
+        let p = pair(&first, "catapult");
+        assert_eq!(p.verdict.as_deref(), Some("act"));
+        assert_eq!(p.state, "proposed");
+        assert_eq!(p.state_reason, "waits_second_dictation");
+        assert!(
+            p.word_added,
+            "a namey target joins the Custom Words at once"
+        );
+        assert!(p.gates.iter().all(|g| g.passed));
+        assert!(first.notices.is_empty());
+
+        // The same dictation again is no new evidence.
+        let again = sandbox
+            .observe(
+                "we use catapult daily",
+                "we use Katapult daily",
+                "capture",
+                Some("d1"),
+                Some("en"),
+            )
+            .unwrap();
+        assert_eq!(pair(&again, "catapult").state, "proposed");
+
+        let second = sandbox
+            .observe(
+                "we use catapult daily",
+                "we use Katapult daily",
+                "capture",
+                Some("d2"),
+                Some("en"),
+            )
+            .unwrap();
+        let p = pair(&second, "catapult");
+        assert_eq!(p.state, "active");
+        assert_eq!(p.dictations, vec!["d1".to_string(), "d2".to_string()]);
+        assert_eq!(
+            p.notice.as_ref().map(|n| n.kind),
+            Some(CorrectionNoticeKind::Learned)
+        );
+        assert_eq!(second.rules_added.len(), 1);
+        assert_eq!(
+            sandbox.apply("catapult ships", Some("en")),
+            "Katapult ships"
+        );
+    }
+
+    #[test]
+    fn a_truncation_is_dropped_at_its_gate() {
+        let mut sandbox = Sandbox::new(None).unwrap();
+        let report = sandbox
+            .observe("Something broke", "omething broke", "history", None, None)
+            .unwrap();
+        assert_eq!(report.pairs.len(), 1);
+        let p = &report.pairs[0];
+        assert_eq!(p.state, "dropped");
+        assert_eq!(p.state_reason, "cut_start");
+        let last = p.gates.last().unwrap();
+        assert_eq!((last.gate.as_str(), last.passed), ("truncation", false));
+    }
+
+    #[test]
+    fn a_pure_deletion_is_explained() {
+        let mut sandbox = Sandbox::new(None).unwrap();
+        let report = sandbox
+            .observe(
+                "I think we should go",
+                "we should go",
+                "history",
+                None,
+                None,
+            )
+            .unwrap();
+        assert_eq!(report.pairs.len(), 1);
+        assert_eq!(report.pairs[0].state_reason, "deleted");
+        assert!(report.word_replacements.is_empty());
+    }
+
+    #[test]
+    fn a_common_word_asks_with_a_guard_and_accepts_in_that_language() {
+        let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
+        let report = sandbox
+            .observe(
+                "talk to con soon",
+                "talk to Kon soon",
+                "history",
+                None,
+                Some("en"),
+            )
+            .unwrap();
+        let p = pair(&report, "con");
+        assert_eq!(p.state, "ask");
+        let notice = p.notice.clone().unwrap();
+        assert_eq!(notice.guard_language.as_deref(), Some("en"));
+        let snapshot = sandbox
+            .act(p.entry_id.unwrap(), "accept_in_language")
+            .unwrap();
+        let rule = snapshot
+            .word_replacements
+            .iter()
+            .find(|r| r.from == "con")
+            .unwrap();
+        assert_eq!(rule.language.as_deref(), Some("en"));
+        assert_eq!(sandbox.apply("con queso", Some("es")), "con queso");
+    }
+
+    #[test]
+    fn undo_takes_the_rule_back() {
+        let mut sandbox = Sandbox::new(None).unwrap();
+        let report = sandbox
+            .observe("we use Catapult", "we use Katapult", "history", None, None)
+            .unwrap();
+        let p = pair(&report, "Catapult");
+        assert_eq!(p.state, "active");
+        let snapshot = sandbox.act(p.entry_id.unwrap(), "undo").unwrap();
+        assert!(snapshot.word_replacements.is_empty());
+        assert_eq!(snapshot.rows[0].entry.state, "rejected");
+    }
+
+    #[test]
+    fn capture_replay_learns_only_when_the_anchor_closes() {
+        let pasted = "we use catapult daily";
+        let snapshots = vec![
+            "we use Kcatapult daily".to_string(),
+            "we use Katapult daily".to_string(),
+        ];
+        let mut sandbox = Sandbox::new(None).unwrap();
+        let report = sandbox
+            .capture(pasted, &snapshots, ReplayClose::Idle, Some("d1"), None)
+            .unwrap();
+        let capture = report.capture.as_ref().unwrap();
+        assert_eq!(capture.outcome, "learned");
+        assert_eq!(capture.learned.as_deref(), Some("we use Katapult daily"));
+        assert_eq!(pair(&report, "catapult").state, "proposed");
+
+        let report = sandbox
+            .capture(pasted, &[], ReplayClose::NextDictation, Some("d2"), None)
+            .unwrap();
+        assert_eq!(report.capture.unwrap().outcome, "nothing_waiting");
+        assert!(report.pairs.is_empty());
+    }
+
+    #[test]
+    fn the_sandbox_never_touches_the_real_store_or_settings() {
+        // Stand-ins for the real store and settings: a file database with
+        // the learner's tables and one row, and a settings value.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::dictionary_db::FILE_NAME);
+        let real = Connection::open(&path).unwrap();
+        crate::dictionary_db::ensure_learning_tables(&real).unwrap();
+        let mut real_settings = seeded();
+        crate::dictionary_store::observe_edit(
+            &real,
+            &mut real_settings,
+            "we use Catapult",
+            "we use Katapult",
+            "history",
+            Some("en"),
+            1,
+        )
+        .unwrap();
+        let rows_before = list_rows(&real).unwrap();
+        let settings_before = serde_json::to_string(&real_settings).unwrap();
+
+        let mut sandbox = Sandbox::new(Some(&real_settings)).unwrap();
+        assert!(sandbox.is_in_memory());
+        let report = sandbox
+            .observe(
+                "ask versal today",
+                "ask Vercel today",
+                "history",
+                None,
+                None,
+            )
+            .unwrap();
+        sandbox
+            .observe("we use Katapult", "we use Catapult", "history", None, None)
+            .unwrap();
+        for p in &report.pairs {
+            if let Some(id) = p.entry_id {
+                sandbox.act(id, "reject").unwrap();
+            }
+        }
+        sandbox.apply("Maine", None);
+
+        assert_eq!(list_rows(&real).unwrap(), rows_before);
+        assert_eq!(
+            serde_json::to_string(&real_settings).unwrap(),
+            settings_before
+        );
+        // The sandbox did learn: its copy moved on, the real one did not.
+        let learned = |rows: &[DictionaryRow]| rows.iter().any(|r| r.wrong == "versal");
+        let sandbox_rows: Vec<DictionaryRow> = sandbox
+            .snapshot()
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|r| r.entry)
+            .collect();
+        assert!(learned(&sandbox_rows));
+        assert!(!learned(&list_rows(&real).unwrap()));
+    }
+
+    #[test]
+    fn learning_off_learns_nothing() {
+        let mut settings = seeded();
+        settings.experimental_enabled = false;
+        let mut sandbox = Sandbox::new(Some(&settings)).unwrap();
+        let report = sandbox
+            .observe("we use Catapult", "we use Katapult", "history", None, None)
+            .unwrap();
+        assert!(report.learning_off);
+        assert!(report.pairs.is_empty());
+        assert!(sandbox.snapshot().unwrap().rows.is_empty());
+    }
+}
