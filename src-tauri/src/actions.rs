@@ -936,6 +936,7 @@ impl ShortcutAction for TranscribeAction {
                                             &proposal,
                                             "fuzzy",
                                             language.as_deref(),
+                                            crate::dictionary::Close::Unknown,
                                         ) {
                                             debug!("fuzzy proposal not stored: {err}");
                                         }

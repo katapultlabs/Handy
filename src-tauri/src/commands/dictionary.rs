@@ -81,7 +81,13 @@ pub async fn learn_dictionary_from_edit(
         if !settings.experimental_enabled {
             return Ok(LearnReport::default());
         }
-        manager.learn_from_edit(&original, &corrected, "history", language.as_deref())
+        manager.learn_from_edit(
+            &original,
+            &corrected,
+            "history",
+            language.as_deref(),
+            crate::dictionary::Close::Saved,
+        )
     })
     .await
     .map_err(|err| format!("Dictionary learning task panicked: {err}"))?

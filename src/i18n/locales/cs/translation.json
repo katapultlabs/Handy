@@ -954,7 +954,10 @@
           "truncation": "Useknutí uprostřed úpravy",
           "rewording": "Přeformulování",
           "commonWord": "Běžné španělské slovo",
-          "casing": "Jen velikost písmen"
+          "casing": "Jen velikost písmen",
+          "phraseName": "Jméno místo fráze",
+          "wording": "Běžné slovo (historie)",
+          "realWordName": "Jméno místo běžného slova"
         },
         "result": "Výsledek",
         "noRuns": "Žádné slovo se nezměnilo",
@@ -970,7 +973,11 @@
           "proposed": "Navrženo",
           "ask": "Ptá se",
           "active": "Aktivní",
-          "rejected": "Zamítnuto"
+          "rejected": "Zamítnuto",
+          "held": "Zadržená",
+          "held_ask": "Zadržená, zeptá se při opakování",
+          "offer": "Nabídnutá",
+          "expired": "Vypršelá"
         },
         "gateNames": {
           "diff": "Rozdíl",
@@ -985,7 +992,11 @@
           "edit_distance": "Pravopis",
           "sound": "Zvuk",
           "verdict": "Verdikt",
-          "dedupe": "Duplicita"
+          "dedupe": "Duplicita",
+          "fragment": "Fragment",
+          "target": "Cíl",
+          "heard": "Slyšený tvar",
+          "decision": "Rozhodnutí"
         },
         "noticeLabel": "Oznámení",
         "noNotice": "Žádné oznámení",
@@ -1038,7 +1049,15 @@
           "unresolved": "Nezarovnáno",
           "unavailable": "Nedostupné"
         },
-        "error": "Selhalo: {{error}}"
+        "error": "Selhalo: {{error}}",
+        "seesLabel": "Osoba vidí",
+        "sees": {
+          "nothing": "Nic",
+          "pill": "Bublina",
+          "question": "Otázka",
+          "suggestion": "Návrh",
+          "offer": "Nabídka v historii"
+        }
       }
     },
     "about": {

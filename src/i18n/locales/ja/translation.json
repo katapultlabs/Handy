@@ -954,7 +954,10 @@
           "truncation": "編集途中の切れ",
           "rewording": "言い換え",
           "commonWord": "スペイン語の一般語",
-          "casing": "大文字小文字のみ"
+          "casing": "大文字小文字のみ",
+          "phraseName": "語句を名前に",
+          "wording": "通常の単語（履歴）",
+          "realWordName": "よくある単語を名前に"
         },
         "result": "結果",
         "noRuns": "変更された単語はありません",
@@ -970,7 +973,11 @@
           "proposed": "提案済み",
           "ask": "確認する",
           "active": "有効",
-          "rejected": "却下"
+          "rejected": "却下",
+          "held": "保留",
+          "held_ask": "保留、繰り返しで質問",
+          "offer": "提案済み",
+          "expired": "期限切れ"
         },
         "gateNames": {
           "diff": "差分",
@@ -985,7 +992,11 @@
           "edit_distance": "スペル",
           "sound": "音",
           "verdict": "判定",
-          "dedupe": "重複"
+          "dedupe": "重複",
+          "fragment": "断片",
+          "target": "修正先",
+          "heard": "聞こえた形",
+          "decision": "判定"
         },
         "noticeLabel": "通知",
         "noNotice": "通知なし",
@@ -1038,7 +1049,15 @@
           "unresolved": "未対応付け",
           "unavailable": "利用不可"
         },
-        "error": "失敗しました: {{error}}"
+        "error": "失敗しました: {{error}}",
+        "seesLabel": "ユーザーに見えるもの",
+        "sees": {
+          "nothing": "なし",
+          "pill": "通知",
+          "question": "質問",
+          "suggestion": "候補",
+          "offer": "履歴での提案"
+        }
       }
     },
     "about": {

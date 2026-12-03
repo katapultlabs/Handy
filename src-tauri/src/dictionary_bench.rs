@@ -10,7 +10,7 @@
 //! notice or event. Only the debug-mode Correction lab card calls it.
 
 use crate::correction_notices::{CorrectionNoticeKind, NoticeRequest};
-use crate::dictionary::{explain_edit, LearnContext, LearnedPair, RunTrace, Verdict};
+use crate::dictionary::{Close, Decision, LearnedPair, RunTrace, Verdict};
 use crate::dictionary_capture::{replay, Replay, ReplayClose};
 use crate::dictionary_store::{
     confirm, dictation_id, get_by_id, get_by_keys, list_rows, observe_edit_as, reject,
@@ -65,9 +65,17 @@ pub struct BenchPair {
     pub to: Option<String>,
     /// "act", "ask", or "term_only"; `None` when dropped by a gate.
     pub verdict: Option<String>,
+    /// The decision table's answer for this source and close: "act",
+    /// "hold", "hold_ask", "offer", "term", or "drop".
+    pub decision: Option<String>,
+    /// The class of the target: "known", "name", or "plain".
+    pub to_class: Option<String>,
+    /// The class of the heard form: "phrase" or "real_word".
+    pub from_class: Option<String>,
     pub namey: bool,
     pub match_case: bool,
-    /// "dropped", "noted", "proposed", "ask", "active", or "rejected".
+    /// "dropped", "noted", "held", "held_ask", "offer", "proposed", "ask",
+    /// "active", "rejected", or "expired".
     pub state: String,
     /// Machine code for the state, e.g. "waits_second_dictation".
     pub state_reason: String,
@@ -78,6 +86,10 @@ pub struct BenchPair {
     /// `to` joined the Custom Words with this edit.
     pub word_added: bool,
     pub notice: Option<BenchNotice>,
+    /// What the person sees after this edit: "nothing", "pill",
+    /// "question", "suggestion" (a question waiting in Settings), or
+    /// "offer" (the one-click line in History).
+    pub sees: String,
 }
 
 /// A learned rule the edit put back to what was heard.
@@ -256,10 +268,14 @@ impl Sandbox {
         source: &str,
         dictation: Option<&str>,
         language: Option<&str>,
+        close: Close,
     ) -> Result<BenchReport> {
-        self.observe_with(original, corrected, source, dictation, language, None)
+        self.observe_with(
+            original, corrected, source, dictation, language, close, None,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn observe_with(
         &mut self,
         original: &str,
@@ -267,6 +283,7 @@ impl Sandbox {
         source: &str,
         dictation: Option<&str>,
         language: Option<&str>,
+        close: Close,
         capture: Option<BenchCapture>,
     ) -> Result<BenchReport> {
         if !matches!(source, "history" | "capture" | "fuzzy") {
@@ -283,16 +300,15 @@ impl Sandbox {
         }
 
         let (outcome, pairs, before) = self.mutate(|conn, settings, now| {
-            let spoken = settings.spoken_languages.clone();
             let words_before = settings.custom_words.clone();
             let outcome = observe_edit_as(
-                conn, settings, original, corrected, source, language, &dictation, now,
+                conn, settings, original, corrected, source, language, close, &dictation, now,
             )?;
-            let ctx = LearnContext {
-                spoken: &spoken,
-                language: Some(outcome.language.as_str()).filter(|code| !code.is_empty()),
-            };
-            let pairs = explain_edit(original, corrected, &ctx)
+            // The traces the learner itself recorded, so the lab shows
+            // exactly what it decided.
+            let pairs = outcome
+                .traces
+                .clone()
                 .into_iter()
                 .map(|trace| fate(conn, settings, &words_before, &outcome, source, trace))
                 .collect::<Result<Vec<_>>>()?;
@@ -365,6 +381,7 @@ impl Sandbox {
             steps,
             learned,
             outcome,
+            close: read,
         } = replay(pasted, snapshots, close);
         let capture = BenchCapture {
             steps: steps
@@ -384,6 +401,7 @@ impl Sandbox {
                 "capture",
                 dictation,
                 language,
+                read,
                 Some(capture),
             ),
             None => {
@@ -512,6 +530,9 @@ fn fate(
         from: None,
         to: None,
         verdict: None,
+        decision: None,
+        to_class: None,
+        from_class: None,
         namey: false,
         match_case: false,
         entry_id: None,
@@ -519,6 +540,7 @@ fn fate(
         dictations: Vec::new(),
         word_added: false,
         notice: None,
+        sees: "nothing".to_string(),
     };
     let Some(pair) = trace.pair else {
         return Ok(out);
@@ -529,10 +551,14 @@ fn fate(
         verdict,
         match_case,
         namey,
+        ..
     } = &pair;
     out.from = Some(from.clone());
     out.to = Some(to.clone());
     out.verdict = Some(verdict_code(verdict).to_string());
+    out.decision = Some(pair.decision.code().to_string());
+    out.to_class = Some(pair.to_class.code().to_string());
+    out.from_class = Some(pair.from_class.code().to_string());
     out.namey = *namey;
     out.match_case = *match_case;
     out.word_added = !words_before.iter().any(|w| key(w) == key(to))
@@ -557,17 +583,38 @@ fn fate(
     out.sightings = row.seen_count;
     out.dictations = stored_dictations(conn, row.id)?;
     let asks = request.is_some_and(|n| n.kind == CorrectionNoticeKind::Ask);
+    let new_row = outcome.report.added.iter().any(|r| r.id == row.id);
+    let other_asked = outcome
+        .notices
+        .iter()
+        .any(|n| n.kind == CorrectionNoticeKind::Ask && n.entry.id != row.id);
     let (state, reason) = match row.state.as_str() {
         "active" if request.is_some() => ("active", "learned"),
         "active" => ("active", "already_active"),
         "rejected" => ("rejected", "rejected"),
-        _ if asks && *verdict == Verdict::Act => ("ask", "rule_conflict"),
-        _ if asks => ("ask", "needs_answer"),
-        _ if source == "fuzzy" => ("proposed", "fuzzy_proposes_only"),
-        _ if matches!(verdict, Verdict::Ask { .. }) => ("proposed", "asked_before"),
-        _ if source == "capture" => ("proposed", "waits_second_dictation"),
-        _ => ("proposed", "waiting"),
+        "expired" => ("expired", "left_unanswered"),
+        "proposed" if asks && pair.decision == Decision::Act => ("ask", "rule_conflict"),
+        "proposed" if asks => ("ask", "needs_answer"),
+        "proposed" => ("proposed", "asked_before"),
+        "offered" => ("offer", "one_click_in_history"),
+        "held_ask" if source == "fuzzy" => ("held_ask", "fuzzy_guess"),
+        "held_ask" if new_row => ("held_ask", "asks_on_repeat"),
+        "held_ask" if other_asked => ("held_ask", "one_question_per_dictation"),
+        "held_ask" if pair.decision == Decision::Act => ("held_ask", "rule_conflict"),
+        "held_ask" => ("held_ask", "three_waiting"),
+        "held" if source == "fuzzy" => ("held", "fuzzy_guess"),
+        "held" if pair.decision == Decision::Act => ("held", "put_back"),
+        "held" => ("held", "acts_on_repeat"),
+        _ => ("held", "waiting"),
     };
+    out.sees = match (request.map(|n| n.kind), state) {
+        (Some(CorrectionNoticeKind::Learned), _) => "pill",
+        (Some(CorrectionNoticeKind::Ask), _) => "question",
+        (_, "proposed") => "suggestion",
+        (_, "offer") => "offer",
+        _ => "nothing",
+    }
+    .to_string();
     out.state = state.to_string();
     out.state_reason = reason.to_string();
     Ok(out)
@@ -599,6 +646,17 @@ impl BenchState {
             .lock()
             .map_err(|_| anyhow!("correction lab lock poisoned"))? = Some(sandbox);
         Ok(snapshot)
+    }
+}
+
+/// How a directly observed edit was read: only "next_dictation" is final.
+pub fn parse_read(close: Option<&str>) -> Result<Close> {
+    match close {
+        None => Ok(Close::Unknown),
+        Some(close) => Ok(match parse_close(close)? {
+            ReplayClose::NextDictation => Close::NextDictation,
+            _ => Close::Unknown,
+        }),
     }
 }
 
@@ -649,6 +707,7 @@ mod tests {
                     "capture",
                     Some("d1"),
                     Some("en"),
+                    Close::NextDictation,
                 )
                 .unwrap();
             let second = sandbox
@@ -658,6 +717,7 @@ mod tests {
                     "capture",
                     Some("d2"),
                     Some("en"),
+                    Close::NextDictation,
                 )
                 .unwrap();
             (first, second, sandbox.snapshot().unwrap())
@@ -666,51 +726,42 @@ mod tests {
     }
 
     #[test]
-    fn a_capture_waits_for_a_second_dictation_then_learns() {
+    fn a_capture_read_mid_edit_is_held_until_a_second_dictation() {
         let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
-        let first = sandbox
-            .observe(
-                "we use catapult daily",
-                "we use Katapult daily",
-                "capture",
-                Some("d1"),
-                Some("en"),
-            )
-            .unwrap();
-        let p = pair(&first, "catapult");
+        let observe = |sandbox: &mut Sandbox, id: &str| {
+            sandbox
+                .observe(
+                    "we use cata pult daily",
+                    "we use Katapult daily",
+                    "capture",
+                    Some(id),
+                    Some("en"),
+                    Close::Unknown,
+                )
+                .unwrap()
+        };
+        let first = observe(&mut sandbox, "d1");
+        let p = pair(&first, "cata pult");
         assert_eq!(p.verdict.as_deref(), Some("act"));
-        assert_eq!(p.state, "proposed");
-        assert_eq!(p.state_reason, "waits_second_dictation");
-        assert!(
-            p.word_added,
-            "a namey target joins the Custom Words at once"
-        );
+        assert_eq!(p.state, "held");
+        assert_eq!(p.state_reason, "acts_on_repeat");
+        assert!(!p.word_added, "a held pair adds no Custom Word");
         assert!(p.gates.iter().all(|g| g.passed));
+        let last = p.gates.last().unwrap();
+        assert_eq!(
+            (last.gate.as_str(), last.reason.as_str()),
+            ("decision", "read_not_final")
+        );
         assert!(first.notices.is_empty());
 
         // The same dictation again is no new evidence.
-        let again = sandbox
-            .observe(
-                "we use catapult daily",
-                "we use Katapult daily",
-                "capture",
-                Some("d1"),
-                Some("en"),
-            )
-            .unwrap();
-        assert_eq!(pair(&again, "catapult").state, "proposed");
+        let again = observe(&mut sandbox, "d1");
+        assert_eq!(pair(&again, "cata pult").state, "held");
 
-        let second = sandbox
-            .observe(
-                "we use catapult daily",
-                "we use Katapult daily",
-                "capture",
-                Some("d2"),
-                Some("en"),
-            )
-            .unwrap();
-        let p = pair(&second, "catapult");
+        let second = observe(&mut sandbox, "d2");
+        let p = pair(&second, "cata pult");
         assert_eq!(p.state, "active");
+        assert!(p.word_added, "the word comes with the rule");
         assert_eq!(p.dictations, vec!["d1".to_string(), "d2".to_string()]);
         assert_eq!(
             p.notice.as_ref().map(|n| n.kind),
@@ -718,16 +769,86 @@ mod tests {
         );
         assert_eq!(second.rules_added.len(), 1);
         assert_eq!(
-            sandbox.apply("catapult ships", Some("en")),
+            sandbox.apply("cata pult ships", Some("en")),
             "Katapult ships"
         );
+    }
+
+    #[test]
+    fn a_final_capture_of_a_name_over_a_phrase_acts_at_once() {
+        let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
+        let report = sandbox
+            .observe(
+                "we use cata pult daily",
+                "we use Katapult daily",
+                "capture",
+                Some("d1"),
+                Some("en"),
+                Close::NextDictation,
+            )
+            .unwrap();
+        let p = pair(&report, "cata pult");
+        assert_eq!(
+            (p.state.as_str(), p.state_reason.as_str()),
+            ("active", "learned")
+        );
+    }
+
+    #[test]
+    fn the_lab_shows_what_the_person_sees() {
+        let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
+        let mut observe = |original: &str, corrected: &str, source: &str, id: &str| {
+            sandbox
+                .observe(
+                    original,
+                    corrected,
+                    source,
+                    Some(id),
+                    Some("en"),
+                    Close::NextDictation,
+                )
+                .unwrap()
+        };
+        // An ordinary word fixed in History: offered, nothing pops up.
+        let report = observe(
+            "we deploy the service",
+            "we deployed the service",
+            "history",
+            "d1",
+        );
+        let p = &report.pairs[0];
+        assert_eq!((p.state.as_str(), p.sees.as_str()), ("offer", "offer"));
+        assert_eq!(p.decision.as_deref(), Some("offer"));
+        assert_eq!(p.to_class.as_deref(), Some("plain"));
+        // A name over a common word in capture: held, then one question.
+        let first = observe("talk to con soon", "talk to Kon soon", "capture", "d2");
+        let p = pair(&first, "con");
+        assert_eq!((p.state.as_str(), p.sees.as_str()), ("held_ask", "nothing"));
+        assert_eq!(
+            (p.to_class.as_deref(), p.from_class.as_deref()),
+            (Some("name"), Some("real_word"))
+        );
+        let second = observe("back to con now", "back to Kon now", "capture", "d3");
+        assert_eq!(pair(&second, "con").sees, "question");
+        let third = observe("ask con again", "ask Kon again", "capture", "d4");
+        assert_eq!(pair(&third, "con").sees, "suggestion");
+        // A name over a phrase no one says, read final: a pill.
+        let report = observe("open super base now", "open Supabase now", "capture", "d5");
+        assert_eq!(pair(&report, "super base").sees, "pill");
     }
 
     #[test]
     fn a_truncation_is_dropped_at_its_gate() {
         let mut sandbox = Sandbox::new(None).unwrap();
         let report = sandbox
-            .observe("Something broke", "omething broke", "history", None, None)
+            .observe(
+                "Something broke",
+                "omething broke",
+                "history",
+                None,
+                None,
+                Close::NextDictation,
+            )
             .unwrap();
         assert_eq!(report.pairs.len(), 1);
         let p = &report.pairs[0];
@@ -747,6 +868,7 @@ mod tests {
                 "history",
                 None,
                 None,
+                Close::NextDictation,
             )
             .unwrap();
         assert_eq!(report.pairs.len(), 1);
@@ -755,7 +877,8 @@ mod tests {
     }
 
     #[test]
-    fn a_common_word_asks_with_a_guard_and_accepts_in_that_language() {
+    fn a_name_over_a_common_word_acts_in_history_and_asks_on_a_capture_repeat() {
+        // History: explicit, so it acts, kept to the dictation's language.
         let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
         let report = sandbox
             .observe(
@@ -764,9 +887,32 @@ mod tests {
                 "history",
                 None,
                 Some("en"),
+                Close::Saved,
             )
             .unwrap();
-        let p = pair(&report, "con");
+        assert_eq!(pair(&report, "con").state, "active");
+        assert_eq!(report.rules_added[0].language.as_deref(), Some("en"));
+        assert_eq!(sandbox.apply("con queso", Some("es")), "con queso");
+
+        // Capture: held at first, one question with a guard on a repeat.
+        let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
+        let mut observe = |id: &str| {
+            sandbox
+                .observe(
+                    "talk to con soon",
+                    "talk to Kon soon",
+                    "capture",
+                    Some(id),
+                    Some("en"),
+                    Close::NextDictation,
+                )
+                .unwrap()
+        };
+        let first = observe("d1");
+        assert_eq!(pair(&first, "con").state, "held_ask");
+        assert!(first.notices.is_empty());
+        let second = observe("d2");
+        let p = pair(&second, "con").clone();
         assert_eq!(p.state, "ask");
         let notice = p.notice.clone().unwrap();
         assert_eq!(notice.guard_language.as_deref(), Some("en"));
@@ -786,7 +932,14 @@ mod tests {
     fn undo_takes_the_rule_back() {
         let mut sandbox = Sandbox::new(None).unwrap();
         let report = sandbox
-            .observe("we use Catapult", "we use Katapult", "history", None, None)
+            .observe(
+                "we use Catapult",
+                "we use Katapult",
+                "history",
+                None,
+                None,
+                Close::NextDictation,
+            )
             .unwrap();
         let p = pair(&report, "Catapult");
         assert_eq!(p.state, "active");
@@ -809,7 +962,9 @@ mod tests {
         let capture = report.capture.as_ref().unwrap();
         assert_eq!(capture.outcome, "learned");
         assert_eq!(capture.learned.as_deref(), Some("we use Katapult daily"));
-        assert_eq!(pair(&report, "catapult").state, "proposed");
+        // Learned at the idle close: maybe mid-edit, and a name over a word
+        // people say, so it is held until a repeat asks.
+        assert_eq!(pair(&report, "catapult").state, "held_ask");
 
         let report = sandbox
             .capture(pasted, &[], ReplayClose::NextDictation, Some("d2"), None)
@@ -834,6 +989,7 @@ mod tests {
             "we use Katapult",
             "history",
             Some("en"),
+            Close::Saved,
             1,
         )
         .unwrap();
@@ -849,10 +1005,18 @@ mod tests {
                 "history",
                 None,
                 None,
+                Close::NextDictation,
             )
             .unwrap();
         sandbox
-            .observe("we use Katapult", "we use Catapult", "history", None, None)
+            .observe(
+                "we use Katapult",
+                "we use Catapult",
+                "history",
+                None,
+                None,
+                Close::NextDictation,
+            )
             .unwrap();
         for p in &report.pairs {
             if let Some(id) = p.entry_id {
@@ -885,7 +1049,14 @@ mod tests {
         settings.experimental_enabled = false;
         let mut sandbox = Sandbox::new(Some(&settings)).unwrap();
         let report = sandbox
-            .observe("we use Catapult", "we use Katapult", "history", None, None)
+            .observe(
+                "we use Catapult",
+                "we use Katapult",
+                "history",
+                None,
+                None,
+                Close::NextDictation,
+            )
             .unwrap();
         assert!(report.learning_off);
         assert!(report.pairs.is_empty());

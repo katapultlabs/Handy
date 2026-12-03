@@ -954,7 +954,10 @@
           "truncation": "Bị cắt giữa chừng khi sửa",
           "rewording": "Diễn đạt lại",
           "commonWord": "Từ tiếng Tây Ban Nha thông dụng",
-          "casing": "Chỉ chữ hoa/thường"
+          "casing": "Chỉ chữ hoa/thường",
+          "phraseName": "Tên thay cụm từ",
+          "wording": "Từ thông thường (lịch sử)",
+          "realWordName": "Tên thay từ phổ biến"
         },
         "result": "Kết quả",
         "noRuns": "Không có từ nào thay đổi",
@@ -970,7 +973,11 @@
           "proposed": "Đã đề xuất",
           "ask": "Hỏi lại",
           "active": "Đang bật",
-          "rejected": "Đã từ chối"
+          "rejected": "Đã từ chối",
+          "held": "Đang giữ",
+          "held_ask": "Đang giữ, hỏi khi lặp lại",
+          "offer": "Đã đề nghị",
+          "expired": "Đã hết hạn"
         },
         "gateNames": {
           "diff": "Khác biệt",
@@ -985,7 +992,11 @@
           "edit_distance": "Chính tả",
           "sound": "Âm thanh",
           "verdict": "Kết luận",
-          "dedupe": "Trùng lặp"
+          "dedupe": "Trùng lặp",
+          "fragment": "Mảnh",
+          "target": "Đích",
+          "heard": "Dạng nghe được",
+          "decision": "Quyết định"
         },
         "noticeLabel": "Thông báo",
         "noNotice": "Không có thông báo",
@@ -1038,7 +1049,15 @@
           "unresolved": "Chưa căn chỉnh",
           "unavailable": "Không khả dụng"
         },
-        "error": "Thất bại: {{error}}"
+        "error": "Thất bại: {{error}}",
+        "seesLabel": "Người dùng thấy",
+        "sees": {
+          "nothing": "Không có gì",
+          "pill": "Thông báo",
+          "question": "Câu hỏi",
+          "suggestion": "Gợi ý",
+          "offer": "Đề nghị trong lịch sử"
+        }
       }
     },
     "about": {

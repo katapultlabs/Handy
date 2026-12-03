@@ -440,11 +440,13 @@ async benchReset(seedFromSettings: boolean) : Promise<Result<BenchSnapshot, stri
 },
 /**
  * Learns from one edit in the sandbox and explains every step.
- * `source` is "history", "capture", or "fuzzy".
+ * `source` is "history", "capture", or "fuzzy". `close` is how a capture
+ * was read: "next_dictation" is final; "focus_change", "idle", or none
+ * may be mid-edit. A History edit is always final.
  */
-async benchObserve(original: string, corrected: string, source: string, dictationId: string | null, language: string | null) : Promise<Result<BenchReport, string>> {
+async benchObserve(original: string, corrected: string, source: string, dictationId: string | null, language: string | null, close: string | null) : Promise<Result<BenchReport, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_observe", { original, corrected, source, dictationId, language }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_observe", { original, corrected, source, dictationId, language, close }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1510,9 +1512,23 @@ from: string | null; to: string | null;
 /**
  * "act", "ask", or "term_only"; `None` when dropped by a gate.
  */
-verdict: string | null; namey: boolean; match_case: boolean; 
+verdict: string | null; 
 /**
- * "dropped", "noted", "proposed", "ask", "active", or "rejected".
+ * The decision table's answer for this source and close: "act",
+ * "hold", "hold_ask", "offer", "term", or "drop".
+ */
+decision: string | null; 
+/**
+ * The class of the target: "known", "name", or "plain".
+ */
+to_class: string | null; 
+/**
+ * The class of the heard form: "phrase" or "real_word".
+ */
+from_class: string | null; namey: boolean; match_case: boolean; 
+/**
+ * "dropped", "noted", "held", "held_ask", "offer", "proposed", "ask",
+ * "active", "rejected", or "expired".
  */
 state: string; 
 /**
@@ -1526,7 +1542,13 @@ dictations: string[];
 /**
  * `to` joined the Custom Words with this edit.
  */
-word_added: boolean; notice: BenchNotice | null }
+word_added: boolean; notice: BenchNotice | null; 
+/**
+ * What the person sees after this edit: "nothing", "pill",
+ * "question", "suggestion" (a question waiting in Settings), or
+ * "offer" (the one-click line in History).
+ */
+sees: string }
 /**
  * Everything one observation did in the sandbox.
  */
@@ -1610,12 +1632,25 @@ export type CorrectionNoticeKind =
  */
 "ask" | 
 /**
- * A rule just became active by itself (a History edit, or capture's
- * second sighting). The notice offers Undo.
+ * A rule just became active by itself (a History edit, a final capture
+ * of a name over a phrase, or a held pair's second dictation). The
+ * notice offers Undo.
  */
 "learned"
 export type CorrectionNoticeSnapshot = { revision: number; recording: boolean; notice: CorrectionNotice | null }
 export type CustomSounds = { start: boolean; stop: boolean }
+/**
+ * One learner counter on one local day.
+ */
+export type DayCounter = { 
+/**
+ * `YYYY-MM-DD`, local time.
+ */
+day: string; 
+/**
+ * Machine code, e.g. "ask_shown", "hold", "drop_cut_start".
+ */
+name: string; n: number }
 /**
  * One local day of dictation, for the live metric.
  */
@@ -2088,7 +2123,11 @@ export type UsageReport = { entries: UsageCount[];
 /**
  * The last 30 days with any activity, newest first.
  */
-days: DayUsage[] }
+days: DayUsage[]; 
+/**
+ * Learner counters of the last 30 days, newest day first.
+ */
+counters: DayCounter[] }
 export type VadBackend = "silero" | "earshot"
 export type WindowsMicrophonePermissionStatus = { supported: boolean; overall_access: PermissionAccess; device_access: PermissionAccess; app_access: PermissionAccess; desktop_app_access: PermissionAccess }
 /**

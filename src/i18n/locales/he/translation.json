@@ -954,7 +954,10 @@
           "truncation": "חיתוך באמצע עריכה",
           "rewording": "ניסוח מחדש",
           "commonWord": "מילה ספרדית נפוצה",
-          "casing": "רישיות בלבד"
+          "casing": "רישיות בלבד",
+          "phraseName": "שם במקום ביטוי",
+          "wording": "מילה רגילה (היסטוריה)",
+          "realWordName": "שם במקום מילה נפוצה"
         },
         "result": "תוצאה",
         "noRuns": "אף מילה לא השתנתה",
@@ -970,7 +973,11 @@
           "proposed": "הוצע",
           "ask": "שואל",
           "active": "פעיל",
-          "rejected": "נדחה"
+          "rejected": "נדחה",
+          "held": "מוחזק",
+          "held_ask": "מוחזק, ישאל בחזרה",
+          "offer": "מוצע",
+          "expired": "פג תוקף"
         },
         "gateNames": {
           "diff": "הפרש",
@@ -985,7 +992,11 @@
           "edit_distance": "איות",
           "sound": "צליל",
           "verdict": "פסק דין",
-          "dedupe": "כפילות"
+          "dedupe": "כפילות",
+          "fragment": "קטע",
+          "target": "יעד",
+          "heard": "הצורה שנשמעה",
+          "decision": "החלטה"
         },
         "noticeLabel": "הודעה",
         "noNotice": "אין הודעה",
@@ -1038,7 +1049,15 @@
           "unresolved": "לא מיושר",
           "unavailable": "לא זמין"
         },
-        "error": "נכשל: {{error}}"
+        "error": "נכשל: {{error}}",
+        "seesLabel": "מה שהאדם רואה",
+        "sees": {
+          "nothing": "כלום",
+          "pill": "בועה",
+          "question": "שאלה",
+          "suggestion": "הצעה",
+          "offer": "הצעה בהיסטוריה"
+        }
       }
     },
     "about": {

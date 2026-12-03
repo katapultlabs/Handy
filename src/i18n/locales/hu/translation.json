@@ -954,7 +954,10 @@
           "truncation": "Szerkesztés közbeni levágás",
           "rewording": "Átfogalmazás",
           "commonWord": "Gyakori spanyol szó",
-          "casing": "Csak kis- és nagybetű"
+          "casing": "Csak kis- és nagybetű",
+          "phraseName": "Név kifejezés helyett",
+          "wording": "Hétköznapi szó (előzmények)",
+          "realWordName": "Név gyakori szó helyett"
         },
         "result": "Eredmény",
         "noRuns": "Egyetlen szó sem változott",
@@ -970,7 +973,11 @@
           "proposed": "Javasolva",
           "ask": "Rákérdez",
           "active": "Aktív",
-          "rejected": "Elutasítva"
+          "rejected": "Elutasítva",
+          "held": "Visszatartva",
+          "held_ask": "Visszatartva, ismétléskor kérdez",
+          "offer": "Felajánlva",
+          "expired": "Lejárt"
         },
         "gateNames": {
           "diff": "Különbség",
@@ -985,7 +992,11 @@
           "edit_distance": "Helyesírás",
           "sound": "Hangzás",
           "verdict": "Ítélet",
-          "dedupe": "Duplikátum"
+          "dedupe": "Duplikátum",
+          "fragment": "Töredék",
+          "target": "Cél",
+          "heard": "Hallott alak",
+          "decision": "Döntés"
         },
         "noticeLabel": "Értesítés",
         "noNotice": "Nincs értesítés",
@@ -1038,7 +1049,15 @@
           "unresolved": "Nem illesztett",
           "unavailable": "Nem elérhető"
         },
-        "error": "Sikertelen: {{error}}"
+        "error": "Sikertelen: {{error}}",
+        "seesLabel": "A felhasználó látja",
+        "sees": {
+          "nothing": "Semmi",
+          "pill": "Buborék",
+          "question": "Kérdés",
+          "suggestion": "Javaslat",
+          "offer": "Ajánlat az előzményekben"
+        }
       }
     },
     "about": {

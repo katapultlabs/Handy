@@ -954,7 +954,10 @@
           "truncation": "编辑中途截断",
           "rewording": "改写",
           "commonWord": "西班牙语常用词",
-          "casing": "仅大小写"
+          "casing": "仅大小写",
+          "phraseName": "短语改为名称",
+          "wording": "普通词（历史记录）",
+          "realWordName": "常用词改为名称"
         },
         "result": "结果",
         "noRuns": "没有词被改动",
@@ -970,7 +973,11 @@
           "proposed": "已建议",
           "ask": "询问",
           "active": "已启用",
-          "rejected": "已拒绝"
+          "rejected": "已拒绝",
+          "held": "暂存",
+          "held_ask": "暂存，重复时询问",
+          "offer": "已提供",
+          "expired": "已过期"
         },
         "gateNames": {
           "diff": "差异",
@@ -985,7 +992,11 @@
           "edit_distance": "拼写",
           "sound": "读音",
           "verdict": "裁定",
-          "dedupe": "重复"
+          "dedupe": "重复",
+          "fragment": "片段",
+          "target": "目标",
+          "heard": "听到的形式",
+          "decision": "决定"
         },
         "noticeLabel": "通知",
         "noNotice": "无通知",
@@ -1038,7 +1049,15 @@
           "unresolved": "未对齐",
           "unavailable": "不可用"
         },
-        "error": "失败：{{error}}"
+        "error": "失败：{{error}}",
+        "seesLabel": "用户看到",
+        "sees": {
+          "nothing": "无",
+          "pill": "提示",
+          "question": "问题",
+          "suggestion": "建议",
+          "offer": "历史记录中的提议"
+        }
       }
     },
     "about": {

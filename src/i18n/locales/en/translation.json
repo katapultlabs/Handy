@@ -954,7 +954,10 @@
           "truncation": "Mid-edit cut",
           "rewording": "Rewording",
           "commonWord": "Spanish common word",
-          "casing": "Casing only"
+          "casing": "Casing only",
+          "phraseName": "Name over a phrase",
+          "wording": "Ordinary word (History)",
+          "realWordName": "Name over a common word"
         },
         "result": "Result",
         "noRuns": "No word changed",
@@ -970,7 +973,11 @@
           "proposed": "Proposed",
           "ask": "Asks",
           "active": "Active",
-          "rejected": "Rejected"
+          "rejected": "Rejected",
+          "held": "Held",
+          "held_ask": "Held, asks on repeat",
+          "offer": "Offered",
+          "expired": "Expired"
         },
         "gateNames": {
           "diff": "Diff",
@@ -985,7 +992,11 @@
           "edit_distance": "Spelling",
           "sound": "Sound",
           "verdict": "Verdict",
-          "dedupe": "Duplicate"
+          "dedupe": "Duplicate",
+          "fragment": "Fragment",
+          "target": "Target",
+          "heard": "Heard form",
+          "decision": "Decision"
         },
         "noticeLabel": "Notice",
         "noNotice": "No notice",
@@ -1038,7 +1049,15 @@
           "unresolved": "Not aligned",
           "unavailable": "Unavailable"
         },
-        "error": "Failed: {{error}}"
+        "error": "Failed: {{error}}",
+        "seesLabel": "Person sees",
+        "sees": {
+          "nothing": "Nothing",
+          "pill": "Pill",
+          "question": "Question",
+          "suggestion": "Suggestion",
+          "offer": "Offer in History"
+        }
       }
     },
     "about": {

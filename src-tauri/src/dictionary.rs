@@ -141,6 +141,57 @@ fn changed_runs(original: &str, corrected: &str) -> Vec<ChangedRun> {
         .collect()
 }
 
+/// Where an edit came from. It decides how far the learner trusts it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Source {
+    /// The person edited the transcript in History: explicit and final.
+    #[default]
+    History,
+    /// In-place capture read the field the text was pasted into.
+    Capture,
+    /// What fuzzy correction would have written: a machine guess.
+    Fuzzy,
+}
+
+impl Source {
+    pub fn parse(source: &str) -> Option<Self> {
+        match source {
+            "history" => Some(Self::History),
+            "capture" => Some(Self::Capture),
+            "fuzzy" => Some(Self::Fuzzy),
+            _ => None,
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::History => "history",
+            Self::Capture => "capture",
+            Self::Fuzzy => "fuzzy",
+        }
+    }
+}
+
+/// How the observed text came to be read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Close {
+    /// The person saved the edit (History).
+    Saved,
+    /// Capture read the field once more when the next dictation started.
+    NextDictation,
+    /// Anything else: capture's idle window, focus leaving the field, the
+    /// field cleared, or a machine guess. The text may be mid-edit.
+    #[default]
+    Unknown,
+}
+
+impl Close {
+    /// The read is the text the person meant to leave.
+    pub fn is_final(self) -> bool {
+        matches!(self, Self::Saved | Self::NextDictation)
+    }
+}
+
 /// What the learner knows about the person while it classifies an edit.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LearnContext<'a> {
@@ -149,6 +200,10 @@ pub struct LearnContext<'a> {
     pub spoken: &'a [String],
     /// The language of the dictation that was edited, when known.
     pub language: Option<&'a str>,
+    /// The person's Custom Words: a target among them is a known term.
+    pub custom_words: &'a [String],
+    pub source: Source,
+    pub close: Close,
 }
 
 impl LearnContext<'_> {
@@ -340,8 +395,91 @@ pub struct LearnedPair {
     /// ("we use Bloomer"), so the rule matches that casing only and "a late
     /// bloomer" stays as said.
     pub match_case: bool,
-    /// `to` is namey: it joins the Custom Words at once, silently.
+    /// `to` is namey: it joins the Custom Words when its pair acts.
     pub namey: bool,
+    pub to_class: ToClass,
+    pub from_class: FromClass,
+    /// What this sighting does, from the classes, the source, and the
+    /// close. Never [`Decision::Drop`]: a dropped pair is not returned.
+    pub decision: Decision,
+}
+
+/// The class of the new text of a pair (`to`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToClass {
+    /// Already one of the person's Custom Words.
+    Known,
+    /// Name-like: a digit, a symbol, or a capital its position does not
+    /// explain ([`is_namey`]).
+    Name,
+    /// An ordinary word. Without a lexicon, every other target.
+    Plain,
+}
+
+impl ToClass {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Known => "known",
+            Self::Name => "name",
+            Self::Plain => "plain",
+        }
+    }
+
+    pub fn is_term(self) -> bool {
+        matches!(self, Self::Known | Self::Name)
+    }
+}
+
+/// The class of the heard form of a pair (`from`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FromClass {
+    /// Two or three tokens, not all of them common words ("super base").
+    Phrase,
+    /// One token, or only common words. Without a lexicon, a single token
+    /// may always be a word people say ("cortex", a first name).
+    RealWord,
+}
+
+impl FromClass {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Phrase => "phrase",
+            Self::RealWord => "real_word",
+        }
+    }
+}
+
+/// What the learner does with a pair at this sighting (review section 3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decision {
+    /// A rule (and a Custom Word for a term) now, with a "learned" notice.
+    Act,
+    /// Stored and shown nowhere; acts when a second dictation shows it.
+    Hold,
+    /// Stored and shown nowhere; one question when a second dictation
+    /// shows it.
+    HoldAsk,
+    /// History only: a one-click line under the entry; never a rule by
+    /// itself.
+    Offer,
+    /// Store no pair: `to` joins the Custom Words (case, accent, or spacing
+    /// of a name; the exact tier's fold match does the rest).
+    Term,
+    /// Nothing is stored.
+    Drop,
+}
+
+impl Decision {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Act => "act",
+            Self::Hold => "hold",
+            Self::HoldAsk => "hold_ask",
+            Self::Offer => "offer",
+            Self::Term => "term",
+            Self::Drop => "drop",
+        }
+    }
 }
 
 /// One gate a changed run went through, in order. Only the correction lab
@@ -408,12 +546,146 @@ fn evaluate_run(run: &ChangedRun, ctx: &LearnContext) -> Option<LearnedPair> {
     evaluate_run_traced(run, ctx, &mut Trace::off())
 }
 
-/// [`evaluate_run`], recording each gate in `trace`.
+/// [`evaluate_run`], recording each gate in `trace`: the gates, then the
+/// fragment gate, the classes of both sides, and the decision.
 fn evaluate_run_traced(
     run: &ChangedRun,
     ctx: &LearnContext,
     trace: &mut Trace,
 ) -> Option<LearnedPair> {
+    let pair = gate_run(run, ctx, trace)?;
+    judge_pair(pair, ctx, trace)
+}
+
+/// Fragment: `to` is `from` with its start or its end cut, compared after
+/// folding ("Vercel" → "Verc", "meeting" → "meetin"). A read in the middle
+/// of typing looks like this.
+fn is_fragment(from: &str, to: &str) -> bool {
+    let (f, t) = (fold_key(from), fold_key(to));
+    !t.is_empty() && t.len() < f.len() && (f.starts_with(&t) || f.ends_with(&t))
+}
+
+/// True when `from` and `to` differ only in the case of letters.
+fn case_only(from: &str, to: &str) -> bool {
+    from != to && from.to_lowercase() == to.to_lowercase()
+}
+
+/// The decision table of review section 3.3, without a lexicon. Returns the
+/// decision and a machine reason.
+fn decide(
+    verdict: &Verdict,
+    to: ToClass,
+    from: FromClass,
+    case_only: bool,
+    ctx: &LearnContext,
+) -> (Decision, &'static str) {
+    use Decision::*;
+    if *verdict == Verdict::TermOnly {
+        // Case, accent, or spacing of a name: a Custom Word, no pair.
+        return match ctx.source {
+            Source::Fuzzy => (Drop, "fuzzy_adds_no_words"),
+            _ => (Term, "term_only"),
+        };
+    }
+    match ctx.source {
+        // A machine guess: never acts or asks by itself.
+        Source::Fuzzy => (Hold, "fuzzy_guess"),
+        // An explicit edit acts on a term at once and offers anything else.
+        Source::History => match (to.is_term(), from) {
+            (false, _) => (Offer, "plain_target"),
+            (true, FromClass::Phrase) => (Act, "term_from_phrase"),
+            (true, FromClass::RealWord) => (Act, "term_explicit"),
+        },
+        Source::Capture => match (to.is_term(), from) {
+            // Ordinary word to ordinary word is wording.
+            (false, _) => (Drop, "plain_target"),
+            // Two signals agree: a term, and a heard form no one says.
+            (true, FromClass::Phrase) if ctx.close.is_final() => (Act, "term_from_phrase"),
+            (true, FromClass::Phrase) => (Hold, "read_not_final"),
+            // The heard form is a word people say: only a repeat may ask.
+            (true, FromClass::RealWord) if case_only => (Hold, "case_only"),
+            (true, FromClass::RealWord) => (HoldAsk, "heard_real_word"),
+        },
+    }
+}
+
+/// The fragment gate, the classes of both sides, and the decision, for a
+/// pair that passed the gates. `None` when the pair is dropped.
+fn judge_pair(mut pair: LearnedPair, ctx: &LearnContext, trace: &mut Trace) -> Option<LearnedPair> {
+    if ctx.source == Source::History {
+        trace.step("fragment", true, "explicit", || {
+            "a saved edit is final: a cut end can be a real fix".to_string()
+        });
+    } else if is_fragment(&pair.from, &pair.to) {
+        trace.fail("fragment", "cut_end", || {
+            "the fix is the heard form with a part cut: a read in mid-edit".to_string()
+        });
+        return None;
+    } else {
+        trace.pass("fragment", || "not a cut-off read".to_string());
+    }
+
+    let to_key = pair.to.trim().to_lowercase();
+    pair.to_class = if ctx
+        .custom_words
+        .iter()
+        .any(|word| word.trim().to_lowercase() == to_key)
+    {
+        ToClass::Known
+    } else if pair.namey {
+        ToClass::Name
+    } else {
+        ToClass::Plain
+    };
+    let to_class = pair.to_class;
+    trace.step("target", true, to_class.code(), || match to_class {
+        ToClass::Known => "the fix is already a Custom Word".to_string(),
+        ToClass::Name => "the fix looks like a name: a capital, a digit, or a symbol".to_string(),
+        ToClass::Plain => "the fix is an ordinary word".to_string(),
+    });
+
+    let languages = ctx.languages();
+    let tokens = pair.from.split_whitespace().count();
+    pair.from_class = if tokens >= 2 && !all_common_in_any(&pair.from, &languages) {
+        FromClass::Phrase
+    } else {
+        FromClass::RealWord
+    };
+    let from_class = pair.from_class;
+    trace.step("heard", true, from_class.code(), || match from_class {
+        FromClass::Phrase => "the heard form is two or three words that make no term".to_string(),
+        FromClass::RealWord if tokens >= 2 => "the heard form is only common words".to_string(),
+        FromClass::RealWord => {
+            "the heard form is one word: it may be a word people say".to_string()
+        }
+    });
+
+    let (decision, reason) = decide(
+        &pair.verdict,
+        to_class,
+        from_class,
+        case_only(&pair.from, &pair.to),
+        ctx,
+    );
+    pair.decision = decision;
+    let (close, source) = (ctx.close, ctx.source);
+    trace.step("decision", decision != Decision::Drop, reason, || {
+        let read = if close.is_final() {
+            "final"
+        } else {
+            "maybe mid-edit"
+        };
+        format!(
+            "{} from {}, read {read} ({close:?})",
+            decision.code(),
+            source.code()
+        )
+    });
+    (decision != Decision::Drop).then_some(pair)
+}
+
+/// The gates, from a changed run to a pair with a verdict.
+fn gate_run(run: &ChangedRun, ctx: &LearnContext, trace: &mut Trace) -> Option<LearnedPair> {
     let mut wrong = trim_edges(&run.wrong).trim();
     let mut right = trim_edges(&run.right).trim();
     if wrong.is_empty() || right.is_empty() {
@@ -537,6 +809,10 @@ fn evaluate_run_traced(
         verdict,
         match_case: has_unexplained_capital(wrong, run.wrong_at_start),
         namey,
+        // Set by `judge_pair` once the gates pass.
+        to_class: ToClass::Plain,
+        from_class: FromClass::RealWord,
+        decision: Decision::Drop,
     };
 
     // Gate 4: the two sides differ only in case, accents, spacing, or
@@ -734,7 +1010,9 @@ pub fn explain_edit(original: &str, corrected: &str, ctx: &LearnContext) -> Vec<
 /// `original` is the text Handy produced (what was pasted); `corrected` is
 /// the text after the user's edit. Returns deduplicated pairs that passed
 /// every gate; what a pair's verdict lets the learner do depends on where
-/// the edit came from (see `dictionary_store`).
+/// the edit came from (see `dictionary_store`). The learner itself calls
+/// [`explain_edit`], which also counts why a run was dropped.
+#[cfg(test)]
 pub fn classify_edit(original: &str, corrected: &str, ctx: &LearnContext) -> Vec<LearnedPair> {
     let mut out: Vec<LearnedPair> = Vec::new();
     for run in changed_runs(original, corrected) {
@@ -768,7 +1046,14 @@ pub fn classify_pair(from: &str, to: &str, ctx: &LearnContext) -> Option<Learned
 /// dictation's language when `from` is a common word in another spoken
 /// language (decision D5), otherwise none.
 pub fn scope_language(from: &str, spoken: &[String], language: Option<&str>) -> Option<String> {
-    guard_language(from, &LearnContext { spoken, language })
+    guard_language(
+        from,
+        &LearnContext {
+            spoken,
+            language,
+            ..Default::default()
+        },
+    )
 }
 
 /// Every changed run of an edit as `(before, after)`, edge punctuation and
@@ -811,6 +1096,7 @@ pub(crate) mod tests {
             &LearnContext {
                 spoken: &spoken,
                 language: None,
+                ..Default::default()
             },
         )
     }
@@ -823,6 +1109,7 @@ pub(crate) mod tests {
             &LearnContext {
                 spoken: &spoken,
                 language: Some(language),
+                ..Default::default()
             },
         )
     }
@@ -1114,6 +1401,7 @@ pub(crate) mod tests {
             &LearnContext {
                 spoken: &spoken,
                 language: None,
+                ..Default::default()
             },
         );
         assert_eq!(pairs[0].verdict, ask(None));
@@ -1132,9 +1420,244 @@ pub(crate) mod tests {
             &LearnContext {
                 spoken: &spoken,
                 language: None,
+                ..Default::default()
             },
         );
         assert_eq!(pairs.len(), 1);
+    }
+
+    // --------------------------- decision table ---------------------------
+
+    /// The one pair an edit teaches from `source`, read as `close`, with
+    /// `custom` as the Custom Words. `None` when it is dropped.
+    fn judged(
+        original: &str,
+        corrected: &str,
+        source: Source,
+        close: Close,
+        custom: &[&str],
+    ) -> Option<LearnedPair> {
+        let spoken = en_es();
+        let custom: Vec<String> = custom.iter().map(|w| w.to_string()).collect();
+        let ctx = LearnContext {
+            spoken: &spoken,
+            language: Some("en"),
+            custom_words: &custom,
+            source,
+            close,
+        };
+        let pairs = classify_edit(original, corrected, &ctx);
+        assert!(pairs.len() <= 1, "{pairs:?}");
+        pairs.into_iter().next()
+    }
+
+    fn decision(original: &str, corrected: &str, source: Source, close: Close) -> Option<Decision> {
+        judged(original, corrected, source, close, &[]).map(|p| p.decision)
+    }
+
+    use Close::{NextDictation, Saved, Unknown};
+    use Source::{Capture, Fuzzy, History};
+
+    #[test]
+    fn classes_of_both_sides() {
+        let p = judged(
+            "open super base now",
+            "open Supabase now",
+            History,
+            Saved,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            (p.to_class, p.from_class),
+            (ToClass::Name, FromClass::Phrase)
+        );
+        let p = judged("ask Klein today", "ask Cline today", History, Saved, &[]).unwrap();
+        assert_eq!(
+            (p.to_class, p.from_class),
+            (ToClass::Name, FromClass::RealWord)
+        );
+        let p = judged("we deploy daily", "we deployed daily", History, Saved, &[]).unwrap();
+        assert_eq!(
+            (p.to_class, p.from_class),
+            (ToClass::Plain, FromClass::RealWord)
+        );
+        let p = judged(
+            "run cube control now",
+            "run kubectl now",
+            History,
+            Saved,
+            &["kubectl"],
+        )
+        .unwrap();
+        assert_eq!(p.to_class, ToClass::Known, "a Custom Word is a known term");
+        // Only common words: a phrase people say, so a real word.
+        let p = judged(
+            "we shop at los today",
+            "we shop at Lowes today",
+            History,
+            Saved,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(p.from_class, FromClass::RealWord);
+    }
+
+    #[test]
+    fn top_left_acts_when_final_and_holds_otherwise() {
+        let edit = ("open super base now", "open Supabase now");
+        assert_eq!(
+            decision(edit.0, edit.1, History, Saved),
+            Some(Decision::Act)
+        );
+        assert_eq!(
+            decision(edit.0, edit.1, Capture, NextDictation),
+            Some(Decision::Act)
+        );
+        assert_eq!(
+            decision(edit.0, edit.1, Capture, Unknown),
+            Some(Decision::Hold)
+        );
+        assert_eq!(
+            decision(edit.0, edit.1, Fuzzy, Unknown),
+            Some(Decision::Hold)
+        );
+    }
+
+    #[test]
+    fn a_term_over_a_real_word_asks_only_on_a_repeat() {
+        let edit = ("the cortex team shipped", "the Kortyx team shipped");
+        assert_eq!(
+            decision(edit.0, edit.1, History, Saved),
+            Some(Decision::Act)
+        );
+        // Final or not, capture never acts on a single heard word.
+        assert_eq!(
+            decision(edit.0, edit.1, Capture, NextDictation),
+            Some(Decision::HoldAsk)
+        );
+        assert_eq!(
+            decision(edit.0, edit.1, Capture, Unknown),
+            Some(Decision::HoldAsk)
+        );
+        assert_eq!(
+            decision(edit.0, edit.1, Fuzzy, Unknown),
+            Some(Decision::Hold)
+        );
+    }
+
+    #[test]
+    fn an_ordinary_target_is_offered_in_history_and_dropped_by_capture() {
+        for (original, corrected) in [
+            ("we deploy the service", "we deployed the service"),
+            ("it will affect the launch", "it will effect the launch"),
+            ("we ran the marathon today", "we ran the Marathon today"),
+        ] {
+            assert_eq!(
+                decision(original, corrected, History, Saved),
+                Some(Decision::Offer),
+                "{corrected}"
+            );
+            assert_eq!(decision(original, corrected, Capture, NextDictation), None);
+        }
+        let spoken = en_es();
+        let ctx = LearnContext {
+            spoken: &spoken,
+            language: Some("es"),
+            source: Capture,
+            close: NextDictation,
+            ..Default::default()
+        };
+        assert!(classify_edit("vamos a la reunion", "vamos a la reunión", &ctx).is_empty());
+    }
+
+    #[test]
+    fn a_case_only_fix_of_a_custom_word_holds_in_capture() {
+        let p = judged(
+            "we use neon here",
+            "we use Neon here",
+            Capture,
+            NextDictation,
+            &["Neon"],
+        )
+        .unwrap();
+        assert_eq!((p.to_class, p.decision), (ToClass::Known, Decision::Hold));
+    }
+
+    #[test]
+    fn a_name_respelled_is_a_word_only() {
+        assert_eq!(
+            decision("the UXUI team", "the UX/UI team", Capture, Unknown),
+            Some(Decision::Term)
+        );
+        assert_eq!(
+            decision("the UXUI team", "the UX/UI team", Fuzzy, Unknown),
+            None
+        );
+    }
+
+    #[test]
+    fn capture_and_fuzzy_drop_a_cut_end_but_history_keeps_it() {
+        for (original, corrected) in [
+            ("open the Vercel console", "open the Verc console"),
+            ("the meeting is tomorrow", "the meetin is tomorrow"),
+            ("send it to Jonathan", "send it to Jonath"),
+        ] {
+            for source in [Capture, Fuzzy] {
+                let spoken = en_es();
+                let ctx = LearnContext {
+                    spoken: &spoken,
+                    language: Some("en"),
+                    source,
+                    close: NextDictation,
+                    ..Default::default()
+                };
+                let traces = explain_edit(original, corrected, &ctx);
+                let last = traces[0].steps.last().unwrap();
+                assert_eq!(
+                    (last.gate, last.passed, last.reason),
+                    ("fragment", false, "cut_end"),
+                    "{corrected}"
+                );
+            }
+        }
+        // A saved History edit is final: "Maine" → "main" is a real fix.
+        assert_eq!(
+            decision(
+                "push it to Maine now",
+                "push it to main now",
+                History,
+                Saved
+            ),
+            Some(Decision::Offer)
+        );
+    }
+
+    #[test]
+    fn every_kept_run_ends_with_its_decision_step() {
+        let spoken = en_es();
+        let ctx = LearnContext {
+            spoken: &spoken,
+            language: Some("en"),
+            source: Capture,
+            close: Unknown,
+            ..Default::default()
+        };
+        let traces = explain_edit("open super base now", "open Supabase now", &ctx);
+        let gates: Vec<&str> = traces[0].steps.iter().map(|s| s.gate).collect();
+        assert!(
+            gates.ends_with(&["fragment", "target", "heard", "decision"]),
+            "{gates:?}"
+        );
+        let last = traces[0].steps.last().unwrap();
+        assert_eq!((last.reason, last.passed), ("read_not_final", true));
+        // A dropped decision is the failing last step.
+        let traces = explain_edit("we deploy daily", "we deployed daily", &ctx);
+        let last = traces[0].steps.last().unwrap();
+        assert_eq!(
+            (last.gate, last.passed, last.reason),
+            ("decision", false, "plain_target")
+        );
     }
 
     // ------------------------- replay fixture H ----------------------------
@@ -1220,6 +1743,7 @@ pub(crate) mod tests {
             let ctx = LearnContext {
                 spoken: &spoken,
                 language: (!language.is_empty()).then_some(language),
+                ..Default::default()
             };
             let pairs = classify_edit(&original, &corrected, &ctx);
             assert!(pairs.len() <= 1, "{from}: {pairs:?}");
@@ -1300,6 +1824,7 @@ pub(crate) mod tests {
             let ctx = LearnContext {
                 spoken: &spoken,
                 language: (!language.is_empty()).then_some(*language),
+                ..Default::default()
             };
             let explained: Vec<LearnedPair> = explain_edit(original, corrected, &ctx)
                 .into_iter()

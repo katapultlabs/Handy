@@ -2,27 +2,31 @@
 //!
 //! `dictionary.db` keeps evidence only (tables in `dictionary_db.rs`). What
 //! applies lives in settings: `word_replacements` and `custom_words`. A pair
-//! becomes a rule only by writing it there, and only when its source earns
-//! it (plan section 3.4):
+//! becomes a rule only by writing it there. The gates in `dictionary` give
+//! each sighting a [`Decision`]; this module applies it (learning review,
+//! sections 3.3 and 3.4):
 //!
-//! | Source  | Trust                                                    |
-//! | ------- | -------------------------------------------------------- |
-//! | manual  | Applies at once. Settings writes these rules directly.   |
-//! | history | Applies at once when the gates say [`Verdict::Act`].     |
-//! | capture | Applies at the second sighting in a different dictation. |
-//! | fuzzy   | Proposes only.                                           |
+//! | Decision | What happens                                                  |
+//! | -------- | ------------------------------------------------------------- |
+//! | Act      | A rule now, its Custom Word with it, and a "learned" notice.  |
+//! | Hold     | Stored as `held`, shown nowhere; acts at a second dictation.  |
+//! | HoldAsk  | Stored as `held_ask`, shown nowhere; one question at a second |
+//! |          | dictation (`proposed`, listed in Settings until answered).    |
+//! | Offer    | History only: `offered`, a one-click line under the entry.    |
+//! | Term     | The Custom Word only, no pair.                                |
 //!
-//! Two speeds: a namey target joins `custom_words` at its first sighting,
-//! silently, since a term only biases the decode; a replacement rewrites
-//! text, so it waits for its trust. An [`Verdict::Ask`] pair never applies by
-//! itself. A rejected pair stays rejected. A learned rule that the person
-//! puts back (capture or History sees its output changed back to what was
-//! heard) returns to `proposed`; a rule the person accepted is never
-//! demoted. A Custom Word the learner added leaves the bias list after 90
-//! days without use.
+//! Nothing is visible at a first sighting except a rule that acts at once:
+//! a History edit of a term, or a final capture of a name over a phrase no
+//! one says. At most one question per dictation. A rejected pair stays
+//! rejected. A learned rule that the person puts back is held again, with
+//! no question; a rule the person accepted is never demoted. A Custom Word
+//! the learner added leaves the bias list after 90 days without use.
 
 use crate::correction_notices::NoticeRequest;
-use crate::dictionary::{classify_edit, classify_pair, LearnContext, LearnedPair, Verdict};
+use crate::dictionary::{
+    classify_pair, explain_edit, Close, Decision, FromClass, LearnContext, LearnedPair, RunTrace,
+    Source, ToClass, Verdict,
+};
 use crate::settings::{AppSettings, WordReplacement};
 use anyhow::{anyhow, Result};
 use log::{info, warn};
@@ -42,6 +46,14 @@ pub const ENTRIES_CHANGED_EVENT: &str = "dictionary-entries-changed";
 const MAX_DICTATIONS: usize = 16;
 /// A learned Custom Word unused this long leaves the bias list.
 const ARCHIVE_AFTER_SECS: i64 = 90 * 24 * 60 * 60;
+/// At most this many questions wait in Settings; another one stays held.
+const MAX_WAITING: i64 = 3;
+/// A question left unanswered this long expires and never asks again.
+const ASK_EXPIRES_SECS: i64 = 30 * 24 * 60 * 60;
+/// A held or offered pair not seen again this long is forgotten.
+const HOLD_EXPIRES_SECS: i64 = 60 * 24 * 60 * 60;
+/// Fuzzy alone asks about a heard word only after this many dictations.
+const FUZZY_ASK_AFTER: usize = 3;
 /// Capture reads a noisy window: learn at most this many pairs per edit.
 const MAX_CAPTURE_PAIRS: usize = 3;
 
@@ -334,20 +346,33 @@ pub(crate) fn stored_dictations(conn: &Connection, id: i64) -> Result<Vec<String
     Ok(serde_json::from_str(&stored).unwrap_or_default())
 }
 
-/// Records one sighting. Returns the row and whether it is new. Only the
-/// person's own corrections (History, capture) count as dictations.
+/// Fuzzy's sightings are stored among a pair's dictations with this prefix,
+/// so they never count as the person's own.
+const FUZZY_PREFIX: &str = "f:";
+
+/// How many of `ids` are the person's dictations and how many are fuzzy's.
+fn dictation_counts(ids: &[String]) -> (usize, usize) {
+    let fuzzy = ids.iter().filter(|id| id.starts_with(FUZZY_PREFIX)).count();
+    (ids.len() - fuzzy, fuzzy)
+}
+
+/// Records one sighting. Returns the row and whether it is new. A new row
+/// starts in `state`. The person's corrections (History, capture) count as
+/// dictations; fuzzy's count apart, with [`FUZZY_PREFIX`].
+#[allow(clippy::too_many_arguments)]
 fn record_sighting(
     conn: &Connection,
     pair: &LearnedPair,
     source: &str,
     dictation: &str,
     language: &str,
+    state: &str,
     now: i64,
 ) -> Result<(DictionaryRow, bool)> {
     let evidence: Vec<String> = if is_evidence(source) {
         vec![dictation.to_string()]
     } else {
-        Vec::new()
+        vec![format!("{FUZZY_PREFIX}{dictation}")]
     };
     if let Some(existing) = get_by_keys(conn, &pair.from, &pair.to)? {
         let mut ids = stored_dictations(conn, existing.id)?;
@@ -362,9 +387,12 @@ fn record_sighting(
         // A sighting with the heard form in another casing ("catapult" after
         // "Catapult") shows the rule must match either: drop `match_case`.
         let match_case = existing.match_case && pair.match_case && existing.wrong == pair.from;
+        // A question's age counts from when it was asked, so a sighting
+        // leaves `updated_at` alone while it waits.
         conn.execute(
             "UPDATE learning SET seen_count = seen_count + 1, dictations = ?2,
-                 match_case = ?4, last_seen = ?3, updated_at = ?3
+                 match_case = ?4, last_seen = ?3,
+                 updated_at = CASE WHEN state = 'proposed' THEN updated_at ELSE ?3 END
              WHERE id = ?1",
             params![existing.id, serde_json::to_string(&ids)?, now, match_case],
         )?;
@@ -374,12 +402,13 @@ fn record_sighting(
         "INSERT INTO learning
            (from_text, to_text, from_key, to_key, state, source, match_case, language,
             user_owned, seen_count, dictations, first_seen, last_seen, updated_at)
-         VALUES (?1, ?2, ?3, ?4, 'proposed', ?5, ?6, ?7, 0, 1, ?8, ?9, ?9, ?9)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, 1, ?9, ?10, ?10, ?10)",
         params![
             pair.from,
             pair.to,
             key(&pair.from),
             key(&pair.to),
+            state,
             source,
             pair.match_case,
             language,
@@ -410,6 +439,9 @@ pub(crate) struct Outcome {
     pub reverted: Vec<(String, String)>,
     /// The language the edit's pairs were tagged with (`""`: unknown).
     pub language: String,
+    /// Every changed run of the edit and each gate and decision step it
+    /// went through. Read only by the correction lab.
+    pub traces: Vec<RunTrace>,
 }
 
 /// How a confirmation scopes its rule.
@@ -426,7 +458,9 @@ pub enum Scope {
 }
 
 /// Learns from one edit: demotes learned rules the edit put back, then
-/// records and judges each classified pair by its source's trust.
+/// records and judges each classified pair by its source's trust. `close`
+/// says how the edit was read: only a final read lets capture act at once.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn observe_edit(
     conn: &Connection,
     settings: &mut AppSettings,
@@ -434,11 +468,12 @@ pub(crate) fn observe_edit(
     corrected: &str,
     source: &str,
     language: Option<&str>,
+    close: Close,
     now: i64,
 ) -> Result<Outcome> {
     let dictation = dictation_id(original);
     observe_edit_as(
-        conn, settings, original, corrected, source, language, &dictation, now,
+        conn, settings, original, corrected, source, language, close, &dictation, now,
     )
 }
 
@@ -452,16 +487,26 @@ pub(crate) fn observe_edit_as(
     corrected: &str,
     source: &str,
     language: Option<&str>,
+    close: Close,
     dictation: &str,
     now: i64,
 ) -> Result<Outcome> {
+    expire_waiting(conn, now)?;
     let mut outcome = Outcome::default();
     let spoken = settings.spoken_languages.clone();
+    let custom_words = settings.custom_words.clone();
     let language = learned_language(language, original, &spoken);
     outcome.language = language.clone();
+    let kind = Source::parse(source).ok_or_else(|| anyhow!("unknown source {source:?}"))?;
     let ctx = LearnContext {
         spoken: &spoken,
         language: Some(language.as_str()).filter(|code| !code.is_empty()),
+        custom_words: &custom_words,
+        source: kind,
+        close: match kind {
+            Source::History => Close::Saved,
+            _ => close,
+        },
     };
 
     // A rule's output changed back to what was heard is evidence against
@@ -472,7 +517,22 @@ pub(crate) fn observe_edit_as(
         Vec::new()
     };
 
-    let mut pairs = classify_edit(original, corrected, &ctx);
+    count(conn, now, &format!("judged_{source}"), 1)?;
+    let mut pairs = Vec::new();
+    outcome.traces = explain_edit(original, corrected, &ctx);
+    for trace in &outcome.traces {
+        match &trace.pair {
+            Some(pair) => pairs.push(pair.clone()),
+            None => {
+                // Pure insertions and deletions are edits, not corrections:
+                // no drop to count.
+                let failed = trace.steps.iter().rev().find(|step| !step.passed);
+                if let Some(step) = failed.filter(|step| step.gate != "diff") {
+                    count(conn, now, &format!("drop_{}", step.reason), 1)?;
+                }
+            }
+        }
+    }
     let set_aside = &mut outcome.set_aside;
     pairs.retain(|pair| {
         let (from, to) = (key(&pair.from), key(&pair.to));
@@ -494,6 +554,9 @@ pub(crate) fn observe_edit_as(
         for pair in pairs.drain(MAX_CAPTURE_PAIRS..) {
             outcome.set_aside.push((pair, "capture_limit"));
         }
+    }
+    for (_, why) in &outcome.set_aside {
+        count(conn, now, &format!("drop_{why}"), 1)?;
     }
     outcome.reverted = reverted.clone();
     #[cfg(debug_assertions)]
@@ -522,9 +585,57 @@ pub(crate) fn observe_edit_as(
             &mut outcome,
         )?;
     }
+    count_notices(conn, now, &outcome)?;
     Ok(outcome)
 }
 
+/// Counts the questions and the rules learned without a click that one call
+/// raised.
+fn count_notices(conn: &Connection, now: i64, outcome: &Outcome) -> Result<()> {
+    use crate::correction_notices::CorrectionNoticeKind;
+    let of = |kind| outcome.notices.iter().filter(|n| n.kind == kind).count() as i64;
+    count(conn, now, "ask_shown", of(CorrectionNoticeKind::Ask))?;
+    count(conn, now, "learned_auto", of(CorrectionNoticeKind::Learned))?;
+    Ok(())
+}
+
+/// States of a pair that the person never sees: a hold waits for a second
+/// dictation, an offer for a click in History.
+pub(crate) const HELD: &str = "held";
+pub(crate) const HELD_ASK: &str = "held_ask";
+pub(crate) const OFFERED: &str = "offered";
+/// A question nobody answered in [`ASK_EXPIRES_SECS`]: it never asks again.
+pub(crate) const EXPIRED: &str = "expired";
+
+/// Expires questions left unanswered for 30 days and forgets held or
+/// offered pairs not seen for 60 (review section 4.1: at most 3 waiting,
+/// each at most 30 days). Returns `(expired, forgotten)`.
+pub(crate) fn expire_waiting(conn: &Connection, now: i64) -> Result<(usize, usize)> {
+    let expired = conn.execute(
+        "UPDATE learning SET state = ?1, updated_at = ?2
+         WHERE state = 'proposed' AND updated_at < ?3",
+        params![EXPIRED, now, now - ASK_EXPIRES_SECS],
+    )?;
+    count(conn, now, "ask_expired", expired as i64)?;
+    let forgotten = conn.execute(
+        "DELETE FROM learning WHERE state IN (?1, ?2, ?3) AND last_seen < ?4",
+        params![HELD, HELD_ASK, OFFERED, now - HOLD_EXPIRES_SECS],
+    )?;
+    Ok((expired, forgotten))
+}
+
+/// What a sighting does to a pair that is neither active nor answered.
+#[derive(Debug, PartialEq)]
+enum Step {
+    Activate,
+    Ask,
+    Hold,
+    Offer,
+}
+
+/// Applies the decision table to one sighting (review sections 3.3, 3.4):
+/// nothing shows at a first sighting except a rule that acts at once; a
+/// held pair acts, or asks once, when a second dictation shows it.
 #[allow(clippy::too_many_arguments)]
 fn observe_pair(
     conn: &Connection,
@@ -536,92 +647,195 @@ fn observe_pair(
     now: i64,
     outcome: &mut Outcome,
 ) -> Result<()> {
-    // Fuzzy only ever proposes: its target is already a Custom Word.
-    let learns_terms = source != "fuzzy";
-    if pair.verdict == Verdict::TermOnly {
-        if learns_terms && add_learned_term(conn, settings, &pair.to, now)? {
-            outcome.settings_changed = true;
+    let explicit = source == "history";
+    match pair.decision {
+        Decision::Term => {
+            if add_learned_term(conn, settings, &pair.to, now)? {
+                outcome.settings_changed = true;
+            }
+            return Ok(());
         }
-        return Ok(());
+        Decision::Drop => return Ok(()),
+        _ => {}
     }
-
-    let (row, is_new) = record_sighting(conn, pair, source, dictation, language, now)?;
-    if row.state == "rejected" {
-        outcome.report.known.push(row);
-        return Ok(());
-    }
-    if row.state == "active" {
-        if !has_rule(settings, &row.wrong, &row.right) {
-            // The person deleted the rule in Settings: that is an answer.
-            set_state(conn, row.id, "rejected", true, now)?;
-        } else if !row.match_case && relax_match_case(settings, &row.wrong, &row.right) {
-            outcome.settings_changed = true;
-        }
-        outcome.report.known.push(require(conn, row.id)?);
-        return Ok(());
-    }
-
-    // Proposed. A namey target joins the bias list at once, silently.
-    if learns_terms && pair.namey && add_learned_term(conn, settings, &pair.to, now)? {
-        outcome.settings_changed = true;
-    }
-    let ask = |row: DictionaryRow| {
-        let guard = match &pair.verdict {
-            Verdict::Ask { guard_language } => guard_language.clone(),
-            _ => None,
-        };
-        NoticeRequest::ask(row, guard)
+    let first_state = match pair.decision {
+        Decision::HoldAsk => HELD_ASK,
+        Decision::Offer => OFFERED,
+        _ => HELD,
     };
-    let ready = pair.verdict == Verdict::Act
-        && match source {
-            "history" | "manual" => true,
-            "capture" => stored_dictations(conn, row.id)?.len() >= 2,
-            _ => false,
-        };
-    if !ready {
-        // Ask pairs from a person's edit ask once, when first seen. A first
-        // capture of an Act pair waits silently for its second sighting.
-        let asks = matches!(pair.verdict, Verdict::Ask { .. });
-        if is_new && asks && is_evidence(source) {
-            outcome.notices.push(ask(row.clone()));
-        }
+    let (row, is_new) = record_sighting(conn, pair, source, dictation, language, first_state, now)?;
+    let report = |outcome: &mut Outcome, row: DictionaryRow| {
         if is_new {
             outcome.report.added.push(row);
         } else {
             outcome.report.known.push(row);
         }
-        return Ok(());
-    }
-
-    // Act, with its trust earned. The rule is language-free: an Act pair's
-    // `from` is no common word in any spoken language, so D5 scopes nothing.
-    match add_rule(settings, &row.wrong, &row.right, row.match_case, None) {
-        Activation::Conflict => {
-            // Another rule owns this sound. Only the person may replace it.
-            if is_new {
-                outcome.notices.push(ask(row.clone()));
-                outcome.report.added.push(row);
-            } else {
-                outcome.report.known.push(row);
-            }
+    };
+    match row.state.as_str() {
+        "rejected" => {
+            outcome.report.known.push(row);
+            return Ok(());
         }
-        activation => {
-            if activation == Activation::Added {
+        // Left to expire: as good as a no, unless the person now fixes the
+        // term by hand in History.
+        EXPIRED if !(explicit && pair.decision == Decision::Act) => {
+            outcome.report.known.push(row);
+            return Ok(());
+        }
+        "active" => {
+            if !has_rule(settings, &row.wrong, &row.right) {
+                // The person deleted the rule in Settings: that is an answer.
+                set_state(conn, row.id, "rejected", true, now)?;
+            } else if !row.match_case && relax_match_case(settings, &row.wrong, &row.right) {
                 outcome.settings_changed = true;
             }
-            set_state(conn, row.id, "active", false, now)?;
-            let row = require(conn, row.id)?;
-            outcome.notices.push(NoticeRequest::learned(row.clone()));
-            outcome.report.added.push(row);
+            outcome.report.known.push(require(conn, row.id)?);
+            return Ok(());
+        }
+        // A question already waits. Only an explicit edit of a term answers
+        // it; anything else leaves it as it is.
+        "proposed" if !(explicit && pair.decision == Decision::Act) => {
+            outcome.report.known.push(row);
+            return Ok(());
+        }
+        HELD | HELD_ASK | OFFERED if !is_new && is_evidence(source) => {
+            count(conn, now, "repeat_correction", 1)?;
+        }
+        _ => {}
+    }
+
+    let (person, fuzzy) = dictation_counts(&stored_dictations(conn, row.id)?);
+    // A second dictation shows the fix: the person's own twice, or the
+    // person's once and fuzzy's guess once.
+    let repeated = person >= 2 || (person >= 1 && fuzzy >= 1);
+    let asks_on_repeat = row.state == HELD_ASK || pair.decision == Decision::HoldAsk;
+    let step = match pair.decision {
+        Decision::Act => Step::Activate,
+        Decision::Offer => Step::Offer,
+        // Fuzzy alone: a guess about a word people say asks once after three
+        // dictations; nothing else it sees acts or asks by itself.
+        _ if person == 0 => {
+            if pair.from_class == FromClass::RealWord && fuzzy >= FUZZY_ASK_AFTER {
+                Step::Ask
+            } else {
+                Step::Hold
+            }
+        }
+        _ if repeated && asks_on_repeat => Step::Ask,
+        _ if repeated => Step::Activate,
+        _ => Step::Hold,
+    };
+    match step {
+        Step::Offer => {
+            // A pair held from capture or fuzzy that the person now fixes in
+            // History becomes that entry's one-click offer.
+            if row.state != OFFERED {
+                set_state(conn, row.id, OFFERED, false, now)?;
+            }
+            count(conn, now, "offer", 1)?;
+            report(outcome, require(conn, row.id)?);
+        }
+        Step::Hold => {
+            if row.state == HELD && pair.decision == Decision::HoldAsk {
+                set_state(conn, row.id, HELD_ASK, false, now)?;
+            }
+            count(conn, now, "hold", 1)?;
+            report(outcome, require(conn, row.id)?);
+        }
+        Step::Ask => ask_once(conn, pair, row, is_new, now, outcome)?,
+        Step::Activate => {
+            let language = crate::dictionary::scope_language(
+                &row.wrong,
+                &settings.spoken_languages,
+                row.language.as_deref(),
+            );
+            match add_rule(settings, &row.wrong, &row.right, row.match_case, language) {
+                // Another rule owns this sound. Only the person may replace
+                // it: offer it in History, ask about a repeat, else hold.
+                Activation::Conflict if explicit => {
+                    if row.state != "proposed" {
+                        set_state(conn, row.id, OFFERED, false, now)?;
+                    }
+                    count(conn, now, "offer", 1)?;
+                    report(outcome, require(conn, row.id)?);
+                }
+                Activation::Conflict if repeated => {
+                    ask_once(conn, pair, row, is_new, now, outcome)?;
+                }
+                Activation::Conflict => {
+                    set_state(conn, row.id, HELD_ASK, false, now)?;
+                    count(conn, now, "hold", 1)?;
+                    report(outcome, require(conn, row.id)?);
+                }
+                activation => {
+                    if activation == Activation::Added {
+                        outcome.settings_changed = true;
+                    }
+                    // The Custom Word comes with the rule, never before it.
+                    if pair.to_class == ToClass::Name
+                        && add_learned_term(conn, settings, &row.right, now)?
+                    {
+                        outcome.settings_changed = true;
+                    }
+                    set_state(conn, row.id, "active", false, now)?;
+                    let row = require(conn, row.id)?;
+                    outcome.notices.push(NoticeRequest::learned(row.clone()));
+                    report(outcome, row);
+                }
+            }
         }
     }
     Ok(())
 }
 
+/// Raises the pair's one question, unless this call already raised one (at
+/// most one question per dictation) or [`MAX_WAITING`] questions already
+/// wait. A question that must wait stays held and asks at its next
+/// sighting.
+fn ask_once(
+    conn: &Connection,
+    pair: &LearnedPair,
+    row: DictionaryRow,
+    is_new: bool,
+    now: i64,
+    outcome: &mut Outcome,
+) -> Result<()> {
+    use crate::correction_notices::CorrectionNoticeKind;
+    let asked = outcome
+        .notices
+        .iter()
+        .any(|n| n.kind == CorrectionNoticeKind::Ask);
+    let waiting: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM learning WHERE state = 'proposed'",
+        [],
+        |r| r.get(0),
+    )?;
+    let asked = asked || waiting >= MAX_WAITING;
+    let state = if asked { HELD_ASK } else { "proposed" };
+    set_state(conn, row.id, state, false, now)?;
+    let row = require(conn, row.id)?;
+    if asked {
+        count(conn, now, "ask_deferred", 1)?;
+    } else {
+        let guard = match &pair.verdict {
+            Verdict::Ask { guard_language } => guard_language.clone(),
+            _ => None,
+        };
+        outcome.notices.push(NoticeRequest::ask(row.clone(), guard));
+    }
+    if is_new {
+        outcome.report.added.push(row);
+    } else {
+        outcome.report.known.push(row);
+    }
+    Ok(())
+}
+
 /// Demotes each active learned rule whose output the edit changed back to
-/// what was heard: the rule leaves settings and the pair returns to
-/// `proposed`, with an Ask notice. A rule the person accepted, or typed in
-/// Settings, stays. Returns every reverted `(rule output, heard form)`.
+/// what was heard: the rule and its learned Custom Word leave settings and
+/// the pair is held again from scratch, with no question. A rule the person
+/// accepted, or typed in Settings, stays. Returns every reverted `(rule
+/// output, heard form)`.
 fn demote_reverted(
     conn: &Connection,
     settings: &mut AppSettings,
@@ -650,10 +864,16 @@ fn demote_reverted(
         if remove_rule(settings, &rule.from, &rule.to) {
             outcome.settings_changed = true;
         }
-        set_state(conn, row.id, "proposed", false, now)?;
+        outcome.settings_changed |= remove_learned_term(conn, settings, &rule.to)?;
+        set_state(conn, row.id, HELD, false, now)?;
+        // Only new dictations may bring it back.
+        conn.execute(
+            "UPDATE learning SET dictations = '[]' WHERE id = ?1",
+            params![row.id],
+        )?;
+        count(conn, now, "demoted", 1)?;
         let row = require(conn, row.id)?;
-        info!("dictionary: a learned rule was put back by the person; it waits for an answer");
-        outcome.notices.push(NoticeRequest::ask(row.clone(), None));
+        info!("dictionary: a learned rule was put back by the person; it is held again");
         // Reported as known, so History offers to approve it again and
         // capture closes the anchor.
         outcome.report.known.push(row);
@@ -672,6 +892,9 @@ pub(crate) fn confirm(
     now: i64,
 ) -> Result<Outcome> {
     let row = require(conn, id)?;
+    if row.state == "proposed" {
+        count(conn, now, "ask_accepted", 1)?;
+    }
     let language = match scope {
         Scope::Everywhere => None,
         Scope::Language(code) => Some(language_key(&code)).filter(|code| !code.is_empty()),
@@ -729,6 +952,11 @@ pub(crate) fn reject(
 ) -> Result<Outcome> {
     let row = require(conn, id)?;
     let mut outcome = Outcome::default();
+    match row.state.as_str() {
+        "proposed" => count(conn, now, "ask_rejected", 1)?,
+        "active" if !user_owned(conn, id)? => count(conn, now, "learned_undone", 1)?,
+        _ => {}
+    }
     if row.state == "active" {
         outcome.settings_changed |= remove_rule(settings, &row.wrong, &row.right);
         outcome.settings_changed |= remove_learned_term(conn, settings, &row.right)?;
@@ -782,14 +1010,18 @@ pub(crate) fn carry_over_old_rows(conn: &Connection, spoken: &[String], now: i64
         let (state, user_owned, match_case) = match (state.as_str(), enabled) {
             ("active", true) => ("active", true, false),
             ("proposed", _) => {
+                // An old suggestion is no repeat: it is judged as one capture
+                // that may be mid-edit, so it is held or dropped, never shown.
                 let ctx = LearnContext {
                     spoken,
                     language: Some(language.as_str()).filter(|code| !code.is_empty()),
+                    source: Source::Capture,
+                    close: Close::Unknown,
+                    ..Default::default()
                 };
-                match classify_pair(wrong, right, &ctx) {
-                    Some(pair) if pair.verdict != Verdict::TermOnly => {
-                        ("proposed", false, pair.match_case)
-                    }
+                match classify_pair(wrong, right, &ctx).map(|pair| (pair.decision, pair)) {
+                    Some((Decision::Hold, pair)) => (HELD, false, pair.match_case),
+                    Some((Decision::HoldAsk, pair)) => (HELD_ASK, false, pair.match_case),
                     _ => continue,
                 }
             }
@@ -942,6 +1174,20 @@ fn add_corrections(conn: &Connection, now: i64, count: i64) -> Result<()> {
     Ok(())
 }
 
+/// Adds `n` to the counter `name` for the local day of `now`. Counters hold
+/// no text: `name` is a fixed machine code such as `ask_shown`.
+pub(crate) fn count(conn: &Connection, now: i64, name: &str, n: i64) -> Result<()> {
+    if n == 0 {
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT INTO counters (day, name, n) VALUES (?1, ?2, ?3)
+         ON CONFLICT(day, name) DO UPDATE SET n = n + excluded.n",
+        params![local_day(now), name, n],
+    )?;
+    Ok(())
+}
+
 /// Counts one pasted dictation: its words, the Custom Words in it, and the
 /// replacements that fired (each pair once per dictation).
 pub(crate) fn record_usage(
@@ -1022,11 +1268,39 @@ pub struct DayUsage {
     pub corrections: i64,
 }
 
+/// One learner counter on one local day.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
+pub struct DayCounter {
+    /// `YYYY-MM-DD`, local time.
+    pub day: String,
+    /// Machine code, e.g. "ask_shown", "hold", "drop_cut_start".
+    pub name: String,
+    pub n: i64,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Type)]
 pub struct UsageReport {
     pub entries: Vec<UsageCount>,
     /// The last 30 days with any activity, newest first.
     pub days: Vec<DayUsage>,
+    /// Learner counters of the last 30 days, newest day first.
+    pub counters: Vec<DayCounter>,
+}
+
+/// Learner counters from `since_day` (`YYYY-MM-DD`) on, newest day first.
+pub(crate) fn counters_since(conn: &Connection, since_day: &str) -> Result<Vec<DayCounter>> {
+    let mut stmt =
+        conn.prepare("SELECT day, name, n FROM counters WHERE day >= ?1 ORDER BY day DESC, name")?;
+    let rows = stmt
+        .query_map(params![since_day], |row| {
+            Ok(DayCounter {
+                day: row.get(0)?,
+                name: row.get(1)?,
+                n: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 fn usage_report(conn: &Connection, now: i64) -> Result<UsageReport> {
@@ -1071,7 +1345,12 @@ fn usage_report(conn: &Connection, now: i64) -> Result<UsageReport> {
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(UsageReport { entries, days })
+    let counters = counters_since(conn, &local_day(now - 29 * 24 * 60 * 60))?;
+    Ok(UsageReport {
+        entries,
+        days,
+        counters,
+    })
 }
 
 /// Counts a pasted dictation on a background thread, while learning is on.
@@ -1119,6 +1398,13 @@ impl DictionaryManager {
                 Ok(count) => info!("dictionary: carried {count} pairs into the evidence store"),
                 Err(err) => warn!("dictionary: could not carry pairs over: {err}"),
             }
+        }
+        match expire_waiting(&conn, now()) {
+            Ok((0, 0)) => {}
+            Ok((expired, forgotten)) => {
+                info!("dictionary: {expired} questions expired, {forgotten} held pairs forgotten")
+            }
+            Err(err) => warn!("dictionary: could not expire waiting pairs: {err}"),
         }
         let manager = Self {
             app_handle: app_handle.clone(),
@@ -1186,9 +1472,19 @@ impl DictionaryManager {
         corrected: &str,
         source: &str,
         language: Option<&str>,
+        close: Close,
     ) -> Result<LearnReport> {
         self.mutate(|conn, settings| {
-            observe_edit(conn, settings, original, corrected, source, language, now())
+            observe_edit(
+                conn,
+                settings,
+                original,
+                corrected,
+                source,
+                language,
+                close,
+                now(),
+            )
         })
     }
 
@@ -1273,6 +1569,7 @@ mod tests {
             corrected,
             source,
             Some("en"),
+            Close::NextDictation,
             1_000,
         )
         .unwrap()
@@ -1310,18 +1607,17 @@ mod tests {
     }
 
     #[test]
-    fn capture_needs_two_different_dictations() {
+    fn a_name_over_a_real_word_asks_once_on_a_repeat_and_shows_nothing_before() {
         let (conn, mut s) = (fresh(), settings());
         let first = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
         assert!(rule(&s, "Pereda").is_none());
-        assert!(first.notices.is_empty(), "a first capture waits silently");
-        assert_eq!(first.report.added[0].state, "proposed");
-        // The namey target joins the bias list at the first sighting.
-        assert!(s.custom_words.contains(&"Pereira".to_string()));
+        assert!(first.notices.is_empty(), "nothing at the first sighting");
+        assert_eq!(first.report.added[0].state, HELD_ASK);
+        assert!(s.custom_words.is_empty(), "a held pair adds no Custom Word");
 
         // The same dictation again (History and capture of one paste).
-        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
-        assert!(rule(&s, "Pereda").is_none());
+        let again = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        assert!(again.notices.is_empty());
 
         let second = edit(
             &conn,
@@ -1330,32 +1626,238 @@ mod tests {
             "flying to Pereira tomorrow",
             "capture",
         );
-        assert!(rule(&s, "Pereda").is_some());
-        assert_eq!(kinds(&second), vec![Learned]);
+        assert!(rule(&s, "Pereda").is_none(), "a question, not a rule");
+        assert_eq!(kinds(&second), vec![Ask]);
+        assert_eq!(second.report.known[0].state, "proposed");
+        // Answered or not, it never asks again.
+        let third = edit(
+            &conn,
+            &mut s,
+            "back from Pereda now",
+            "back from Pereira now",
+            "capture",
+        );
+        assert!(third.notices.is_empty());
+        assert_eq!(counter(&conn, "ask_shown"), 1);
+        assert_eq!(counter(&conn, "repeat_correction"), 2);
     }
 
     #[test]
-    fn fuzzy_only_proposes_and_never_counts_as_a_sighting() {
+    fn capture_acts_at_once_only_on_a_final_phrase_fix() {
         let (conn, mut s) = (fresh(), settings());
-        for text in ["we use Pereda", "we fly to Pereda", "Pereda again here"] {
+        let out = observe_edit(
+            &conn,
+            &mut s,
+            "open super base now",
+            "open Supabase now",
+            "capture",
+            Some("en"),
+            Close::NextDictation,
+            1_000,
+        )
+        .unwrap();
+        assert!(rule(&s, "super base").is_some());
+        assert_eq!(kinds(&out), vec![Learned]);
+        assert!(s.custom_words.contains(&"Supabase".to_string()));
+
+        // Read before the next dictation: maybe mid-edit, so it is held.
+        let (conn, mut s) = (fresh(), settings());
+        let held = |text: &str, s: &mut AppSettings| {
+            observe_edit(
+                &conn,
+                s,
+                text,
+                &text.replace("lang chain", "LangChain2"),
+                "capture",
+                Some("en"),
+                Close::Unknown,
+                1_000,
+            )
+            .unwrap()
+        };
+        let first = held("the lang chain agent", &mut s);
+        assert!(first.notices.is_empty());
+        assert_eq!(first.report.added[0].state, HELD);
+        assert!(s.custom_words.is_empty() && s.word_replacements.is_empty());
+        let second = held("restart lang chain now", &mut s);
+        assert_eq!(kinds(&second), vec![Learned], "a habit repeats");
+        assert!(rule(&s, "lang chain").is_some());
+    }
+
+    #[test]
+    fn a_history_edit_of_an_ordinary_word_is_only_offered() {
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(
+            &conn,
+            &mut s,
+            "we deploy the service",
+            "we deployed the service",
+            "history",
+        );
+        assert!(s.word_replacements.is_empty(), "no rule from wording");
+        assert!(out.notices.is_empty());
+        assert_eq!(out.report.added[0].state, OFFERED);
+        assert_eq!(counter(&conn, "offer"), 1);
+        // One click in History makes it a rule.
+        confirm(&conn, &mut s, out.report.added[0].id, Scope::Default, 2_000).unwrap();
+        assert!(rule(&s, "deploy").is_some());
+        // Capture never learns wording at all.
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(
+            &conn,
+            &mut s,
+            "we deploy the service",
+            "we deployed the service",
+            "capture",
+        );
+        assert!(out.report.added.is_empty() && out.report.known.is_empty());
+        assert_eq!(counter(&conn, "drop_plain_target"), 1);
+    }
+
+    #[test]
+    fn a_held_guess_fixed_in_history_becomes_its_offer() {
+        let (conn, mut s) = (fresh(), settings());
+        edit(&conn, &mut s, "we deploy it", "we deployed it", "fuzzy");
+        let out = edit(&conn, &mut s, "we deploy it", "we deployed it", "history");
+        assert_eq!(out.report.known[0].state, OFFERED);
+        assert!(s.word_replacements.is_empty());
+    }
+
+    #[test]
+    fn one_question_per_dictation_at_most() {
+        let (conn, mut s) = (fresh(), settings());
+        let text = "ask Pereda and Gomes";
+        let fixed = "ask Pereira and Gomez";
+        edit(&conn, &mut s, text, fixed, "capture");
+        let second = edit(
+            &conn,
+            &mut s,
+            "then Pereda and Gomes left",
+            "then Pereira and Gomez left",
+            "capture",
+        );
+        assert_eq!(kinds(&second), vec![Ask], "one question, the other waits");
+        assert_eq!(counter(&conn, "ask_deferred"), 1);
+        let waiting: Vec<_> = second
+            .report
+            .known
+            .iter()
+            .filter(|r| r.state == HELD_ASK)
+            .collect();
+        assert_eq!(waiting.len(), 1);
+        // It asks at its next sighting.
+        let third = edit(
+            &conn,
+            &mut s,
+            "met Gomes again today",
+            "met Gomez again today",
+            "capture",
+        );
+        assert_eq!(kinds(&third), vec![Ask]);
+    }
+    #[test]
+    fn fuzzy_alone_holds_and_never_adds_a_word() {
+        let (conn, mut s) = (fresh(), settings());
+        for text in ["we use super base", "we fly with super base"] {
             let out = edit(
                 &conn,
                 &mut s,
                 text,
-                &text.replace("Pereda", "Pereira"),
+                &text.replace("super base", "Supabase"),
                 "fuzzy",
             );
-            assert!(out.notices.is_empty(), "fuzzy never pops a notice");
+            assert!(out.notices.is_empty(), "fuzzy never pops a notice alone");
         }
-        assert!(rule(&s, "Pereda").is_none());
+        assert!(rule(&s, "super base").is_none());
         assert!(s.custom_words.is_empty(), "fuzzy adds no terms");
-        // One capture after the fuzzy proposals is still a first sighting.
-        edit(&conn, &mut s, "go to Pereda", "go to Pereira", "capture");
+        let row = get_by_keys(&conn, "super base", "Supabase")
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.state, HELD, "held: listed nowhere");
+        // A phrase never asks from fuzzy alone, however often it shows.
+        for n in 0..5 {
+            let text = format!("call super base {n}");
+            let out = edit(
+                &conn,
+                &mut s,
+                &text,
+                &text.replace("super base", "Supabase"),
+                "fuzzy",
+            );
+            assert!(out.notices.is_empty());
+        }
+    }
+
+    #[test]
+    fn fuzzy_and_a_person_agreeing_count_as_two_dictations() {
+        // Fuzzy guessed it; one capture read mid-edit agrees: it acts.
+        let (conn, mut s) = (fresh(), settings());
+        let fuzzy = |s: &mut AppSettings, text: &str| {
+            observe_edit(
+                &conn,
+                s,
+                text,
+                &text.replace("super base", "Supabase"),
+                "fuzzy",
+                Some("en"),
+                Close::Unknown,
+                1_000,
+            )
+            .unwrap()
+        };
+        fuzzy(&mut s, "open super base now");
+        let out = observe_edit(
+            &conn,
+            &mut s,
+            "we pay super base",
+            "we pay Supabase",
+            "capture",
+            Some("en"),
+            Close::Unknown,
+            1_000,
+        )
+        .unwrap();
+        assert_eq!(kinds(&out), vec![Learned]);
+        assert!(rule(&s, "super base").is_some());
+
+        // A name over a word people say: the agreement asks once instead.
+        let (conn, mut s) = (fresh(), settings());
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "fuzzy");
+        let out = edit(&conn, &mut s, "go to Pereda", "go to Pereira", "capture");
+        assert_eq!(kinds(&out), vec![Ask]);
         assert!(rule(&s, "Pereda").is_none());
     }
 
     #[test]
-    fn ask_pairs_never_apply_by_themselves() {
+    fn fuzzy_alone_asks_about_a_heard_word_after_three_dictations() {
+        let (conn, mut s) = (fresh(), settings());
+        s.custom_words.push("Kortyx".into());
+        let mut asked = Vec::new();
+        for text in [
+            "the cortex team",
+            "a cortex call",
+            "cortex shipped it",
+            "more cortex",
+        ] {
+            let out = edit(
+                &conn,
+                &mut s,
+                text,
+                &text.replace("cortex", "Kortyx"),
+                "fuzzy",
+            );
+            asked.push(kinds(&out));
+        }
+        assert_eq!(
+            asked,
+            vec![vec![], vec![], vec![Ask], vec![]],
+            "once, at the third"
+        );
+        assert!(rule(&s, "cortex").is_none(), "a guess never acts by itself");
+    }
+
+    #[test]
+    fn a_name_over_a_common_word_acts_in_history_in_its_language_and_asks_in_capture() {
         let (conn, mut s) = (fresh(), settings());
         let out = edit(
             &conn,
@@ -1364,10 +1866,19 @@ mod tests {
             "we shop at Lowes today",
             "history",
         );
-        assert!(rule(&s, "los").is_none());
-        assert_eq!(kinds(&out), vec![Ask]);
-        assert_eq!(out.notices[0].guard_language.as_deref(), Some("en"));
-        // A second sighting asks no more and still does not act.
+        let r = rule(&s, "los").expect("an explicit edit of a term acts");
+        assert_eq!(r.language.as_deref(), Some("en"), "Spanish los stays");
+        assert_eq!(kinds(&out), vec![Learned]);
+
+        let (conn, mut s) = (fresh(), settings());
+        let first = edit(
+            &conn,
+            &mut s,
+            "we shop at los today",
+            "we shop at Lowes today",
+            "capture",
+        );
+        assert!(first.notices.is_empty());
         let again = edit(
             &conn,
             &mut s,
@@ -1375,10 +1886,10 @@ mod tests {
             "back at Lowes now",
             "capture",
         );
-        assert!(again.notices.is_empty());
+        assert_eq!(kinds(&again), vec![Ask]);
+        assert_eq!(again.notices[0].guard_language.as_deref(), Some("en"));
         assert!(rule(&s, "los").is_none());
     }
-
     #[test]
     fn accepting_in_a_language_scopes_the_rule() {
         let (conn, mut s) = (fresh(), settings());
@@ -1396,29 +1907,31 @@ mod tests {
 
     #[test]
     fn settings_accept_uses_d5_and_overlay_accept_applies_everywhere() {
-        let learn_los = |conn: &Connection, s: &mut AppSettings| {
+        // A question about los: capture saw it in two dictations.
+        let ask_los = |conn: &Connection, s: &mut AppSettings| {
             edit(
                 conn,
                 s,
                 "we shop at los today",
                 "we shop at Lowes today",
-                "history",
-            )
-            .report
-            .added[0]
+                "capture",
+            );
+            edit(conn, s, "back at los now", "back at Lowes now", "capture").notices[0]
+                .entry
                 .id
         };
         let (conn, mut s) = (fresh(), settings());
-        let id = learn_los(&conn, &mut s);
+        let id = ask_los(&conn, &mut s);
         confirm(&conn, &mut s, id, Scope::Default, 2_000).unwrap();
         assert_eq!(
             rule(&s, "los").unwrap().language.as_deref(),
             Some("en"),
             "common in Spanish, learned in English: kept to English"
         );
+        assert_eq!(counter(&conn, "ask_accepted"), 1);
 
         let (conn, mut s) = (fresh(), settings());
-        let id = learn_los(&conn, &mut s);
+        let id = ask_los(&conn, &mut s);
         confirm(&conn, &mut s, id, Scope::Everywhere, 2_000).unwrap();
         assert_eq!(rule(&s, "los").unwrap().language, None);
 
@@ -1473,7 +1986,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reverted_learned_rule_is_demoted_but_an_accepted_one_stays() {
+    fn a_reverted_learned_rule_is_held_again_but_an_accepted_one_stays() {
         let (conn, mut s) = (fresh(), settings());
         edit(
             &conn,
@@ -1483,6 +1996,7 @@ mod tests {
             "history",
         );
         assert!(rule(&s, "Catapult").is_some());
+        assert!(s.custom_words.contains(&"Katapult".to_string()));
         // Capture sees the person change the rule's output back.
         let out = edit(
             &conn,
@@ -1492,10 +2006,16 @@ mod tests {
             "capture",
         );
         assert!(rule(&s, "Catapult").is_none(), "demoted out of settings");
-        assert_eq!(kinds(&out), vec![Ask]);
+        assert!(
+            !s.custom_words.contains(&"Katapult".to_string()),
+            "its learned word goes with it"
+        );
+        assert!(out.notices.is_empty(), "no question about a put-back rule");
         assert_eq!(out.report.known.len(), 1, "capture closes its anchor");
         let row = get_by_keys(&conn, "Catapult", "Katapult").unwrap().unwrap();
-        assert_eq!(row.state, "proposed");
+        assert_eq!(row.state, HELD);
+        assert!(stored_dictations(&conn, row.id).unwrap().is_empty());
+        assert_eq!(counter(&conn, "demoted"), 1);
         assert!(
             get_by_keys(&conn, "Katapult", "Catapult")
                 .unwrap()
@@ -1517,7 +2037,6 @@ mod tests {
             .unwrap()
             .is_none());
     }
-
     #[test]
     fn a_rule_typed_in_settings_is_never_demoted_or_overwritten() {
         let (conn, mut s) = (fresh(), settings());
@@ -1529,11 +2048,11 @@ mod tests {
         });
         let out = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "history");
         assert_eq!(rule(&s, "Pereda").unwrap().to, "Paredes");
-        assert_eq!(kinds(&out), vec![Ask], "a conflict asks instead");
+        assert!(out.notices.is_empty(), "a conflict is offered, not asked");
+        assert_eq!(out.report.added[0].state, OFFERED);
         edit(&conn, &mut s, "go to Paredes", "go to Pereda", "capture");
         assert_eq!(rule(&s, "Pereda").unwrap().to, "Paredes");
     }
-
     #[test]
     fn a_rule_deleted_in_settings_counts_as_rejected() {
         let (conn, mut s) = (fresh(), settings());
@@ -1634,6 +2153,176 @@ mod tests {
         assert_eq!(snapshot.last_seen("Vercel"), None);
     }
 
+    fn counter(conn: &Connection, name: &str) -> i64 {
+        conn.query_row(
+            "SELECT COALESCE(SUM(n), 0) FROM counters WHERE name = ?1",
+            params![name],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn counters_record_each_learner_event_without_text() {
+        let (conn, mut s) = (fresh(), settings());
+        // Learned without a click, then undone.
+        let out = edit(
+            &conn,
+            &mut s,
+            "we use Catapult",
+            "we use Katapult",
+            "history",
+        );
+        reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
+        // A mid-edit read, dropped at its gate.
+        edit(
+            &conn,
+            &mut s,
+            "Something broke",
+            "omething broke",
+            "capture",
+        );
+        // A pure insertion is an edit, not a dropped correction.
+        edit(
+            &conn,
+            &mut s,
+            "push the branch",
+            "push the new branch",
+            "history",
+        );
+
+        assert_eq!(counter(&conn, "judged_history"), 2);
+        assert_eq!(counter(&conn, "judged_capture"), 1);
+        assert_eq!(counter(&conn, "learned_auto"), 1);
+        assert_eq!(counter(&conn, "learned_undone"), 1);
+        assert_eq!(counter(&conn, "drop_cut_start"), 1);
+        assert_eq!(counter(&conn, "drop_inserted"), 0);
+
+        // Only names and numbers are stored.
+        let names: Vec<String> = {
+            let mut stmt = conn.prepare("SELECT name FROM counters").unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        for name in &names {
+            assert!(
+                name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+                "{name}"
+            );
+        }
+        let report = usage_report(&conn, 1_000).unwrap();
+        assert!(report
+            .counters
+            .iter()
+            .any(|c| c.name == "judged_history" && c.n == 2));
+    }
+
+    /// Asks about `name` with two capture dictations at time `at`.
+    fn ask_about(
+        conn: &Connection,
+        s: &mut AppSettings,
+        heard: &str,
+        name: &str,
+        at: i64,
+    ) -> Outcome {
+        for n in 0..2 {
+            let out = observe_edit(
+                conn,
+                s,
+                &format!("we met {heard} today {n}"),
+                &format!("we met {name} today {n}"),
+                "capture",
+                Some("en"),
+                Close::NextDictation,
+                at,
+            )
+            .unwrap();
+            if n == 1 {
+                return out;
+            }
+        }
+        unreachable!()
+    }
+
+    #[test]
+    fn at_most_three_questions_wait_and_the_next_one_stays_held() {
+        let (conn, mut s) = (fresh(), settings());
+        for (heard, name) in [
+            ("Pereda", "Pereira"),
+            ("Gomes", "Gomez"),
+            ("Silvo", "Sylvo"),
+        ] {
+            assert_eq!(
+                kinds(&ask_about(&conn, &mut s, heard, name, 1_000)),
+                vec![Ask]
+            );
+        }
+        let fourth = ask_about(&conn, &mut s, "Mora", "Morah", 1_000);
+        assert!(fourth.notices.is_empty(), "three already wait");
+        assert_eq!(
+            get_by_keys(&conn, "Mora", "Morah").unwrap().unwrap().state,
+            HELD_ASK
+        );
+        // One answer frees a place: the held one asks at its next sighting.
+        let id = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap().id;
+        reject(&conn, &mut s, id, 2_000).unwrap();
+        let out = observe_edit(
+            &conn,
+            &mut s,
+            "back with Mora now",
+            "back with Morah now",
+            "capture",
+            Some("en"),
+            Close::NextDictation,
+            3_000,
+        )
+        .unwrap();
+        assert_eq!(kinds(&out), vec![Ask]);
+    }
+
+    #[test]
+    fn a_question_left_thirty_days_expires_and_never_asks_again() {
+        let (conn, mut s) = (fresh(), settings());
+        ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000);
+        let day = 24 * 60 * 60;
+        // Seen again while it waits: its age still counts from the question.
+        ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000 + 20 * day);
+        assert_eq!(expire_waiting(&conn, 1_000 + 29 * day).unwrap(), (0, 0));
+        assert_eq!(expire_waiting(&conn, 1_001 + 30 * day).unwrap(), (1, 0));
+        let row = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap();
+        assert_eq!(row.state, EXPIRED);
+        assert_eq!(counter(&conn, "ask_expired"), 1);
+        let again = ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000 + 31 * day);
+        assert!(again.notices.is_empty(), "an expired question stays quiet");
+        assert!(rule(&s, "Pereda").is_none());
+        // A fix by hand in History still acts.
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "history");
+        assert!(rule(&s, "Pereda").is_some());
+    }
+
+    #[test]
+    fn held_and_offered_pairs_not_seen_for_sixty_days_are_forgotten() {
+        let (conn, mut s) = (fresh(), settings());
+        let day = 24 * 60 * 60;
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        edit(&conn, &mut s, "we deploy it", "we deployed it", "history");
+        let states = |conn: &Connection| {
+            let mut stmt = conn
+                .prepare("SELECT state FROM learning ORDER BY state")
+                .unwrap();
+            stmt.query_map([], |r| r.get::<_, String>(0))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        assert_eq!(states(&conn), [HELD_ASK, OFFERED]);
+        assert_eq!(expire_waiting(&conn, 1_000 + 59 * day).unwrap(), (0, 0));
+        assert_eq!(expire_waiting(&conn, 1_001 + 60 * day).unwrap(), (0, 2));
+        assert!(states(&conn).is_empty());
+    }
+
     #[test]
     fn applied_rules_drain_once() {
         // Other tests run the exact tier at the same time, so look only for
@@ -1665,7 +2354,8 @@ mod tests {
                 ('catapult', 'Katapult', 'history', 'active'),
                 ('Matthias', 'Matías', 'capture', 'rejected'),
                 ('Something', 'omething', 'capture', 'proposed'),
-                ('marathon', 'Marathon', 'capture', 'proposed');
+                ('marathon', 'Marathon', 'capture', 'proposed'),
+                ('Pereda', 'Pereira', 'capture', 'proposed');
              INSERT INTO dictionary (wrong, right, source, state, enabled) VALUES
                 ('Maine', 'Mane', 'manual', 'active', 0);",
         )
@@ -1676,15 +2366,17 @@ mod tests {
         assert_eq!(state("catapult", "Katapult").as_deref(), Some("active"));
         assert_eq!(state("Matthias", "Matías").as_deref(), Some("rejected"));
         assert_eq!(state("Something", "omething"), None, "noise dropped");
-        assert_eq!(state("marathon", "Marathon").as_deref(), Some("proposed"));
+        // An old suggestion is no repeat: wording drops, a name is held.
+        assert_eq!(state("marathon", "Marathon"), None);
+        assert_eq!(state("Pereda", "Pereira").as_deref(), Some(HELD_ASK));
         assert_eq!(state("Maine", "Mane").as_deref(), Some("rejected"));
     }
 
     /// Replay fixture H through the gates and the trust rules: each row
     /// arrives from its source as many times as it was seen, each time in a
-    /// different dictation, and nobody clicks anything.
-    #[test]
-    fn fixture_h_replay() {
+    /// different dictation, captures read at the next dictation, and nobody
+    /// clicks anything. Returns the store, settings, and every notice.
+    pub(crate) fn replay_fixture_h() -> (Connection, AppSettings, Vec<NoticeRequest>) {
         let (conn, mut s) = (fresh(), settings());
         let mut notices = Vec::new();
         for &(from, to, source, _, seen, language) in FIXTURE_H {
@@ -1704,23 +2396,38 @@ mod tests {
                 let corrected = format!("{corrected} {sighting}");
                 let language = (!language.is_empty()).then_some(language);
                 let out = observe_edit(
-                    &conn, &mut s, &original, &corrected, source, language, 1_000,
+                    &conn,
+                    &mut s,
+                    &original,
+                    &corrected,
+                    source,
+                    language,
+                    Close::NextDictation,
+                    1_000,
                 )
                 .unwrap();
                 notices.extend(out.notices);
             }
         }
+        (conn, s, notices)
+    }
+
+    #[test]
+    fn fixture_h_replay() {
+        let (conn, s, notices) = replay_fixture_h();
         let applies = |from: &str, to: &str| has_rule(&s, from, to);
         let term = |word: &str| s.custom_words.iter().any(|w| w == word);
 
-        // 7 of the 10 accepted rows take effect with no click: the manual
+        // 8 of the 10 accepted rows take effect with no click: the manual
         // rule, the 5 History edits ("Catapult's" is the same pair as
-        // "catapult" once the possessive is set aside), and UX/UI as a word.
+        // "catapult" once the possessive is set aside), UX/UI as a word, and
+        // Omarchy, a name over a phrase no one says, read final.
         assert!(applies("Maine", "main"));
         assert!(applies("Verselle", "Vercel"));
         assert!(applies("claw design", "Claude Design"));
         assert!(applies("catapult", "Katapult"));
         assert!(applies("Bloomer", "Blumer"));
+        assert!(applies("Omar key", "Omarchy") && term("Omarchy"));
         assert!(
             rule(&s, "Bloomer").unwrap().match_case,
             "late bloomer is safe"
@@ -1737,51 +2444,75 @@ mod tests {
         assert_eq!(katapult.len(), 1);
         assert!(!katapult[0].match_case);
 
-        // The other 3 wait: Pereira and Omarchy for a second sighting (both
-        // already in the bias list), Cerritos for an answer.
-        assert!(!applies("Pereda", "Pereira") && term("Pereira"));
-        assert!(!applies("Omar key", "Omarchy") && term("Omarchy"));
-        assert!(!applies("cerritos", "Cerritos"));
-        let cerritos = get_by_keys(&conn, "cerritos", "Cerritos").unwrap().unwrap();
-        assert!(notices
-            .iter()
-            .any(|n| n.entry.id == cerritos.id && n.kind == Ask));
+        // Pereira waits, held, until a second dictation asks once; it is not
+        // a Custom Word yet. Capture drops Cerritos: only its first letter's
+        // case changed, so the fix is an ordinary word.
+        assert!(!applies("Pereda", "Pereira") && !term("Pereira"));
+        assert_eq!(
+            get_by_keys(&conn, "Pereda", "Pereira")
+                .unwrap()
+                .unwrap()
+                .state,
+            HELD_ASK
+        );
+        assert!(get_by_keys(&conn, "cerritos", "Cerritos")
+            .unwrap()
+            .is_none());
 
-        // No junk rule is active: every rule in settings is one of the
-        // accepted ones, and the two junk pairs seen twice never activate.
-        let accepted: HashSet<String> = ["maine", "verselle", "claw design", "catapult", "bloomer"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+        // No junk rule is active, and no question was asked.
+        let accepted: HashSet<String> = [
+            "maine",
+            "verselle",
+            "claw design",
+            "catapult",
+            "bloomer",
+            "omar key",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
         for r in &s.word_replacements {
             assert!(accepted.contains(&key(&r.from)), "junk rule {r:?}");
         }
-        assert!(!applies("Something", "omething"));
-        assert!(!applies("Nice", "ice"));
-        assert_eq!(s.word_replacements.len(), 5);
+        assert_eq!(s.word_replacements.len(), 6);
+        assert!(notices.iter().all(|n| n.kind == Learned), "{notices:?}");
 
-        // Of the 23 rows the user did not accept, 17 never become a pair or a
-        // word; 3 wait silently and 3 ask.
-        let proposed: Vec<String> = {
+        // Of the 23 rows the user did not accept, 22 leave no trace; only
+        // Matthias, a name over a real name, is held, and nothing is listed
+        // as a suggestion.
+        let states: Vec<(String, String)> = {
             let mut stmt = conn
-                .prepare("SELECT from_text FROM learning WHERE state = 'proposed'")
+                .prepare("SELECT from_text, state FROM learning WHERE state != 'active'")
                 .unwrap();
-            stmt.query_map([], |row| row.get(0))
+            stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
                 .unwrap()
                 .collect::<rusqlite::Result<_>>()
                 .unwrap()
         };
-        for from in [
-            "Matthias",
-            "control",
-            "dueños slash socios",
-            "Work OS",
-            "marathon",
-            "neon",
-        ] {
-            assert!(proposed.iter().any(|p| p == from), "{from}: {proposed:?}");
-        }
-        // Plus Pereda, Omar key, and cerritos: the accepted rows that wait.
-        assert_eq!(proposed.len(), 9, "{proposed:?}");
+        let mut held: Vec<&str> = states.iter().map(|(from, _)| from.as_str()).collect();
+        held.sort();
+        assert_eq!(held, ["Matthias", "Pereda"], "{states:?}");
+        assert!(states.iter().all(|(_, state)| state == HELD_ASK));
+    }
+
+    /// The 27 real capture proposals (fixture H's capture rows, 29 sightings
+    /// with the two seen twice), replayed: what the person would see.
+    #[test]
+    fn the_real_capture_events_show_one_pill_and_no_question() {
+        let (_, _, notices) = replay_fixture_h();
+        let capture_rows: Vec<_> = FIXTURE_H.iter().filter(|r| r.2 == "capture").collect();
+        assert_eq!(capture_rows.len(), 27);
+        let capture_notices: Vec<_> = notices
+            .iter()
+            .filter(|n| n.entry.source == "capture")
+            .collect();
+        // One pill, for Omarchy, a pair the owner accepted. No question.
+        assert_eq!(capture_notices.len(), 1, "{capture_notices:?}");
+        assert_eq!(capture_notices[0].kind, Learned);
+        assert_eq!(capture_notices[0].entry.right, "Omarchy");
     }
 }
+
+#[cfg(test)]
+#[path = "dictionary_fixture_bars.rs"]
+mod fixture_bars;

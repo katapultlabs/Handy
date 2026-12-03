@@ -2,7 +2,7 @@
 //! in `dictionary_bench::BenchState`; none reads `dictionary.db` or writes
 //! settings. `bench_reset` with a seed only reads a copy of settings.
 
-use crate::dictionary_bench::{parse_close, BenchReport, BenchSnapshot, BenchState};
+use crate::dictionary_bench::{parse_close, parse_read, BenchReport, BenchSnapshot, BenchState};
 use tauri::{AppHandle, State};
 
 fn text(err: anyhow::Error) -> String {
@@ -24,7 +24,9 @@ pub async fn bench_reset(
 }
 
 /// Learns from one edit in the sandbox and explains every step.
-/// `source` is "history", "capture", or "fuzzy".
+/// `source` is "history", "capture", or "fuzzy". `close` is how a capture
+/// was read: "next_dictation" is final; "focus_change", "idle", or none
+/// may be mid-edit. A History edit is always final.
 #[tauri::command]
 #[specta::specta]
 pub async fn bench_observe(
@@ -34,7 +36,9 @@ pub async fn bench_observe(
     source: String,
     dictation_id: Option<String>,
     language: Option<String>,
+    close: Option<String>,
 ) -> Result<BenchReport, String> {
+    let close = parse_read(close.as_deref()).map_err(text)?;
     bench
         .with(|sandbox| {
             sandbox.observe(
@@ -43,6 +47,7 @@ pub async fn bench_observe(
                 &source,
                 dictation_id.as_deref(),
                 language.as_deref(),
+                close,
             )
         })
         .map_err(text)

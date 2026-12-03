@@ -61,15 +61,46 @@ const PRESETS: {
     corrected: "the meeting is in Cerritos",
     language: "en",
   },
+  {
+    id: "phraseName",
+    original: "open the super base console",
+    corrected: "open the Supabase console",
+    language: "en",
+  },
+  {
+    id: "wording",
+    original: "we deploy the service",
+    corrected: "we deployed the service",
+    language: "en",
+  },
+  {
+    id: "realWordName",
+    original: "talk to con soon",
+    corrected: "talk to Kon soon",
+    language: "en",
+  },
 ];
 
 const STATE_TONE: Record<string, string> = {
   dropped: "bg-wash text-ink-3 border-line",
   noted: "bg-plum-faint text-text border-line",
+  held: "bg-wash text-ink-2 border-line",
+  held_ask: "bg-wash text-ink-2 border-line",
+  offer: "bg-plum-faint text-text border-line-strong",
   proposed: "bg-wash text-ink-2 border-line-strong",
   ask: "bg-warning-wash text-warning border-warning",
   active: "bg-moss-wash text-moss border-moss",
   rejected: "bg-error-wash text-error border-error",
+  expired: "bg-wash text-ink-3 border-line",
+};
+
+/** What the person sees: anything but "nothing" is noise unless wanted. */
+const SEES_TONE: Record<string, string> = {
+  nothing: "text-ink-3",
+  pill: "text-moss",
+  question: "text-warning",
+  suggestion: "text-warning",
+  offer: "text-ink-2",
 };
 
 const languageName = (code: string, uiLanguage: string): string => {
@@ -264,6 +295,13 @@ const PairResult: React.FC<{ pair: BenchPair }> = ({ pair }) => {
         <span className="text-xs font-mono text-ink-3">
           {pair.state_reason}
         </span>
+        <span
+          className={`ms-auto text-xs ${SEES_TONE[pair.sees] ?? SEES_TONE.nothing}`}
+          data-testid="bench-sees"
+          data-sees={pair.sees}
+        >
+          {t(`${lab}.seesLabel`)}: {t(`${lab}.sees.${pair.sees}`, pair.sees)}
+        </span>
       </div>
       <ol className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
         {pair.gates.map((gate, index) => (
@@ -434,6 +472,8 @@ export const CorrectionLab: React.FC = () => {
           source,
           nextDictationId(),
           language.trim() || null,
+          // A capture is read as the anchor closes; History is always final.
+          source === "capture" ? close : null,
         ),
       );
       setReport(result);

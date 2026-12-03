@@ -954,7 +954,10 @@
           "truncation": "Avklippt mitt i redigeringen",
           "rewording": "Omformulering",
           "commonWord": "Vanligt spanskt ord",
-          "casing": "Bara versaler och gemener"
+          "casing": "Bara versaler och gemener",
+          "phraseName": "Namn över en fras",
+          "wording": "Vanligt ord (historik)",
+          "realWordName": "Namn över ett vanligt ord"
         },
         "result": "Resultat",
         "noRuns": "Inget ord ändrades",
@@ -970,7 +973,11 @@
           "proposed": "Föreslagen",
           "ask": "Frågar",
           "active": "Aktiv",
-          "rejected": "Avvisad"
+          "rejected": "Avvisad",
+          "held": "Kvarhållen",
+          "held_ask": "Kvarhållen, frågar vid upprepning",
+          "offer": "Erbjuden",
+          "expired": "Utgången"
         },
         "gateNames": {
           "diff": "Skillnad",
@@ -985,7 +992,11 @@
           "edit_distance": "Stavning",
           "sound": "Ljud",
           "verdict": "Utslag",
-          "dedupe": "Dubblett"
+          "dedupe": "Dubblett",
+          "fragment": "Fragment",
+          "target": "Mål",
+          "heard": "Hörd form",
+          "decision": "Beslut"
         },
         "noticeLabel": "Avisering",
         "noNotice": "Ingen avisering",
@@ -1038,7 +1049,15 @@
           "unresolved": "Inte justerad",
           "unavailable": "Ej tillgänglig"
         },
-        "error": "Misslyckades: {{error}}"
+        "error": "Misslyckades: {{error}}",
+        "seesLabel": "Personen ser",
+        "sees": {
+          "nothing": "Inget",
+          "pill": "Notis",
+          "question": "Fråga",
+          "suggestion": "Förslag",
+          "offer": "Erbjudande i historiken"
+        }
       }
     },
     "about": {

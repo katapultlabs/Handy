@@ -42,6 +42,7 @@ test("observe, read the gate trail, undo, and try a sentence", async ({
     source: "history",
     dictationId: "lab-1",
     language: "en",
+    close: null,
   });
   const pair = page.getByTestId("bench-pair");
   await expect(pair).toContainText("catapult → Katapult");
@@ -79,6 +80,36 @@ test("a dropped edit shows the gate that stopped it", async ({ page }) => {
   await expect(pair.locator("[data-state=dropped]")).toHaveText("Dropped");
   await expect(pair.getByText("cut_start").first()).toBeVisible();
   await expect(page.getByTestId("notice-preview")).toHaveCount(0);
+});
+
+test("a first sighting is held or offered and shows the person nothing", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Name over a common word" }).click();
+  await page.getByRole("radio", { name: "Capture" }).click();
+  await page.getByRole("button", { name: "Observe", exact: true }).click();
+  const pair = page.getByTestId("bench-pair");
+  await expect(pair.locator("[data-state=held_ask]")).toHaveText(
+    "Held, asks on repeat",
+  );
+  await expect(pair.getByTestId("bench-sees")).toHaveText(
+    "Person sees: Nothing",
+  );
+  await expect(pair).toContainText("Target");
+  await expect(page.getByTestId("notice-preview")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Ordinary word (History)" }).click();
+  await page.getByRole("radio", { name: "History" }).click();
+  await page.getByRole("button", { name: "Observe", exact: true }).click();
+  await expect(pair.locator("[data-state=offer]")).toHaveText("Offered");
+  await expect(pair.getByTestId("bench-sees")).toHaveAttribute(
+    "data-sees",
+    "offer",
+  );
+  expect(await lastPayload(page, "bench_observe")).toMatchObject({
+    source: "history",
+    close: null,
+  });
 });
 
 test("a new dictation changes the id; capture replays its snapshots", async ({

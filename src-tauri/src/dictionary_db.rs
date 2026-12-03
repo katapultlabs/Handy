@@ -103,6 +103,10 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
 //
 // `usage_daily`: per local day, what was dictated and corrected, for the
 // live metric.
+//
+// `counters`: per local day, how often each learner event happened (a
+// question shown, a pair held, a drop and its reason). Counts only, never
+// text, so the noise budget can be measured on the device.
 const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         from_text   TEXT NOT NULL,
@@ -137,6 +141,12 @@ const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
         words         INTEGER NOT NULL DEFAULT 0,
         rules_applied INTEGER NOT NULL DEFAULT 0,
         corrections   INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS counters (
+        day   TEXT NOT NULL,
+        name  TEXT NOT NULL,
+        n     INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, name)
     );";
 
 /// Creates the learner's tables when they are missing. Returns `true` when

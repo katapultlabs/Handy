@@ -954,7 +954,10 @@
           "truncation": "Afgebroken tijdens bewerken",
           "rewording": "Herformulering",
           "commonWord": "Gewoon Spaans woord",
-          "casing": "Alleen hoofdletters"
+          "casing": "Alleen hoofdletters",
+          "phraseName": "Naam over een woordgroep",
+          "wording": "Gewoon woord (geschiedenis)",
+          "realWordName": "Naam over een veelvoorkomend woord"
         },
         "result": "Resultaat",
         "noRuns": "Geen woord gewijzigd",
@@ -970,7 +973,11 @@
           "proposed": "Voorgesteld",
           "ask": "Vraagt",
           "active": "Actief",
-          "rejected": "Afgewezen"
+          "rejected": "Afgewezen",
+          "held": "Vastgehouden",
+          "held_ask": "Vastgehouden, vraagt bij herhaling",
+          "offer": "Aangeboden",
+          "expired": "Verlopen"
         },
         "gateNames": {
           "diff": "Verschil",
@@ -985,7 +992,11 @@
           "edit_distance": "Spelling",
           "sound": "Klank",
           "verdict": "Oordeel",
-          "dedupe": "Dubbel"
+          "dedupe": "Dubbel",
+          "fragment": "Fragment",
+          "target": "Doel",
+          "heard": "Gehoorde vorm",
+          "decision": "Beslissing"
         },
         "noticeLabel": "Melding",
         "noNotice": "Geen melding",
@@ -1038,7 +1049,15 @@
           "unresolved": "Niet uitgelijnd",
           "unavailable": "Niet beschikbaar"
         },
-        "error": "Mislukt: {{error}}"
+        "error": "Mislukt: {{error}}",
+        "seesLabel": "Persoon ziet",
+        "sees": {
+          "nothing": "Niets",
+          "pill": "Melding",
+          "question": "Vraag",
+          "suggestion": "Suggestie",
+          "offer": "Aanbod in geschiedenis"
+        }
       }
     },
     "about": {
