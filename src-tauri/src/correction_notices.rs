@@ -340,7 +340,7 @@ pub fn enqueue(app: &AppHandle, entries: Vec<DictionaryRow>) {
     let cloned = app.clone();
     let _ = app.run_on_main_thread(move || {
         let settings = crate::settings::get_settings(&cloned);
-        if !settings.experimental_enabled || !settings.dictionary_enabled {
+        if !settings.experimental_enabled {
             return;
         }
         let _ = mutate(&cloned, false, |state, _| {

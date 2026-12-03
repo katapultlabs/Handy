@@ -120,7 +120,7 @@ pub async fn learn_dictionary_from_edit(
     let manager = Arc::clone(&manager);
     tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<LearnReport> {
         let settings = crate::settings::get_settings(&app);
-        if !settings.experimental_enabled || !settings.dictionary_enabled {
+        if !settings.experimental_enabled {
             return Ok(LearnReport {
                 added: Vec::new(),
                 known: Vec::new(),

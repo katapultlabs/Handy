@@ -955,18 +955,6 @@ pub fn change_dictionary_capture_enabled_setting(
 
 #[tauri::command]
 #[specta::specta]
-pub fn change_dictionary_enabled_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let mut settings = settings::get_settings(&app);
-    settings.dictionary_enabled = enabled;
-    settings::write_settings(&app, settings);
-    if !enabled {
-        crate::correction_notices::clear(&app);
-    }
-    Ok(())
-}
-
-#[tauri::command]
-#[specta::specta]
 pub fn change_word_correction_threshold_setting(
     app: AppHandle,
     threshold: f64,

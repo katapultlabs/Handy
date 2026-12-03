@@ -980,10 +980,7 @@ mod macos_impl {
         let settings = crate::settings::get_settings(app);
         // Authoritative runtime gate: the user may have turned the feature (or
         // Experimental as a whole) off while this anchor was live.
-        if !settings.experimental_enabled
-            || !settings.dictionary_enabled
-            || !settings.dictionary_capture_enabled
-        {
+        if !settings.experimental_enabled || !settings.dictionary_capture_enabled {
             debug!("capture: learning disabled since anchor was taken; discarding");
             return StoreOutcome::Done;
         }

@@ -360,14 +360,6 @@ async updateWordReplacements(replacements: WordReplacement[]) : Promise<Result<n
     else return { status: "error", error: e  as any };
 }
 },
-async changeDictionaryEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("change_dictionary_enabled_setting", { enabled }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async changeDictionaryCaptureEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_dictionary_capture_enabled_setting", { enabled }) };
@@ -1330,11 +1322,6 @@ spoken_languages?: string[]; overlay_position?: OverlayPosition; debug_mode?: bo
  * correction. Same shape as upstream PR #1533.
  */
 word_replacements?: WordReplacement[]; 
-/**
- * Master switch for the experimental Dictionary (deterministic
- * wrong -> right corrections). See docs/DICTIONARY_DESIGN.md.
- */
-dictionary_enabled?: boolean; 
 /**
  * Learn corrections from edits made in the target application after a
  * paste (macOS accessibility read-back). Off until the user opts in.

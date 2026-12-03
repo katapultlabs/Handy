@@ -2640,7 +2640,6 @@ mod tests {
                 match_case: false,
             }],
             experimental_enabled: false,
-            dictionary_enabled: false,
             ..Default::default()
         };
         let text = "catapult moved auth to work os";

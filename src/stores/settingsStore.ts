@@ -150,8 +150,6 @@ const settingUpdaters: {
   custom_words: (value) => commands.updateCustomWords(value as string[]),
   word_replacements: (value) =>
     commands.updateWordReplacements(value as WordReplacement[]),
-  dictionary_enabled: (value) =>
-    commands.changeDictionaryEnabledSetting(value as boolean),
   dictionary_capture_enabled: (value) =>
     commands.changeDictionaryCaptureEnabledSetting(value as boolean),
   word_correction_threshold: (value) =>

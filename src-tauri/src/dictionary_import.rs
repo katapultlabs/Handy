@@ -113,7 +113,7 @@ fn is_one_capitalized_word(s: &str) -> bool {
 /// - A pair whose two sides differ only by fold (case, accents, spaces,
 ///   punctuation: "cerritos → Cerritos", "UXUI → UX/UI") needs no rule: its
 ///   `right` becomes a Custom Word, which the exact tier matches by fold.
-/// - Any other pair becomes a word replacement with the row's language. A
+/// - Any other pair becomes a word replacement for every language. A
 ///   capitalized one-word name fixed to another name ("Bloomer → Blumer")
 ///   matches only that casing, so "a late bloomer" stays as said.
 /// - Each `right` that looks like a name becomes a Custom Word too.
@@ -131,7 +131,10 @@ pub fn merge_into_settings(rows: &[ActiveRow], settings: &mut AppSettings) -> Im
             let rule = WordReplacement {
                 from: from.to_string(),
                 to: to.to_string(),
-                language: row.language.clone(),
+                // The old learner tagged rows with the dictation's language,
+                // which mis-scoped names that cross languages. A rule is
+                // scoped only when the user scopes it.
+                language: None,
                 match_case: is_one_capitalized_word(from) && is_one_capitalized_word(to),
             };
             if add_replacement(&mut settings.word_replacements, rule) {
@@ -230,7 +233,7 @@ mod tests {
                 rule("claw design", "Claude Design", None, false),
                 rule("Maine", "main", None, false),
                 rule("Omar key", "Omarchy", None, false),
-                rule("Bloomer", "Blumer", Some("en"), true),
+                rule("Bloomer", "Blumer", None, true),
                 rule("Pereda", "Pereira", None, true),
             ]
         );

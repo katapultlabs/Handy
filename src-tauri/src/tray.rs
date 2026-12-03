@@ -694,7 +694,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
     // Dictionary.
     let correct_enabled = {
         let s = settings::get_settings(app);
-        s.experimental_enabled && s.dictionary_enabled
+        s.experimental_enabled
     };
     let correct_last_transcript_i = MenuItem::with_id(
         app,

@@ -946,10 +946,7 @@ fn paste_as_configured(
     // secure-input check is not used, because another process (loginwindow,
     // a chat app) can hold secure input for hours and block every capture.
     #[cfg(target_os = "macos")]
-    if settings.experimental_enabled
-        && settings.dictionary_enabled
-        && settings.dictionary_capture_enabled
-    {
+    if settings.experimental_enabled && settings.dictionary_capture_enabled {
         if matches!(
             paste_method,
             PasteMethod::ExternalScript | PasteMethod::None
