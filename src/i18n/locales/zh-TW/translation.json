@@ -22,7 +22,6 @@
     "history": "歷史紀錄",
     "debug": "偵錯",
     "about": "關於",
-    "dictionary": "字典",
     "dictionaryWaiting": "等待確認的建議：{{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "新增詞彙",
         "add": "新增",
         "remove": "刪除 {{word}}",
-        "duplicate": "「{{word}}」已存在"
+        "duplicate": "「{{word}}」已存在",
+        "formsFor": "{{word}} 被聽錯的方式",
+        "formsCount": "相似讀音形式：{{count}}",
+        "soundsLike": "聽起來像",
+        "formPlaceholder": "聽成…",
+        "formLabel": "應變為 {{word}} 的形式",
+        "addForm": "聽到 {{form}} 時寫成 {{word}}",
+        "removeForm": "移除 {{form}}",
+        "formDuplicate": "「{{form}}」已有替換",
+        "suggestions": "建議",
+        "accept": "一律將 {{wrong}} 替換為 {{right}}",
+        "dismiss": "忽略 {{wrong}} → {{right}}",
+        "seen": "已修正次數：{{count}}"
+      },
+      "wordReplacements": {
+        "title": "字詞替換",
+        "description": "一律將一個字詞或片語替換為另一個，精確比對且不區分大小寫。將替換內容留空即可移除該字詞。寫出你某個自訂字詞的替換會顯示在該字詞下方。",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "要尋找的字詞",
+        "toLabel": "替換為",
+        "add": "新增",
+        "remove": "移除替換 {{from}} → {{to}}",
+        "emptyTarget": "（已移除）",
+        "duplicate": "「{{word}}」的替換已存在",
+        "edit": "編輯 {{from}} → {{to}}",
+        "options": "{{from}} → {{to}} 的選項",
+        "matchCase": "區分大小寫",
+        "language": "語言"
       },
       "voiceActivityDetection": {
         "title": "語音活動偵測",
@@ -629,15 +656,6 @@
         "description": "從轉錄中移除常見的語助詞。關閉此選項即可保留這些詞。"
       },
       "dictionary": {
-        "toggleLabel": "詞典",
-        "toggleDescription": "自動學習與已知詞彙發音高度相近的內容。套用不確定的修正前請先檢視。",
-        "title": "詞典項目",
-        "description": "自動修正會在相符的上下文中套用。你核准的修正則會每次套用。",
-        "wrongPlaceholder": "聽錯的文字",
-        "rightPlaceholder": "正確文字",
-        "add": "新增",
-        "remove": "刪除 {{wrong}} → {{right}}",
-        "duplicate": "「{{wrong}}」的項目已存在",
         "captureLabel": "從編輯內容學習（macOS）",
         "captureDescription": "Handy 貼上文字後，會短暫留意附近的文字。與你教給 Handy 的詞彙明確相符的內容會自動學習，並提供「復原」選項；不確定的配對則會等候你的核准。只有修正配對和少量上下文詞彙會儲存在本機。"
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "學習",
-      "entriesGroup": "你的修正（{{count}}）",
-      "search": "搜尋項目",
-      "empty": "尚無修正。請教 Handy 一個詞、檢視建議或自行新增修正。",
-      "noMatch": "沒有符合搜尋的項目",
-      "source": {
-        "manual": "手動",
-        "history": "歷史",
-        "capture": "已擷取"
-      },
-      "edit": "編輯",
       "save": "儲存",
       "cancel": "取消",
-      "active": "啟用",
-      "seen": "出現 {{count}} 次",
-      "addTitle": "新增修正",
-      "suggestedGroup": "建議（{{count}}）",
-      "suggestedDescription": "這些編輯內容較不確定。只有在這項修正每次都應套用時，才選擇「一律取代」。",
-      "noSuggestions": "沒有待檢視的建議。",
       "approve": "一律取代",
       "ignore": "忽略",
-      "ignoredGroup": "已忽略（{{count}}）",
-      "ignoredDescription": "這些配對會保持停用，且不會再次建議。你仍可選擇「一律取代」。",
-      "actionError": "無法更新詞典。請再試一次。",
-      "review": "檢視",
-      "automatic": "自動",
-      "automaticHint": "從已知詞彙學習。只有在相符的上下文附近才會套用。",
-      "autoUndo": "復原",
-      "allLanguages": "全部",
-      "anyLanguage": "任何語言",
-      "languageFilter": "依語言篩選更正",
-      "languageTitle": "此更正適用的語言",
-      "languageLabel": "{{wrong}} → {{right}} 的語言"
+      "actionError": "無法儲存該修正。請再試一次。",
+      "anyLanguage": "任何語言"
     }
   },
   "footer": {

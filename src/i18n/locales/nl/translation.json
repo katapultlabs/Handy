@@ -22,7 +22,6 @@
     "history": "Geschiedenis",
     "debug": "Probleemoplossing",
     "about": "Over Handy",
-    "dictionary": "Woordenboek",
     "dictionaryWaiting": "Suggesties die op goedkeuring wachten: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Woord toevoegen",
         "add": "Toevoegen",
         "remove": "{{word}} verwijderen",
-        "duplicate": "\"{{word}}\" bestaat al"
+        "duplicate": "\"{{word}}\" bestaat al",
+        "formsFor": "Hoe {{word}} verkeerd wordt verstaan",
+        "formsCount": "Gelijkklinkende vormen: {{count}}",
+        "soundsLike": "Klinkt als",
+        "formPlaceholder": "Gehoord als…",
+        "formLabel": "Een vorm die {{word}} moet worden",
+        "addForm": "Schrijf {{word}} bij het horen van {{form}}",
+        "removeForm": "{{form}} verwijderen",
+        "formDuplicate": "\"{{form}}\" heeft al een vervanging",
+        "suggestions": "Voorgesteld",
+        "accept": "{{wrong}} altijd vervangen door {{right}}",
+        "dismiss": "{{wrong}} → {{right}} negeren",
+        "seen": "Aantal keer gecorrigeerd: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Woordvervangingen",
+        "description": "Vervangt een woord of zin altijd door een ander, exact en zonder op hoofdletters te letten. Laat de vervanging leeg om een woord te verwijderen. Een vervanging die een van je aangepaste woorden schrijft, staat onder dat woord.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Te zoeken woord",
+        "toLabel": "Vervangen door",
+        "add": "Toevoegen",
+        "remove": "Vervanging {{from}} → {{to}} verwijderen",
+        "emptyTarget": "(verwijderd)",
+        "duplicate": "Er bestaat al een vervanging voor \"{{word}}\"",
+        "edit": "{{from}} → {{to}} bewerken",
+        "options": "Opties voor {{from}} → {{to}}",
+        "matchCase": "Hoofdlettergevoelig",
+        "language": "Taal"
       },
       "voiceActivityDetection": {
         "title": "Spraakactiviteitsdetectie (VAD)",
@@ -629,15 +656,6 @@
         "description": "Verwijdert veelvoorkomende aarzelwoorden uit transcripties. Schakel dit uit om ze te behouden."
       },
       "dictionary": {
-        "toggleLabel": "Woordenboek",
-        "toggleDescription": "Leer duidelijke klankovereenkomsten met je bekende woordenschat automatisch. Beoordeel onzekere correcties voordat ze worden toegepast.",
-        "title": "Woordenboekvermeldingen",
-        "description": "Automatische correcties worden in een overeenkomende context toegepast. Correcties die je goedkeurt, worden altijd toegepast.",
-        "wrongPlaceholder": "Verkeerd verstaan",
-        "rightPlaceholder": "Correct",
-        "add": "Toevoegen",
-        "remove": "{{wrong}} → {{right}} verwijderen",
-        "duplicate": "Er bestaat al een vermelding voor \"{{wrong}}\"",
         "captureLabel": "Leren van bewerkingen (macOS)",
         "captureDescription": "Nadat Handy tekst heeft geplakt, bekijkt het kort de tekst in de buurt. Duidelijke overeenkomsten met woordenschat die je Handy hebt geleerd, worden automatisch aangeleerd met een optie om dit ongedaan te maken; onzekere paren wachten op je goedkeuring. Alleen correctieparen en enkele contextwoorden worden lokaal opgeslagen."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Leren",
-      "entriesGroup": "Jouw correcties ({{count}})",
-      "search": "Items zoeken",
-      "empty": "Nog geen correcties. Leer Handy een woord, beoordeel een suggestie of voeg er zelf een toe.",
-      "noMatch": "Geen items komen overeen met je zoekopdracht",
-      "source": {
-        "manual": "Handmatig",
-        "history": "Geschiedenis",
-        "capture": "Vastgelegd"
-      },
-      "edit": "Bewerken",
       "save": "Opslaan",
       "cancel": "Annuleren",
-      "active": "Actief",
-      "seen": "{{count}}× gezien",
-      "addTitle": "Een correctie toevoegen",
-      "suggestedGroup": "Voorgesteld ({{count}})",
-      "suggestedDescription": "Deze bewerkingen zijn minder zeker. Kies alleen ‘Altijd vervangen’ als deze correctie elke keer moet worden toegepast.",
-      "noSuggestions": "Geen suggesties om te beoordelen.",
       "approve": "Altijd vervangen",
       "ignore": "Negeren",
-      "ignoredGroup": "Genegeerd ({{count}})",
-      "ignoredDescription": "Deze paren blijven uitgeschakeld en worden niet opnieuw voorgesteld. Je kunt nog steeds ‘Altijd vervangen’ kiezen.",
-      "actionError": "Het Woordenboek kon niet worden bijgewerkt. Probeer het opnieuw.",
-      "review": "Beoordelen",
-      "automatic": "Automatisch",
-      "automaticHint": "Aangeleerd vanuit bekende woordenschat. Wordt alleen bij een overeenkomende context toegepast.",
-      "autoUndo": "Ongedaan maken",
-      "allLanguages": "Alle",
-      "anyLanguage": "Elke taal",
-      "languageFilter": "Correcties filteren op taal",
-      "languageTitle": "Voor welke taal deze correctie geldt",
-      "languageLabel": "Taal voor {{wrong}} → {{right}}"
+      "actionError": "De correctie kon niet worden opgeslagen. Probeer het opnieuw.",
+      "anyLanguage": "Elke taal"
     }
   },
   "footer": {

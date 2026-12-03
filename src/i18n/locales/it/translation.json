@@ -22,7 +22,6 @@
     "history": "Cronologia",
     "debug": "Debug",
     "about": "Informazioni",
-    "dictionary": "Dizionario",
     "dictionaryWaiting": "Suggerimenti in attesa di approvazione: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Aggiungi una parola",
         "add": "Aggiungi",
         "remove": "Rimuovi {{word}}",
-        "duplicate": "\"{{word}}\" esiste già"
+        "duplicate": "\"{{word}}\" esiste già",
+        "formsFor": "Come viene frainteso {{word}}",
+        "formsCount": "Forme simili: {{count}}",
+        "soundsLike": "Suona come",
+        "formPlaceholder": "Sentito come…",
+        "formLabel": "Una forma che deve diventare {{word}}",
+        "addForm": "Scrivi {{word}} quando senti {{form}}",
+        "removeForm": "Rimuovi {{form}}",
+        "formDuplicate": "\"{{form}}\" ha già una sostituzione",
+        "suggestions": "Suggeriti",
+        "accept": "Sostituisci sempre {{wrong}} con {{right}}",
+        "dismiss": "Ignora {{wrong}} → {{right}}",
+        "seen": "Volte corretto: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Sostituzioni di parole",
+        "description": "Sostituisce sempre una parola o frase con un'altra, in modo esatto e senza distinguere maiuscole e minuscole. Lascia vuota la sostituzione per rimuovere una parola. Una sostituzione che scrive una delle tue parole personalizzate appare sotto quella parola.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Parola da cercare",
+        "toLabel": "Sostituisci con",
+        "add": "Aggiungi",
+        "remove": "Rimuovi la sostituzione {{from}} → {{to}}",
+        "emptyTarget": "(rimossa)",
+        "duplicate": "Esiste già una sostituzione per \"{{word}}\"",
+        "edit": "Modifica {{from}} → {{to}}",
+        "options": "Opzioni per {{from}} → {{to}}",
+        "matchCase": "Maiuscole/minuscole",
+        "language": "Lingua"
       },
       "voiceActivityDetection": {
         "title": "Rilevamento dell'attività vocale",
@@ -629,15 +656,6 @@
         "description": "Rimuove le parole di esitazione più comuni dalle trascrizioni. Disattiva per mantenerle."
       },
       "dictionary": {
-        "toggleLabel": "Dizionario",
-        "toggleDescription": "Impara automaticamente le corrispondenze fonetiche nette con il tuo vocabolario conosciuto. Esamina le correzioni incerte prima che vengano applicate.",
-        "title": "Voci del dizionario",
-        "description": "Le correzioni automatiche vengono applicate nel contesto corrispondente. Le correzioni che approvi vengono applicate ogni volta.",
-        "wrongPlaceholder": "Trascritto male",
-        "rightPlaceholder": "Corretto",
-        "add": "Aggiungi",
-        "remove": "Rimuovi {{wrong}} → {{right}}",
-        "duplicate": "Esiste già una voce per \"{{wrong}}\"",
         "captureLabel": "Impara dalle modifiche (macOS)",
         "captureDescription": "Dopo che Handy ha incollato il testo, osserva brevemente il testo nelle vicinanze. Le corrispondenze nette con il vocabolario che hai insegnato a Handy vengono apprese automaticamente con l'opzione Annulla; le coppie incerte attendono la tua approvazione. Solo le coppie di correzione e alcune parole di contesto vengono salvate localmente."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Apprendimento",
-      "entriesGroup": "Le tue correzioni ({{count}})",
-      "search": "Cerca voci",
-      "empty": "Non ci sono ancora correzioni. Insegna una parola a Handy, esamina un suggerimento o aggiungine una tua.",
-      "noMatch": "Nessuna voce corrisponde alla ricerca",
-      "source": {
-        "manual": "Manuale",
-        "history": "Cronologia",
-        "capture": "Acquisita"
-      },
-      "edit": "Modifica",
       "save": "Salva",
       "cancel": "Annulla",
-      "active": "Attiva",
-      "seen": "vista {{count}}×",
-      "addTitle": "Aggiungi una correzione",
-      "suggestedGroup": "Suggerite ({{count}})",
-      "suggestedDescription": "Queste modifiche sono meno certe. Scegli «Sostituisci sempre» solo se questa correzione deve essere applicata ogni volta.",
-      "noSuggestions": "Nessun suggerimento da esaminare.",
       "approve": "Sostituisci sempre",
       "ignore": "Ignora",
-      "ignoredGroup": "Ignorate ({{count}})",
-      "ignoredDescription": "Queste coppie restano disattivate e non verranno suggerite di nuovo. Puoi comunque scegliere «Sostituisci sempre».",
-      "actionError": "Impossibile aggiornare il Dizionario. Riprova.",
-      "review": "Esamina",
-      "automatic": "Automatico",
-      "automaticHint": "Appresa dal vocabolario conosciuto. Si applica solo vicino a un contesto corrispondente.",
-      "autoUndo": "Annulla",
-      "allLanguages": "Tutte",
-      "anyLanguage": "Qualsiasi lingua",
-      "languageFilter": "Filtra le correzioni per lingua",
-      "languageTitle": "A quale lingua si applica questa correzione",
-      "languageLabel": "Lingua per {{wrong}} → {{right}}"
+      "actionError": "Impossibile salvare la correzione. Riprova.",
+      "anyLanguage": "Qualsiasi lingua"
     }
   },
   "footer": {

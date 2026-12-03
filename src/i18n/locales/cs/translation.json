@@ -22,7 +22,6 @@
     "history": "Historie",
     "debug": "Ladění",
     "about": "O aplikaci",
-    "dictionary": "Slovník",
     "dictionaryWaiting": "Návrhy čekající na schválení: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Přidat slovo",
         "add": "Přidat",
         "remove": "Odebrat {{word}}",
-        "duplicate": "\"{{word}}\" již existuje"
+        "duplicate": "\"{{word}}\" již existuje",
+        "formsFor": "Jak se {{word}} špatně slyší",
+        "formsCount": "Podobně znějící tvary: {{count}}",
+        "soundsLike": "Zní jako",
+        "formPlaceholder": "Slyšeno jako…",
+        "formLabel": "Tvar, ze kterého má být {{word}}",
+        "addForm": "Psát {{word}}, když zazní {{form}}",
+        "removeForm": "Odebrat {{form}}",
+        "formDuplicate": "\"{{form}}\" už má náhradu",
+        "suggestions": "Navrhované",
+        "accept": "Vždy nahradit {{wrong}} za {{right}}",
+        "dismiss": "Ignorovat {{wrong}} → {{right}}",
+        "seen": "Počet oprav: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Náhrady slov",
+        "description": "Vždy nahradí slovo nebo frázi jinou, přesně a bez ohledu na velikost písmen. Nechte náhradu prázdnou, chcete-li slovo odstranit. Náhrada, která píše jedno z vašich vlastních slov, se zobrazí pod tímto slovem.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Hledané slovo",
+        "toLabel": "Nahradit za",
+        "add": "Přidat",
+        "remove": "Odebrat náhradu {{from}} → {{to}}",
+        "emptyTarget": "(odstraněno)",
+        "duplicate": "Náhrada pro \"{{word}}\" již existuje",
+        "edit": "Upravit {{from}} → {{to}}",
+        "options": "Možnosti pro {{from}} → {{to}}",
+        "matchCase": "Rozlišovat velikost písmen",
+        "language": "Jazyk"
       },
       "voiceActivityDetection": {
         "title": "Detekce hlasové aktivity",
@@ -629,15 +656,6 @@
         "description": "Odstraňuje běžná slova vyjadřující váhání z přepisů. Vypnutím je zachováte."
       },
       "dictionary": {
-        "toggleLabel": "Slovník",
-        "toggleDescription": "Automaticky se učit jasné fonetické shody s vaším známým slovníkem. Nejisté opravy před použitím zkontrolujte.",
-        "title": "Položky slovníku",
-        "description": "Automatické opravy se použijí v odpovídajícím kontextu. Vámi schválené opravy se použijí vždy.",
-        "wrongPlaceholder": "Špatně rozpoznáno",
-        "rightPlaceholder": "Správně",
-        "add": "Přidat",
-        "remove": "Odebrat {{wrong}} → {{right}}",
-        "duplicate": "Položka pro \"{{wrong}}\" již existuje",
         "captureLabel": "Učit se z úprav (macOS)",
         "captureDescription": "Poté, co Handy vloží text, krátce sleduje okolní text. Jasné shody se slovní zásobou, kterou jste Handy naučili, se automaticky uloží s možností vrácení; nejisté dvojice čekají na vaše schválení. Místně se ukládají pouze dvojice oprav a několik slov kontextu."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Učení",
-      "entriesGroup": "Vaše opravy ({{count}})",
-      "search": "Hledat položky",
-      "empty": "Zatím nejsou žádné opravy. Naučte Handy slovo, zkontrolujte návrh nebo přidejte vlastní.",
-      "noMatch": "Žádné položky neodpovídají hledání",
-      "source": {
-        "manual": "Ručně",
-        "history": "Historie",
-        "capture": "Zachyceno"
-      },
-      "edit": "Upravit",
       "save": "Uložit",
       "cancel": "Zrušit",
-      "active": "Aktivní",
-      "seen": "viděno {{count}}×",
-      "addTitle": "Přidat opravu",
-      "suggestedGroup": "Navržené ({{count}})",
-      "suggestedDescription": "Tyto úpravy jsou méně jisté. Možnost „Vždy nahrazovat“ zvolte pouze tehdy, má-li se tato oprava použít pokaždé.",
-      "noSuggestions": "Žádné návrhy ke kontrole.",
       "approve": "Vždy nahrazovat",
       "ignore": "Ignorovat",
-      "ignoredGroup": "Ignorované ({{count}})",
-      "ignoredDescription": "Tyto dvojice zůstanou vypnuté a nebudou znovu navrhovány. Stále můžete zvolit „Vždy nahrazovat“.",
-      "actionError": "Slovník se nepodařilo aktualizovat. Zkuste to znovu.",
-      "review": "Zkontrolovat",
-      "automatic": "Automaticky",
-      "automaticHint": "Naučeno ze známé slovní zásoby. Použije se pouze v blízkosti odpovídajícího kontextu.",
-      "autoUndo": "Vrátit zpět",
-      "allLanguages": "Vše",
-      "anyLanguage": "Libovolný jazyk",
-      "languageFilter": "Filtrovat opravy podle jazyka",
-      "languageTitle": "Pro který jazyk tato oprava platí",
-      "languageLabel": "Jazyk pro {{wrong}} → {{right}}"
+      "actionError": "Opravu se nepodařilo uložit. Zkuste to znovu.",
+      "anyLanguage": "Libovolný jazyk"
     }
   },
   "footer": {

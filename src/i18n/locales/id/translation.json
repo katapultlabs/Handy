@@ -22,7 +22,6 @@
     "history": "Riwayat",
     "debug": "Debug",
     "about": "Tentang",
-    "dictionary": "Kamus",
     "dictionaryWaiting": "Saran menunggu persetujuan: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Tambahkan kata",
         "add": "Tambah",
         "remove": "Hapus {{word}}",
-        "duplicate": "\"{{word}}\" sudah ada"
+        "duplicate": "\"{{word}}\" sudah ada",
+        "formsFor": "Bagaimana {{word}} salah terdengar",
+        "formsCount": "Bentuk yang mirip: {{count}}",
+        "soundsLike": "Terdengar seperti",
+        "formPlaceholder": "Terdengar sebagai…",
+        "formLabel": "Bentuk yang harus menjadi {{word}}",
+        "addForm": "Tulis {{word}} saat terdengar {{form}}",
+        "removeForm": "Hapus {{form}}",
+        "formDuplicate": "\"{{form}}\" sudah punya pengganti",
+        "suggestions": "Disarankan",
+        "accept": "Selalu ganti {{wrong}} dengan {{right}}",
+        "dismiss": "Abaikan {{wrong}} → {{right}}",
+        "seen": "Jumlah koreksi: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Penggantian Kata",
+        "description": "Selalu mengganti kata atau frasa dengan yang lain, persis dan tanpa membedakan huruf besar-kecil. Biarkan pengganti kosong untuk menghapus kata. Penggantian yang menulis salah satu kata kustom Anda muncul di bawah kata tersebut.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Kata yang dicari",
+        "toLabel": "Ganti dengan",
+        "add": "Tambah",
+        "remove": "Hapus penggantian {{from}} → {{to}}",
+        "emptyTarget": "(dihapus)",
+        "duplicate": "Penggantian untuk \"{{word}}\" sudah ada",
+        "edit": "Edit {{from}} → {{to}}",
+        "options": "Opsi untuk {{from}} → {{to}}",
+        "matchCase": "Cocokkan huruf besar-kecil",
+        "language": "Bahasa"
       },
       "voiceActivityDetection": {
         "title": "Deteksi Aktivitas Suara",
@@ -629,15 +656,6 @@
         "description": "Menghapus kata pengisi umum dari transkripsi. Nonaktifkan untuk mempertahankannya."
       },
       "dictionary": {
-        "toggleLabel": "Kamus",
-        "toggleDescription": "Pelajari kecocokan dekat dengan kosakata yang Anda kenal secara otomatis. Tinjau koreksi yang belum pasti sebelum diterapkan.",
-        "title": "Entri kamus",
-        "description": "Koreksi otomatis berlaku dalam konteks yang cocok. Koreksi yang Anda setujui berlaku setiap saat.",
-        "wrongPlaceholder": "Salah dengar",
-        "rightPlaceholder": "Benar",
-        "add": "Tambah",
-        "remove": "Hapus {{wrong}} → {{right}}",
-        "duplicate": "Entri untuk \"{{wrong}}\" sudah ada",
         "captureLabel": "Pelajari dari suntingan (macOS)",
         "captureDescription": "Setelah Handy menempel, Handy mengamati teks di sekitarnya sebentar. Kecocokan jelas dengan kosakata yang Anda ajarkan dipelajari otomatis dengan Urungkan; pasangan yang belum pasti menunggu persetujuan Anda. Hanya pasangan koreksi dan beberapa kata konteks yang disimpan secara lokal."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Pembelajaran",
-      "entriesGroup": "Koreksi Anda ({{count}})",
-      "search": "Cari entri",
-      "empty": "Belum ada koreksi. Ajarkan sebuah kata ke Handy, tinjau saran, atau tambahkan sendiri.",
-      "noMatch": "Tidak ada entri yang cocok dengan pencarian Anda",
-      "source": {
-        "manual": "Manual",
-        "history": "Riwayat",
-        "capture": "Ditangkap"
-      },
-      "edit": "Sunting",
       "save": "Simpan",
       "cancel": "Batal",
-      "active": "Aktif",
-      "seen": "terlihat {{count}}×",
-      "addTitle": "Tambah koreksi",
-      "suggestedGroup": "Disarankan ({{count}})",
-      "suggestedDescription": "Suntingan ini kurang pasti. Pilih Selalu ganti hanya jika koreksi ini harus berlaku setiap saat.",
-      "noSuggestions": "Tidak ada saran untuk ditinjau.",
       "approve": "Selalu ganti",
       "ignore": "Abaikan",
-      "ignoredGroup": "Diabaikan ({{count}})",
-      "ignoredDescription": "Pasangan ini tetap nonaktif dan tidak akan disarankan lagi. Anda masih dapat memilih Selalu ganti.",
-      "actionError": "Tidak dapat memperbarui Kamus. Silakan coba lagi.",
-      "review": "Tinjau",
-      "automatic": "Otomatis",
-      "automaticHint": "Dipelajari dari kosakata yang dikenal. Hanya berlaku di dekat konteks yang cocok.",
-      "autoUndo": "Urungkan",
-      "allLanguages": "Semua",
-      "anyLanguage": "Bahasa apa pun",
-      "languageFilter": "Saring koreksi menurut bahasa",
-      "languageTitle": "Bahasa yang berlaku untuk koreksi ini",
-      "languageLabel": "Bahasa untuk {{wrong}} → {{right}}"
+      "actionError": "Koreksi tidak dapat disimpan. Silakan coba lagi.",
+      "anyLanguage": "Bahasa apa pun"
     }
   },
   "footer": {

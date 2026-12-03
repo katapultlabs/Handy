@@ -22,7 +22,6 @@
     "history": "Historique",
     "debug": "Débogage",
     "about": "À propos",
-    "dictionary": "Dictionnaire",
     "dictionaryWaiting": "Suggestions en attente d'approbation : {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Ajouter un mot",
         "add": "Ajouter",
         "remove": "Supprimer {{word}}",
-        "duplicate": "\"{{word}}\" existe déjà"
+        "duplicate": "\"{{word}}\" existe déjà",
+        "formsFor": "Comment {{word}} est mal entendu",
+        "formsCount": "Formes proches : {{count}}",
+        "soundsLike": "Ressemble à",
+        "formPlaceholder": "Entendu comme…",
+        "formLabel": "Une forme qui doit devenir {{word}}",
+        "addForm": "Écrire {{word}} quand on entend {{form}}",
+        "removeForm": "Retirer {{form}}",
+        "formDuplicate": "« {{form}} » a déjà un remplacement",
+        "suggestions": "Suggestions",
+        "accept": "Toujours remplacer {{wrong}} par {{right}}",
+        "dismiss": "Ignorer {{wrong}} → {{right}}",
+        "seen": "Corrigé : {{count}} fois"
+      },
+      "wordReplacements": {
+        "title": "Remplacements de mots",
+        "description": "Remplace toujours un mot ou une expression par un autre, à l'identique et sans tenir compte de la casse. Laissez le remplacement vide pour supprimer un mot. Un remplacement qui écrit l'un de vos mots personnalisés apparaît sous ce mot.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Mot à rechercher",
+        "toLabel": "Remplacer par",
+        "add": "Ajouter",
+        "remove": "Retirer le remplacement {{from}} → {{to}}",
+        "emptyTarget": "(supprimé)",
+        "duplicate": "Un remplacement pour « {{word}} » existe déjà",
+        "edit": "Modifier {{from}} → {{to}}",
+        "options": "Options pour {{from}} → {{to}}",
+        "matchCase": "Respecter la casse",
+        "language": "Langue"
       },
       "voiceActivityDetection": {
         "title": "Détection d'activité vocale (VAD)",
@@ -629,15 +656,6 @@
         "description": "Supprime les hésitations courantes des transcriptions. Désactivez cette option pour les conserver."
       },
       "dictionary": {
-        "toggleLabel": "Dictionnaire",
-        "toggleDescription": "Apprenez automatiquement les correspondances phonétiques nettes avec votre vocabulaire connu. Examinez les corrections incertaines avant leur application.",
-        "title": "Entrées du dictionnaire",
-        "description": "Les corrections automatiques s'appliquent dans un contexte correspondant. Les corrections que vous approuvez s'appliquent à chaque fois.",
-        "wrongPlaceholder": "Mal entendu",
-        "rightPlaceholder": "Correct",
-        "add": "Ajouter",
-        "remove": "Supprimer {{wrong}} → {{right}}",
-        "duplicate": "Une entrée pour \"{{wrong}}\" existe déjà",
         "captureLabel": "Apprendre des modifications (macOS)",
         "captureDescription": "Après que Handy a collé le texte, il observe brièvement le texte à proximité. Les correspondances nettes avec le vocabulaire que vous avez appris à Handy sont mémorisées automatiquement avec une option d'annulation ; les paires incertaines attendent votre approbation. Seules les paires de correction et quelques mots de contexte sont enregistrés localement."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Apprentissage",
-      "entriesGroup": "Vos corrections ({{count}})",
-      "search": "Rechercher des entrées",
-      "empty": "Aucune correction pour le moment. Apprenez un mot à Handy, examinez une suggestion ou ajoutez la vôtre.",
-      "noMatch": "Aucune entrée ne correspond à votre recherche",
-      "source": {
-        "manual": "Manuel",
-        "history": "Historique",
-        "capture": "Capturée"
-      },
-      "edit": "Modifier",
       "save": "Enregistrer",
       "cancel": "Annuler",
-      "active": "Active",
-      "seen": "vu {{count}}×",
-      "addTitle": "Ajouter une correction",
-      "suggestedGroup": "Suggérées ({{count}})",
-      "suggestedDescription": "Ces modifications sont moins certaines. Choisissez « Toujours remplacer » uniquement si cette correction doit s'appliquer à chaque fois.",
-      "noSuggestions": "Aucune suggestion à examiner.",
       "approve": "Toujours remplacer",
       "ignore": "Ignorer",
-      "ignoredGroup": "Ignorées ({{count}})",
-      "ignoredDescription": "Ces paires restent désactivées et ne seront plus suggérées. Vous pouvez toujours choisir « Toujours remplacer ».",
-      "actionError": "Impossible de mettre à jour le Dictionnaire. Veuillez réessayer.",
-      "review": "Examiner",
-      "automatic": "Automatique",
-      "automaticHint": "Apprise à partir du vocabulaire connu. S'applique uniquement à proximité d'un contexte correspondant.",
-      "autoUndo": "Annuler",
-      "allLanguages": "Toutes",
-      "anyLanguage": "Toutes les langues",
-      "languageFilter": "Filtrer les corrections par langue",
-      "languageTitle": "Langue à laquelle s'applique cette correction",
-      "languageLabel": "Langue de {{wrong}} → {{right}}"
+      "actionError": "Impossible d'enregistrer la correction. Veuillez réessayer.",
+      "anyLanguage": "Toutes les langues"
     }
   },
   "footer": {

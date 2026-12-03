@@ -22,7 +22,6 @@
     "history": "Historik",
     "debug": "Fejlfinding",
     "about": "Om",
-    "dictionary": "Ordbog",
     "dictionaryWaiting": "Forslag, der venter på godkendelse: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Tilføj et ord",
         "add": "Tilføj",
         "remove": "Fjern {{word}}",
-        "duplicate": "\"{{word}}\" findes allerede"
+        "duplicate": "\"{{word}}\" findes allerede",
+        "formsFor": "Hvordan {{word}} bliver hørt forkert",
+        "formsCount": "Lignende former: {{count}}",
+        "soundsLike": "Lyder som",
+        "formPlaceholder": "Hørt som…",
+        "formLabel": "En form, der skal blive til {{word}}",
+        "addForm": "Skriv {{word}}, når {{form}} høres",
+        "removeForm": "Fjern {{form}}",
+        "formDuplicate": "\"{{form}}\" har allerede en erstatning",
+        "suggestions": "Foreslået",
+        "accept": "Erstat altid {{wrong}} med {{right}}",
+        "dismiss": "Ignorer {{wrong}} → {{right}}",
+        "seen": "Antal rettelser: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Ordudskiftninger",
+        "description": "Erstatter altid et ord eller en sætning med en anden, præcist og uden hensyn til store og små bogstaver. Lad erstatningen være tom for at fjerne et ord. En erstatning, der skriver et af dine brugerdefinerede ord, vises under det ord.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Ord at finde",
+        "toLabel": "Erstat med",
+        "add": "Tilføj",
+        "remove": "Fjern erstatningen {{from}} → {{to}}",
+        "emptyTarget": "(fjernet)",
+        "duplicate": "Der findes allerede en erstatning for \"{{word}}\"",
+        "edit": "Rediger {{from}} → {{to}}",
+        "options": "Indstillinger for {{from}} → {{to}}",
+        "matchCase": "Forskel på store og små bogstaver",
+        "language": "Sprog"
       },
       "voiceActivityDetection": {
         "title": "Stemmeaktivitetsdetektion",
@@ -629,15 +656,6 @@
         "description": "Fjerner almindelige tøveord fra transskriptioner. Slå fra for at beholde dem."
       },
       "dictionary": {
-        "toggleLabel": "Ordbog",
-        "toggleDescription": "Lær automatisk tydelige lydmæssige match til dit kendte ordforråd. Gennemgå usikre rettelser, før de anvendes.",
-        "title": "Ordbogsposter",
-        "description": "Automatiske rettelser anvendes i en matchende kontekst. Rettelser, du godkender, anvendes hver gang.",
-        "wrongPlaceholder": "Hørt forkert",
-        "rightPlaceholder": "Korrekt",
-        "add": "Tilføj",
-        "remove": "Fjern {{wrong}} → {{right}}",
-        "duplicate": "Der findes allerede en post for \"{{wrong}}\"",
         "captureLabel": "Lær af ændringer (macOS)",
         "captureDescription": "Når Handy har indsat tekst, holder appen kort øje med tekst i nærheden. Tydelige match til ordforråd, du har lært Handy, læres automatisk med mulighed for at fortryde; usikre par venter på din godkendelse. Kun rettelsespar og nogle få kontekstord gemmes lokalt."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Læring",
-      "entriesGroup": "Dine rettelser ({{count}})",
-      "search": "Søg i poster",
-      "empty": "Der er endnu ingen rettelser. Lær Handy et ord, gennemgå et forslag, eller tilføj din egen.",
-      "noMatch": "Ingen poster matcher din søgning",
-      "source": {
-        "manual": "Manuel",
-        "history": "Historik",
-        "capture": "Opfanget"
-      },
-      "edit": "Rediger",
       "save": "Gem",
       "cancel": "Annuller",
-      "active": "Aktiv",
-      "seen": "set {{count}}×",
-      "addTitle": "Tilføj en rettelse",
-      "suggestedGroup": "Foreslåede ({{count}})",
-      "suggestedDescription": "Disse ændringer er mindre sikre. Vælg kun »Erstat altid«, hvis denne rettelse skal anvendes hver gang.",
-      "noSuggestions": "Ingen forslag at gennemgå.",
       "approve": "Erstat altid",
       "ignore": "Ignorer",
-      "ignoredGroup": "Ignorerede ({{count}})",
-      "ignoredDescription": "Disse par forbliver deaktiveret og bliver ikke foreslået igen. Du kan stadig vælge »Erstat altid«.",
-      "actionError": "Ordbogen kunne ikke opdateres. Prøv igen.",
-      "review": "Gennemgå",
-      "automatic": "Automatisk",
-      "automaticHint": "Lært fra kendt ordforråd. Anvendes kun i nærheden af en matchende kontekst.",
-      "autoUndo": "Fortryd",
-      "allLanguages": "Alle",
-      "anyLanguage": "Alle sprog",
-      "languageFilter": "Filtrer rettelser efter sprog",
-      "languageTitle": "Hvilket sprog denne rettelse gælder for",
-      "languageLabel": "Sprog for {{wrong}} → {{right}}"
+      "actionError": "Rettelsen kunne ikke gemmes. Prøv igen.",
+      "anyLanguage": "Alle sprog"
     }
   },
   "footer": {

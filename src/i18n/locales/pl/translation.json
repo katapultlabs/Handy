@@ -22,7 +22,6 @@
     "history": "Historia",
     "debug": "Debugowanie",
     "about": "O programie",
-    "dictionary": "Słownik",
     "dictionaryWaiting": "Sugestie czekające na akceptację: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Dodaj słowo",
         "add": "Dodaj",
         "remove": "Usuń {{word}}",
-        "duplicate": "\"{{word}}\" już istnieje"
+        "duplicate": "\"{{word}}\" już istnieje",
+        "formsFor": "Jak {{word}} bywa źle słyszane",
+        "formsCount": "Podobnie brzmiące formy: {{count}}",
+        "soundsLike": "Brzmi jak",
+        "formPlaceholder": "Słyszane jako…",
+        "formLabel": "Forma, która ma stać się {{word}}",
+        "addForm": "Pisz {{word}}, gdy słychać {{form}}",
+        "removeForm": "Usuń {{form}}",
+        "formDuplicate": "\"{{form}}\" ma już zamianę",
+        "suggestions": "Sugerowane",
+        "accept": "Zawsze zamieniaj {{wrong}} na {{right}}",
+        "dismiss": "Ignoruj {{wrong}} → {{right}}",
+        "seen": "Liczba poprawek: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Zamiany słów",
+        "description": "Zawsze zamienia słowo lub frazę na inną, dokładnie i bez rozróżniania wielkości liter. Zostaw zamianę pustą, aby usunąć słowo. Zamiana, która wpisuje jedno z Twoich własnych słów, pojawia się pod tym słowem.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Słowo do znalezienia",
+        "toLabel": "Zamień na",
+        "add": "Dodaj",
+        "remove": "Usuń zamianę {{from}} → {{to}}",
+        "emptyTarget": "(usunięte)",
+        "duplicate": "Zamiana dla \"{{word}}\" już istnieje",
+        "edit": "Edytuj {{from}} → {{to}}",
+        "options": "Opcje dla {{from}} → {{to}}",
+        "matchCase": "Uwzględniaj wielkość liter",
+        "language": "Język"
       },
       "voiceActivityDetection": {
         "title": "Wykrywanie aktywności głosowej",
@@ -629,15 +656,6 @@
         "description": "Usuwa typowe słowa wyrażające wahanie z transkrypcji. Wyłącz, aby je zachować."
       },
       "dictionary": {
-        "toggleLabel": "Słownik",
-        "toggleDescription": "Automatycznie ucz się wyraźnych dopasowań fonetycznych do znanego słownictwa. Przejrzyj niepewne poprawki przed ich zastosowaniem.",
-        "title": "Wpisy słownika",
-        "description": "Automatyczne poprawki są stosowane w pasującym kontekście. Zatwierdzone przez Ciebie poprawki są stosowane za każdym razem.",
-        "wrongPlaceholder": "Błędnie rozpoznane",
-        "rightPlaceholder": "Poprawnie",
-        "add": "Dodaj",
-        "remove": "Usuń {{wrong}} → {{right}}",
-        "duplicate": "Wpis dla \"{{wrong}}\" już istnieje",
         "captureLabel": "Uczenie się ze zmian (macOS)",
         "captureDescription": "Po wklejeniu tekstu Handy przez chwilę obserwuje tekst w pobliżu. Wyraźne dopasowania do słownictwa nauczonego Handy są zapamiętywane automatycznie z możliwością cofnięcia; niepewne pary czekają na Twoje zatwierdzenie. Lokalnie zapisywane są tylko pary poprawek i kilka słów kontekstu."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Uczenie",
-      "entriesGroup": "Twoje poprawki ({{count}})",
-      "search": "Szukaj wpisów",
-      "empty": "Nie ma jeszcze poprawek. Naucz Handy słowa, przejrzyj propozycję lub dodaj własną.",
-      "noMatch": "Żadne wpisy nie pasują do wyszukiwania",
-      "source": {
-        "manual": "Ręcznie",
-        "history": "Historia",
-        "capture": "Przechwycone"
-      },
-      "edit": "Edytuj",
       "save": "Zapisz",
       "cancel": "Anuluj",
-      "active": "Aktywny",
-      "seen": "widziano {{count}}×",
-      "addTitle": "Dodaj poprawkę",
-      "suggestedGroup": "Proponowane ({{count}})",
-      "suggestedDescription": "Te zmiany są mniej pewne. Wybierz „Zawsze zamieniaj” tylko wtedy, gdy ta poprawka ma być stosowana za każdym razem.",
-      "noSuggestions": "Brak propozycji do przejrzenia.",
       "approve": "Zawsze zamieniaj",
       "ignore": "Ignoruj",
-      "ignoredGroup": "Ignorowane ({{count}})",
-      "ignoredDescription": "Te pary pozostaną wyłączone i nie będą ponownie proponowane. Nadal możesz wybrać „Zawsze zamieniaj”.",
-      "actionError": "Nie udało się zaktualizować Słownika. Spróbuj ponownie.",
-      "review": "Przejrzyj",
-      "automatic": "Automatycznie",
-      "automaticHint": "Nauczone ze znanego słownictwa. Stosowane tylko w pobliżu pasującego kontekstu.",
-      "autoUndo": "Cofnij",
-      "allLanguages": "Wszystkie",
-      "anyLanguage": "Dowolny język",
-      "languageFilter": "Filtruj poprawki według języka",
-      "languageTitle": "Do którego języka odnosi się ta poprawka",
-      "languageLabel": "Język dla {{wrong}} → {{right}}"
+      "actionError": "Nie udało się zapisać poprawki. Spróbuj ponownie.",
+      "anyLanguage": "Dowolny język"
     }
   },
   "footer": {
