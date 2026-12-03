@@ -1012,6 +1012,7 @@ impl TranscriptionManager {
             self.maybe_unload_immediately("empty audio");
             return Ok(Transcription {
                 text: String::new(),
+                heard: String::new(),
                 language: None,
             });
         }
@@ -1024,6 +1025,7 @@ impl TranscriptionManager {
         let language = outcome
             .setup
             .spoken_language(outcome.model_detected_language.as_deref());
+        let heard = outcome.text.clone();
         let final_result = finish_text(outcome, &settings);
 
         let translation_note = if settings.translate_to_english {
@@ -1055,6 +1057,7 @@ impl TranscriptionManager {
 
         Ok(Transcription {
             text: final_result,
+            heard,
             language: Some(language),
         })
     }
@@ -1246,6 +1249,9 @@ struct BatchContext {
 /// A finished transcription.
 pub struct Transcription {
     pub text: String,
+    /// The model's text before any post-processing (fork: the Debug
+    /// playground shows what changed). Empty for background jobs.
+    pub heard: String,
     /// The language it ran in and how that was chosen; `None` when there was
     /// no audio to run.
     pub language: Option<LanguageDecision>,
@@ -1785,6 +1791,52 @@ pub(crate) fn fuzzy_proposal(text: &str, settings: &AppSettings) -> Option<Strin
         settings.word_correction_threshold,
     );
     (fuzzy != text).then_some(fuzzy)
+}
+
+/// The exact tier, filler removal, and normalization of `heard`, as
+/// `post_process_transcription_text` runs them, and where each change of the
+/// exact tier landed in the result. It skips Chinese script conversion and
+/// fuzzy correction. Only the Debug playground calls it; the dictation path
+/// does not.
+pub(crate) fn trace_text(
+    heard: &str,
+    settings: &AppSettings,
+    language: Option<&str>,
+) -> (String, Vec<crate::playground::ByteChange>) {
+    let replacer = word_corrections(settings);
+    let language = language
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            replacer
+                .has_language_rules()
+                .then(|| detect_output_language(heard, &settings.spoken_languages))
+                .flatten()
+        });
+    let (corrected, spans) = replacer.apply_traced(heard, language.as_deref());
+    let evidence = match language {
+        Some(language) => OutputLanguageEvidence::Detected(language),
+        None => OutputLanguageEvidence::Unknown,
+    };
+    let without_fillers = remove_filler_words(
+        &corrected,
+        &evidence,
+        &settings.custom_filler_words,
+        settings.filler_word_removal_enabled,
+    );
+    let text = normalize_transcription_output(&without_fillers);
+    let text = if text.chars().any(char::is_alphanumeric) {
+        text
+    } else {
+        String::new()
+    };
+    let changes = spans
+        .into_iter()
+        .map(crate::playground::ByteChange::from_span)
+        .collect();
+    let changes = crate::playground::carry(&corrected, &text, changes, None);
+    (text, changes)
 }
 
 fn post_process_transcription_text(

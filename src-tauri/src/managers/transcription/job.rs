@@ -45,6 +45,7 @@ impl TranscriptionManager {
         if total == 0 {
             return Ok(Some(Transcription {
                 text: String::new(),
+                heard: String::new(),
                 language: None,
             }));
         }
@@ -132,6 +133,7 @@ impl TranscriptionManager {
         );
         Ok(Some(Transcription {
             text: paragraphs.join("\n\n"),
+            heard: String::new(),
             language: Some(language),
         }))
     }

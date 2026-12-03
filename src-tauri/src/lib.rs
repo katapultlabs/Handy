@@ -28,6 +28,7 @@ mod notices;
 mod overlay;
 mod paste_tx;
 mod permission_helper;
+mod playground;
 pub mod portable;
 #[cfg(target_os = "linux")]
 mod primary_selection;
@@ -805,6 +806,11 @@ pub fn run(cli_args: CliArgs) {
             commands::bench::bench_act,
             commands::bench::bench_apply,
             commands::bench::bench_state,
+            commands::bench::bench_apply_traced,
+            commands::bench::bench_keep,
+            commands::bench::bench_remove_word,
+            commands::bench::bench_remove_rule,
+            playground::playground_set_active,
             correction_notices::get_correction_notice,
             correction_notices::acknowledge_correction_notice,
             correction_notices::pause_correction_notice,
@@ -916,6 +922,7 @@ pub fn run(cli_args: CliArgs) {
             transcription_coordinator::RecordingStateEvent,
             actions::TranscriptionCompleteEvent,
             notices::NoticesChanged,
+            playground::DictationTrace,
         ]);
 
     #[cfg(debug_assertions)] // <- Only export on non-release builds
@@ -1265,7 +1272,17 @@ pub fn run(cli_args: CliArgs) {
             Ok(())
         })
         .on_window_event(|window, event| match event {
+            // Fork: the Debug playground takes dictations only while the
+            // main window has focus.
+            tauri::WindowEvent::Focused(false) | tauri::WindowEvent::Destroyed
+                if window.label() == "main" =>
+            {
+                playground::clear();
+            }
             tauri::WindowEvent::CloseRequested { api, .. } => {
+                if window.label() == "main" {
+                    playground::clear();
+                }
                 api.prevent_close();
                 let _res = window.hide();
                 live_in_tray(window.app_handle());

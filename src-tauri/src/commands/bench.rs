@@ -1,9 +1,15 @@
 //! Correction lab commands (debug mode). Every command works on the sandbox
-//! in `dictionary_bench::BenchState`; none reads `dictionary.db` or writes
-//! settings. `bench_reset` with a seed only reads a copy of settings.
+//! in `dictionary_bench::BenchState`; none reads `dictionary.db`. `bench_reset`
+//! with a seed and `bench_apply_traced` only read settings. `bench_keep`,
+//! which the playground calls on an explicit click, is the one write to
+//! settings.
 
 use crate::dictionary_bench::{parse_close, parse_read, BenchReport, BenchSnapshot, BenchState};
-use tauri::{AppHandle, State};
+use crate::playground::TraceChange;
+use crate::settings::WordReplacement;
+use serde::Serialize;
+use specta::Type;
+use tauri::{AppHandle, Emitter, State};
 
 fn text(err: anyhow::Error) -> String {
     err.to_string()
@@ -112,4 +118,93 @@ pub async fn bench_apply(
 #[specta::specta]
 pub async fn bench_state(bench: State<'_, BenchState>) -> Result<BenchSnapshot, String> {
     bench.with(|sandbox| sandbox.snapshot()).map_err(text)
+}
+
+/// What the playground shows for a dictation: the text the pipeline writes
+/// for the model's text with the sandbox's words and rules, and each change
+/// as a span of that text.
+#[derive(Serialize, Debug, Clone, Type)]
+pub struct BenchTraced {
+    pub text: String,
+    pub changes: Vec<TraceChange>,
+}
+
+/// [`bench_apply`] for the playground: runs the model's text `heard` through
+/// the exact tier, filler removal, and normalization with the sandbox's
+/// rules, and says where each change landed.
+#[tauri::command]
+#[specta::specta]
+pub async fn bench_apply_traced(
+    app: AppHandle,
+    bench: State<'_, BenchState>,
+    heard: String,
+    language: Option<String>,
+) -> Result<BenchTraced, String> {
+    let base = crate::settings::get_settings(&app);
+    bench
+        .with(|sandbox| {
+            let (text, changes) = sandbox.apply_traced(&heard, language.as_deref(), &base);
+            let changes = crate::playground::for_frontend(&text, changes);
+            Ok(BenchTraced { text, changes })
+        })
+        .map_err(self::text)
+}
+
+/// Removes a Custom Word from the sandbox.
+#[tauri::command]
+#[specta::specta]
+pub async fn bench_remove_word(
+    bench: State<'_, BenchState>,
+    word: String,
+) -> Result<BenchSnapshot, String> {
+    bench
+        .with(|sandbox| sandbox.remove_word(&word))
+        .map_err(text)
+}
+
+/// Removes a word replacement from the sandbox.
+#[tauri::command]
+#[specta::specta]
+pub async fn bench_remove_rule(
+    bench: State<'_, BenchState>,
+    rule: WordReplacement,
+) -> Result<BenchSnapshot, String> {
+    bench
+        .with(|sandbox| sandbox.remove_rule(&rule))
+        .map_err(text)
+}
+
+/// What [`bench_keep`] copied into the real settings.
+#[derive(Serialize, Debug, Clone, Type)]
+pub struct BenchKept {
+    pub words: Vec<String>,
+    pub rules: Vec<WordReplacement>,
+}
+
+/// Copies the sandbox's new Custom Words and word replacements into the real
+/// settings. A kept rule replaces a real one for the same heard words and
+/// language. This is the only bench command that writes real data; the
+/// playground calls it only on an explicit click.
+#[tauri::command]
+#[specta::specta]
+pub async fn bench_keep(app: AppHandle, bench: State<'_, BenchState>) -> Result<BenchKept, String> {
+    let mut settings = crate::settings::get_settings(&app);
+    let (words, rules) = bench
+        .with(|sandbox| Ok(sandbox.additions(&settings)))
+        .map_err(text)?;
+    if words.is_empty() && rules.is_empty() {
+        return Ok(BenchKept { words, rules });
+    }
+    settings.custom_words.extend(words.iter().cloned());
+    for rule in &rules {
+        let from = rule.from.trim().to_lowercase();
+        settings
+            .word_replacements
+            .retain(|r| !(r.from.trim().to_lowercase() == from && r.language == rule.language));
+        settings.word_replacements.push(rule.clone());
+    }
+    crate::settings::write_settings(&app, settings);
+    // The settings window reloads settings on this event.
+    let _ = app.emit(crate::dictionary_store::ENTRIES_CHANGED_EVENT, ());
+    Ok(BenchKept { words, rules })
 }

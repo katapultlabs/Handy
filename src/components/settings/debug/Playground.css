@@ -1,0 +1,444 @@
+/* Debug playground. One calm writing sheet; the only loud thing is a word
+   Handy changed: it glows, and on arrival the heard word lifts away while the
+   written word settles in (the overlay's learned-pill morph, in place). */
+
+.pg {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  --pg-accent: var(--color-logo-primary);
+  --pg-glow: color-mix(in srgb, var(--color-logo-primary) 24%, transparent);
+  --pg-glow-strong: color-mix(
+    in srgb,
+    var(--color-logo-primary) 40%,
+    transparent
+  );
+}
+
+/* The writing sheet: the text layer and the textarea share one box, so the
+   highlights sit exactly under the typed letters. */
+.pg-sheet {
+  position: relative;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-background);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.pg-sheet.is-listening {
+  border-color: var(--pg-accent);
+  box-shadow: 0 0 0 3px var(--pg-glow);
+}
+
+.pg-layer,
+.pg-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 18px 20px 40px;
+  border: 0;
+  font-family: var(--font-ui);
+  font-size: 17px;
+  line-height: 28px;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  tab-size: 4;
+}
+
+.pg-layer {
+  position: absolute;
+  inset: 0;
+  color: var(--color-text);
+  pointer-events: none;
+}
+
+.pg-input {
+  position: relative;
+  display: block;
+  min-height: 168px;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--color-text);
+  outline: none;
+}
+.pg-input::placeholder {
+  color: var(--color-ink-3);
+}
+.pg-input::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--color-logo-primary) 32%, transparent);
+}
+
+/* A changed word: a soft wash and an underline in the accent. Hit testing
+   reaches it under the textarea through elementsFromPoint. */
+.pg-mark {
+  position: relative;
+  pointer-events: auto;
+  border-radius: 4px;
+  background: linear-gradient(var(--pg-glow), var(--pg-glow)) no-repeat;
+  box-shadow: inset 0 -2px 0 var(--pg-accent);
+  transition: background-color 160ms ease;
+}
+.pg-mark.is-hot {
+  background: linear-gradient(var(--pg-glow-strong), var(--pg-glow-strong))
+    no-repeat;
+}
+/* An AI rewrite or a fuzzy guess is less certain: a dotted line, no wash. */
+.pg-mark[data-why="ai"],
+.pg-mark[data-why="fuzzy"] {
+  background: none;
+  box-shadow: none;
+  text-decoration: underline dotted var(--pg-accent) 2px;
+  text-underline-offset: 5px;
+}
+
+/* A removed word: a small tick where it was. */
+.pg-gap {
+  position: relative;
+  pointer-events: auto;
+  display: inline-block;
+  width: 0;
+  height: 1em;
+}
+.pg-gap::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  bottom: -4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pg-accent);
+}
+.pg-gap.is-hot::after {
+  box-shadow: 0 0 0 3px var(--pg-glow);
+}
+
+/* Arrival: the heard word lifts and blurs away above the written word,
+   which rises into place; then the glow sweeps in. About 1.1 s. */
+.pg-mark.is-fresh {
+  animation:
+    pg-word-in 420ms var(--ease-glide) 380ms both,
+    pg-glow-in 520ms ease-out 700ms both;
+}
+.pg-mark.is-fresh::before {
+  content: attr(data-heard);
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  white-space: nowrap;
+  color: var(--color-ink-2);
+  text-decoration: line-through 1.5px var(--pg-accent);
+  text-shadow: none;
+  animation: pg-word-out 360ms cubic-bezier(0.4, 0, 1, 1) 260ms both;
+  pointer-events: none;
+}
+@keyframes pg-word-out {
+  from {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-9px);
+    filter: blur(3px);
+  }
+}
+/* No filter or transform on the word itself: both would carry the ghost
+   along. A text shadow on transparent text reads as a blur. */
+@keyframes pg-word-in {
+  from {
+    color: transparent;
+    text-shadow: 0 0 7px var(--color-text);
+  }
+  to {
+    text-shadow: 0 0 0 transparent;
+  }
+}
+@keyframes pg-glow-in {
+  from {
+    background-size: 0% 100%;
+    box-shadow: inset 0 0 0 transparent;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+.pg-tip {
+  position: absolute;
+  z-index: 10;
+  transform: translate(-50%, calc(-100% - 8px));
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-background);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--color-text) 14%, transparent);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: pg-tip-in 140ms var(--ease-glide) both;
+}
+.pg-tip-pair {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.pg-tip-pair s {
+  color: var(--color-ink-2);
+  text-decoration-color: var(--pg-accent);
+}
+.pg-tip-why {
+  color: var(--color-ink-3);
+  font-size: 12px;
+}
+@keyframes pg-tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 4px));
+  }
+}
+
+.pg-status {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-ink-3);
+  pointer-events: none;
+}
+.pg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-line-strong);
+  transition: background-color 180ms ease;
+}
+.is-listening .pg-dot {
+  background: var(--pg-accent);
+  animation: pg-breathe 1.8s ease-in-out infinite;
+}
+@keyframes pg-breathe {
+  50% {
+    box-shadow: 0 0 0 4px var(--pg-glow);
+  }
+}
+
+.pg-note,
+.pg-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+.pg-error {
+  color: var(--color-error);
+}
+
+/* Your words: compact chips. A chip the practice copy added has a dot, and
+   pulses in when it appears. */
+.pg-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pg-words-title {
+  margin-inline-end: 4px;
+  font-size: 12px;
+  color: var(--color-ink-3);
+}
+.pg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 9px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-wash);
+  font-size: 13px;
+  line-height: 20px;
+}
+.pg-chip.is-rule {
+  color: var(--color-ink-2);
+}
+.pg-chip.is-new {
+  border-color: var(--pg-accent);
+  background: var(--pg-glow);
+  color: var(--color-text);
+}
+.pg-chip.is-fresh {
+  animation: pg-chip-in 620ms var(--ease-glide) both;
+}
+.pg-chip button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--color-ink-3);
+  cursor: pointer;
+}
+.pg-chip button:hover,
+.pg-chip button:focus-visible {
+  background: var(--color-line);
+  color: var(--color-text);
+  outline: none;
+}
+@keyframes pg-chip-in {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 6px var(--pg-glow);
+  }
+  100% {
+    transform: none;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* The activity feed: newest first, one plain sentence per line. */
+.pg-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pg-line {
+  display: flex;
+  gap: 10px;
+  padding: 6px 2px;
+  font-size: 14px;
+  line-height: 20px;
+  animation: pg-line-in 260ms var(--ease-glide) both;
+}
+.pg-line-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--color-line-strong);
+}
+.pg-line[data-kind="learned"] .pg-line-dot,
+.pg-line[data-kind="word"] .pg-line-dot,
+.pg-line[data-kind="kept"] .pg-line-dot,
+.pg-line[data-kind="answered"] .pg-line-dot {
+  background: var(--color-moss);
+}
+.pg-line[data-kind="asking"] .pg-line-dot {
+  background: var(--pg-accent);
+}
+.pg-line[data-kind="waiting"] .pg-line-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--color-ink-3);
+}
+.pg-line[data-kind="ignored"],
+.pg-line[data-kind="undone"],
+.pg-line[data-kind="declined"] {
+  color: var(--color-ink-2);
+}
+.pg-line-body {
+  min-width: 0;
+  flex: 1;
+}
+.pg-line-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.pg-link {
+  font-size: 13px;
+  color: var(--color-ink-3);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pg-link:hover,
+.pg-link:focus-visible {
+  color: var(--color-text);
+  text-decoration-color: var(--pg-accent);
+  outline: none;
+}
+.pg-why {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+.pg-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+@keyframes pg-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.pg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pg-confirm {
+  margin-inline-end: auto;
+  font-size: 13px;
+}
+
+/* Reduced motion: no lift, blur, sweep, or pulse; changes are simply there. */
+@media (prefers-reduced-motion: reduce) {
+  .pg-mark.is-fresh,
+  .pg-chip.is-fresh,
+  .pg-line,
+  .pg-tip,
+  .is-listening .pg-dot {
+    animation: none;
+  }
+  .pg-mark.is-fresh::before {
+    display: none;
+  }
+  .pg-sheet {
+    transition: none;
+  }
+}
+
+.pg-tip.is-below {
+  transform: translate(-50%, 8px);
+  animation-name: pg-tip-in-below;
+}
+@keyframes pg-tip-in-below {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-tip.is-below {
+    animation: none;
+  }
+}

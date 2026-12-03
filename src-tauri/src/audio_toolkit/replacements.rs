@@ -331,6 +331,29 @@ enum Source {
     CustomWord,
 }
 
+/// Why the exact tier changed a span.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ChangeKind {
+    /// A Custom Word, matched by fold.
+    Word,
+    /// A replacement that writes a Custom Word (a "sounds like" form).
+    Form,
+    /// Any other replacement, including a deletion.
+    Rule,
+}
+
+/// One change [`Replacer::apply_traced`] made, in byte offsets of its output.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AppliedSpan {
+    pub start: usize,
+    pub end: usize,
+    /// The words as they were, trimmed.
+    pub heard: String,
+    /// The words as written; empty for a deletion.
+    pub wrote: String,
+    pub kind: ChangeKind,
+}
+
 /// One claimed span: which list, which entry, and any `s` it carries.
 struct Hit {
     source: Source,
@@ -405,6 +428,15 @@ impl Replacer {
         self.apply_and_report(text, language).0
     }
 
+    /// [`Replacer::apply`], also returning where each change landed in the
+    /// output. A span that writes the text as it was is not a change and is
+    /// left out. A deletion is an empty span where the words were.
+    pub fn apply_traced(&self, text: &str, language: Option<&str>) -> (String, Vec<AppliedSpan>) {
+        let mut spans = Vec::new();
+        let out = self.apply_inner(text, language, &mut Vec::new(), Some(&mut spans));
+        (out, spans)
+    }
+
     /// [`Replacer::apply`], also naming each replacement that fired, as
     /// `(from, to)`, once per firing. Custom Words are not reported.
     pub fn apply_and_report(
@@ -413,7 +445,7 @@ impl Replacer {
         language: Option<&str>,
     ) -> (String, Vec<(String, String)>) {
         let mut fired = Vec::new();
-        let out = self.apply_inner(text, language, &mut fired);
+        let out = self.apply_inner(text, language, &mut fired, None);
         let applied = fired
             .into_iter()
             .map(|index| {
@@ -424,7 +456,13 @@ impl Replacer {
         (out, applied)
     }
 
-    fn apply_inner(&self, text: &str, language: Option<&str>, fired: &mut Vec<usize>) -> String {
+    fn apply_inner(
+        &self,
+        text: &str,
+        language: Option<&str>,
+        fired: &mut Vec<usize>,
+        spans: Option<&mut Vec<AppliedSpan>>,
+    ) -> String {
         if self.is_empty() || text.is_empty() || text.len() > MAX_TRANSCRIPT_BYTES {
             return text.to_string();
         }
@@ -438,7 +476,7 @@ impl Replacer {
             return text.to_string();
         }
         let claims = claim(candidates);
-        splice(text, &claims, |id, start, end| {
+        let render = |id: usize, start: usize, end: usize, fired: &mut Vec<usize>| {
             let hit = &hits[id];
             let sentence_start = at_sentence_start(text, start);
             match hit.source {
@@ -462,7 +500,53 @@ impl Replacer {
                     }
                 }
             }
-        })
+        };
+        let Some(spans) = spans else {
+            return splice(text, &claims, |id, start, end| {
+                render(id, start, end, fired)
+            });
+        };
+        // The same splice, also noting where each change lands.
+        let mut out = String::with_capacity(text.len());
+        let mut cursor = 0;
+        for (&start, &(end, id)) in &claims {
+            out.push_str(&text[cursor..start]);
+            let written = render(id, start, end, fired);
+            let heard = &text[start..end];
+            if written != heard {
+                let at = out.len();
+                out.push_str(&written);
+                spans.push(AppliedSpan {
+                    start: at,
+                    end: out.len(),
+                    heard: heard.trim().to_string(),
+                    wrote: written,
+                    kind: self.kind_of(&hits[id]),
+                });
+            } else {
+                out.push_str(&written);
+            }
+            cursor = end;
+        }
+        out.push_str(&text[cursor..]);
+        out
+    }
+
+    /// What kind of change a hit made, for [`Replacer::apply_traced`].
+    fn kind_of(&self, hit: &Hit) -> ChangeKind {
+        match hit.source {
+            Source::CustomWord => ChangeKind::Word,
+            Source::Replacement => {
+                let to = fold_key(&self.rules[hit.index].to);
+                let writes_a_term =
+                    !to.is_empty() && self.terms.iter().any(|t| fold_key(&t.canonical) == to);
+                if writes_a_term {
+                    ChangeKind::Form
+                } else {
+                    ChangeKind::Rule
+                }
+            }
+        }
     }
 
     fn rule_candidates(
@@ -1023,6 +1107,123 @@ mod tests {
             "Katapult's site runs on Vercel. Open Claude Design, ask Blumer, \
              install Omarchy and the UX/UI kit. A late bloomer."
         );
+    }
+
+    /// Each traced change as `(written span, heard, wrote, kind)`.
+    fn traced(r: &Replacer, text: &str) -> (String, Vec<(String, String, String, ChangeKind)>) {
+        let (out, spans) = r.apply_traced(text, None);
+        let rows = spans
+            .into_iter()
+            .map(|s| (out[s.start..s.end].to_string(), s.heard, s.wrote, s.kind))
+            .collect();
+        (out, rows)
+    }
+
+    #[test]
+    fn apply_traced_writes_what_apply_writes() {
+        let r = Replacer::new(
+            ["Katapult", "WorkOS"],
+            [rule("catapult", "Katapult"), rule("basically", "")],
+        );
+        for text in [
+            "Catapult's site uses work os, basically.",
+            "it is basically done",
+            "nothing to change here",
+            "",
+        ] {
+            assert_eq!(r.apply_traced(text, None).0, fix(&r, text), "{text}");
+        }
+    }
+
+    #[test]
+    fn apply_traced_reports_spans_in_the_output() {
+        let r = Replacer::new(
+            ["Katapult", "Claude Design", "WorkOS"],
+            [
+                rule("catapult", "Katapult"),
+                rule("claw design", "Claude Design"),
+                rule("Maine", "main"),
+            ],
+        );
+        let (out, rows) = traced(
+            &r,
+            "the catapult team opened claw design on work os in maine",
+        );
+        assert_eq!(
+            out,
+            "the Katapult team opened Claude Design on WorkOS in main"
+        );
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    "Katapult".into(),
+                    "catapult".into(),
+                    "Katapult".into(),
+                    ChangeKind::Form
+                ),
+                (
+                    "Claude Design".into(),
+                    "claw design".into(),
+                    "Claude Design".into(),
+                    ChangeKind::Form
+                ),
+                (
+                    "WorkOS".into(),
+                    "work os".into(),
+                    "WorkOS".into(),
+                    ChangeKind::Word
+                ),
+                (
+                    "main".into(),
+                    "maine".into(),
+                    "main".into(),
+                    ChangeKind::Rule
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn apply_traced_carries_a_suffix_and_keeps_a_possessive_outside() {
+        let r = Replacer::new(["Katapult"], [rule("catapult", "Katapult")]);
+        let (out, rows) = traced(&r, "two catapults and the catapult's logo");
+        assert_eq!(out, "two Katapults and the Katapult's logo");
+        assert_eq!(rows[0].0, "Katapults");
+        assert_eq!(rows[0].1, "catapults");
+        // The possessive stays in the text, outside the span.
+        assert_eq!(rows[1].0, "Katapult");
+        assert_eq!(rows[1].1, "catapult");
+    }
+
+    #[test]
+    fn apply_traced_leaves_out_a_word_already_right() {
+        let r = words(&["Katapult"]);
+        let (out, rows) = traced(&r, "Katapult and KATAPULT");
+        assert_eq!(out, "Katapult and Katapult");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, "KATAPULT");
+    }
+
+    #[test]
+    fn apply_traced_marks_a_deletion_as_an_empty_span() {
+        let r = rules(&[("basically", "")]);
+        let (out, spans) = r.apply_traced("it is basically done", None);
+        assert_eq!(out, "it is done");
+        assert_eq!(spans.len(), 1);
+        let span = &spans[0];
+        assert_eq!((span.start, span.end), (6, 6));
+        assert_eq!(span.heard, "basically");
+        assert_eq!(span.wrote, "");
+        assert_eq!(span.kind, ChangeKind::Rule);
+    }
+
+    #[test]
+    fn apply_traced_offsets_count_bytes_of_multibyte_text() {
+        let r = words(&["Medellín"]);
+        let (out, spans) = r.apply_traced("café en Medellin", None);
+        assert_eq!(out, "café en Medellín");
+        assert_eq!(&out[spans[0].start..spans[0].end], "Medellín");
     }
 
     #[test]

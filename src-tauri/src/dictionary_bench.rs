@@ -469,6 +469,56 @@ impl Sandbox {
         replacer.apply(text, language.as_deref())
     }
 
+    /// What the dictation pipeline writes for the model's text `heard` with
+    /// the sandbox's words and rules, and where each change landed. Settings
+    /// the sandbox does not hold (filler words, for example) come from
+    /// `base`.
+    pub fn apply_traced(
+        &self,
+        heard: &str,
+        language: Option<&str>,
+        base: &AppSettings,
+    ) -> (String, Vec<crate::playground::ByteChange>) {
+        let mut settings = base.clone();
+        settings.custom_words = self.settings.custom_words.clone();
+        settings.word_replacements = self.settings.word_replacements.clone();
+        settings.spoken_languages = self.settings.spoken_languages.clone();
+        settings.experimental_enabled = self.settings.experimental_enabled;
+        crate::managers::transcription::trace_text(heard, &settings, language)
+    }
+
+    /// Removes a Custom Word from the sandbox. Its forms stay, as in
+    /// Settings.
+    pub fn remove_word(&mut self, word: &str) -> Result<BenchSnapshot> {
+        self.settings.custom_words.retain(|w| key(w) != key(word));
+        self.snapshot()
+    }
+
+    /// Removes a word replacement from the sandbox.
+    pub fn remove_rule(&mut self, rule: &WordReplacement) -> Result<BenchSnapshot> {
+        self.settings.word_replacements.retain(|r| r != rule);
+        self.snapshot()
+    }
+
+    /// The sandbox's words and rules that `real` does not have yet.
+    pub fn additions(&self, real: &AppSettings) -> (Vec<String>, Vec<WordReplacement>) {
+        let words = missing_words(&self.settings.custom_words, &real.custom_words);
+        let rules = self
+            .settings
+            .word_replacements
+            .iter()
+            .filter(|rule| {
+                !real.word_replacements.iter().any(|r| {
+                    key(&r.from) == key(&rule.from)
+                        && r.to == rule.to
+                        && r.language == rule.language
+                })
+            })
+            .cloned()
+            .collect();
+        (words, rules)
+    }
+
     pub fn snapshot(&self) -> Result<BenchSnapshot> {
         let rows = list_rows(&self.conn)?
             .into_iter()
@@ -694,6 +744,51 @@ mod tests {
             .iter()
             .find(|p| p.from.as_deref() == Some(from))
             .unwrap_or_else(|| panic!("no pair from {from}: {report:#?}"))
+    }
+
+    #[test]
+    fn apply_traced_uses_the_sandbox_rules_and_marks_each_change() {
+        let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
+        sandbox.settings.word_replacements.push(WordReplacement {
+            from: "verselle".into(),
+            to: "Vercel".into(),
+            language: None,
+            match_case: false,
+        });
+        let mut base = crate::settings::get_default_settings();
+        base.filler_word_removal_enabled = false;
+        let (text, changes) = sandbox.apply_traced("um deploy verselle to maine", None, &base);
+        assert_eq!(text, "um deploy Vercel to main");
+        let marked: Vec<_> = changes
+            .iter()
+            .map(|c| (&text[c.start..c.end], c.heard.as_str(), c.why))
+            .collect();
+        assert_eq!(
+            marked,
+            vec![("Vercel", "verselle", "form"), ("main", "maine", "rule")]
+        );
+    }
+
+    #[test]
+    fn additions_are_what_the_real_settings_lack() {
+        let real = seeded();
+        let mut sandbox = Sandbox::new(Some(&real)).unwrap();
+        assert_eq!(sandbox.additions(&real), (vec![], vec![]));
+        sandbox.settings.custom_words.push("Katapult".into());
+        let form = WordReplacement {
+            from: "catapult".into(),
+            to: "Katapult".into(),
+            language: None,
+            match_case: false,
+        };
+        sandbox.settings.word_replacements.push(form.clone());
+        assert_eq!(
+            sandbox.additions(&real),
+            (vec!["Katapult".to_string()], vec![form.clone()])
+        );
+        sandbox.remove_word("katapult").unwrap();
+        sandbox.remove_rule(&form).unwrap();
+        assert_eq!(sandbox.additions(&real), (vec![], vec![]));
     }
 
     #[test]
