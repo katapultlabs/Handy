@@ -891,7 +891,7 @@ pub(crate) mod tests {
 
     /// (from, to, source, the user's decision, seen count, language)
     pub(crate) const FIXTURE_H: &[(&str, &str, &str, &str, u32, &str)] = &[
-        ("Thomas", "Tomás", "capture", "rejected", 1, ""),
+        ("Matthias", "Matías", "capture", "rejected", 1, ""),
         ("Maine", "main", "manual", "active", 1, ""),
         ("Pereda", "Pereira", "capture", "active", 1, ""),
         ("UXUI", "UX/UI", "capture", "active", 1, ""),
@@ -1006,7 +1006,7 @@ pub(crate) mod tests {
         assert_eq!(unaccepted_dropped, 17, "{dropped:?}");
         assert!(dropped.iter().any(|(from, _)| *from == "del U"));
         // The other six: three wait for a second sighting, three ask.
-        for name in ["Thomas", "control", "dueños slash socios"] {
+        for name in ["Matthias", "control", "dueños slash socios"] {
             assert_eq!(verdict_of(name), Some(Verdict::Act), "{name}");
         }
         for name in ["Work OS", "marathon", "neon"] {

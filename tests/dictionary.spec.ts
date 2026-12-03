@@ -73,7 +73,7 @@ test("clicking a chip opens its forms in place; forms can be added and removed",
   });
 });
 
-test("accepting a suggestion writes the rule and the name; dismissing rejects it", async ({
+test("accepting a suggestion confirms it; the backend writes the rule", async ({
   page,
 }) => {
   await expect(
@@ -82,19 +82,13 @@ test("accepting a suggestion writes the rule and the name; dismissing rejects it
   await page
     .getByRole("button", { name: "Always replace catapult with Katapult" })
     .click();
-  await expect(chip(page, "Katapult")).toContainText("1");
-  expect(await lastPayload(page, "update_custom_words")).toEqual({
-    words: ["Vercel", "Claude Design", "Katapult"],
-  });
-  expect(await lastPayload(page, "update_word_replacements")).toMatchObject({
-    replacements: [
-      { from: "Bersel" },
-      { from: "Maine" },
-      { from: "catapult", to: "Katapult", match_case: false },
-    ],
+  await expect(
+    page.getByRole("button", { name: /^Always replace / }),
+  ).toHaveCount(2);
+  expect(await lastPayload(page, "confirm_dictionary_entry")).toEqual({
+    id: 2,
   });
 
-  // "sense" reads like a common word: dismissing never writes settings.
   await page
     .getByRole("button", { name: "Ignore sense again → sense" })
     .click();
@@ -103,7 +97,9 @@ test("accepting a suggestion writes the rule and the name; dismissing rejects it
   ).toHaveCount(1);
   expect(await callsOf(page, "confirm_dictionary_entry")).toHaveLength(1);
   expect(await callsOf(page, "reject_dictionary_entry")).toHaveLength(1);
-  expect(await callsOf(page, "update_word_replacements")).toHaveLength(1);
+  // The learner owns rule writes: the window never writes them itself.
+  expect(await callsOf(page, "update_word_replacements")).toHaveLength(0);
+  expect(await callsOf(page, "update_custom_words")).toHaveLength(0);
 });
 
 test("a rule edits in place; its options hide behind a disclosure", async ({

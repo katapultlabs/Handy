@@ -1616,7 +1616,7 @@ mod tests {
                 created_at INTEGER NOT NULL DEFAULT 5);
              INSERT INTO dictionary (wrong, right, source, state) VALUES
                 ('catapult', 'Katapult', 'history', 'active'),
-                ('Thomas', 'Tomás', 'capture', 'rejected'),
+                ('Matthias', 'Matías', 'capture', 'rejected'),
                 ('Something', 'omething', 'capture', 'proposed'),
                 ('marathon', 'Marathon', 'capture', 'proposed');
              INSERT INTO dictionary (wrong, right, source, state, enabled) VALUES
@@ -1627,7 +1627,7 @@ mod tests {
         assert_eq!(carry_over_old_rows(&conn, &spoken, 9).unwrap(), 4);
         let state = |from: &str, to: &str| get_by_keys(&conn, from, to).unwrap().map(|r| r.state);
         assert_eq!(state("catapult", "Katapult").as_deref(), Some("active"));
-        assert_eq!(state("Thomas", "Tomás").as_deref(), Some("rejected"));
+        assert_eq!(state("Matthias", "Matías").as_deref(), Some("rejected"));
         assert_eq!(state("Something", "omething"), None, "noise dropped");
         assert_eq!(state("marathon", "Marathon").as_deref(), Some("proposed"));
         assert_eq!(state("Maine", "Mane").as_deref(), Some("rejected"));
@@ -1725,7 +1725,7 @@ mod tests {
                 .unwrap()
         };
         for from in [
-            "Thomas",
+            "Matthias",
             "control",
             "dueños slash socios",
             "Work OS",

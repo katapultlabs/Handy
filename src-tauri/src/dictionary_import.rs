@@ -356,7 +356,7 @@ mod tests {
         let conn = Connection::open(&path).unwrap();
         for (wrong, right, state, enabled, language) in [
             ("catapult", "Katapult", "active", 1, ""),
-            ("Thomas", "Tomás", "rejected", 1, "es"),
+            ("Matthias", "Matías", "rejected", 1, "es"),
             ("omething", "Something", "proposed", 1, ""),
             ("Maine", "main", "active", 0, ""),
             ("cerritos", "Cerritos", "active", 1, "es-CO"),
