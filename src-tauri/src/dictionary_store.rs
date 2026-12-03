@@ -24,8 +24,8 @@
 
 use crate::correction_notices::NoticeRequest;
 use crate::dictionary::{
-    classify_pair, explain_edit, Close, Decision, LearnContext, LearnedPair, RunTrace, Source,
-    ToClass, Verdict,
+    classify_pair, explain_edit, Close, Decision, FromClass, LearnContext, LearnedPair, RunTrace,
+    Source, ToClass, Verdict,
 };
 use crate::settings::{AppSettings, WordReplacement};
 use anyhow::{anyhow, Result};
@@ -46,6 +46,8 @@ pub const ENTRIES_CHANGED_EVENT: &str = "dictionary-entries-changed";
 const MAX_DICTATIONS: usize = 16;
 /// A learned Custom Word unused this long leaves the bias list.
 const ARCHIVE_AFTER_SECS: i64 = 90 * 24 * 60 * 60;
+/// Fuzzy alone asks about a heard word only after this many dictations.
+const FUZZY_ASK_AFTER: usize = 3;
 /// Capture reads a noisy window: learn at most this many pairs per edit.
 const MAX_CAPTURE_PAIRS: usize = 3;
 
@@ -338,9 +340,19 @@ pub(crate) fn stored_dictations(conn: &Connection, id: i64) -> Result<Vec<String
     Ok(serde_json::from_str(&stored).unwrap_or_default())
 }
 
+/// Fuzzy's sightings are stored among a pair's dictations with this prefix,
+/// so they never count as the person's own.
+const FUZZY_PREFIX: &str = "f:";
+
+/// How many of `ids` are the person's dictations and how many are fuzzy's.
+fn dictation_counts(ids: &[String]) -> (usize, usize) {
+    let fuzzy = ids.iter().filter(|id| id.starts_with(FUZZY_PREFIX)).count();
+    (ids.len() - fuzzy, fuzzy)
+}
+
 /// Records one sighting. Returns the row and whether it is new. A new row
-/// starts in `state`. Only the person's own corrections (History, capture)
-/// count as dictations.
+/// starts in `state`. The person's corrections (History, capture) count as
+/// dictations; fuzzy's count apart, with [`FUZZY_PREFIX`].
 #[allow(clippy::too_many_arguments)]
 fn record_sighting(
     conn: &Connection,
@@ -354,7 +366,7 @@ fn record_sighting(
     let evidence: Vec<String> = if is_evidence(source) {
         vec![dictation.to_string()]
     } else {
-        Vec::new()
+        vec![format!("{FUZZY_PREFIX}{dictation}")]
     };
     if let Some(existing) = get_by_keys(conn, &pair.from, &pair.to)? {
         let mut ids = stored_dictations(conn, existing.id)?;
@@ -657,15 +669,23 @@ fn observe_pair(
         _ => {}
     }
 
-    let person = stored_dictations(conn, row.id)?.len();
-    // A second dictation of the person's shows the fix.
-    let repeated = person >= 2;
+    let (person, fuzzy) = dictation_counts(&stored_dictations(conn, row.id)?);
+    // A second dictation shows the fix: the person's own twice, or the
+    // person's once and fuzzy's guess once.
+    let repeated = person >= 2 || (person >= 1 && fuzzy >= 1);
     let asks_on_repeat = row.state == HELD_ASK || pair.decision == Decision::HoldAsk;
     let step = match pair.decision {
         Decision::Act => Step::Activate,
         Decision::Offer => Step::Offer,
-        // Fuzzy alone never acts or asks.
-        _ if person == 0 => Step::Hold,
+        // Fuzzy alone: a guess about a word people say asks once after three
+        // dictations; nothing else it sees acts or asks by itself.
+        _ if person == 0 => {
+            if pair.from_class == FromClass::RealWord && fuzzy >= FUZZY_ASK_AFTER {
+                Step::Ask
+            } else {
+                Step::Hold
+            }
+        }
         _ if repeated && asks_on_repeat => Step::Ask,
         _ if repeated => Step::Activate,
         _ => Step::Hold,
@@ -1673,27 +1693,106 @@ mod tests {
         assert_eq!(kinds(&third), vec![Ask]);
     }
     #[test]
-    fn fuzzy_holds_and_never_counts_as_a_sighting() {
+    fn fuzzy_alone_holds_and_never_adds_a_word() {
         let (conn, mut s) = (fresh(), settings());
-        for text in ["we use Pereda", "we fly to Pereda", "Pereda again here"] {
+        for text in ["we use super base", "we fly with super base"] {
             let out = edit(
                 &conn,
                 &mut s,
                 text,
-                &text.replace("Pereda", "Pereira"),
+                &text.replace("super base", "Supabase"),
                 "fuzzy",
             );
-            assert!(out.notices.is_empty(), "fuzzy never pops a notice");
+            assert!(out.notices.is_empty(), "fuzzy never pops a notice alone");
         }
-        assert!(rule(&s, "Pereda").is_none());
+        assert!(rule(&s, "super base").is_none());
         assert!(s.custom_words.is_empty(), "fuzzy adds no terms");
-        let row = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap();
+        let row = get_by_keys(&conn, "super base", "Supabase")
+            .unwrap()
+            .unwrap();
         assert_eq!(row.state, HELD, "held: listed nowhere");
-        // One capture after the fuzzy guesses is still a first sighting.
+        // A phrase never asks from fuzzy alone, however often it shows.
+        for n in 0..5 {
+            let text = format!("call super base {n}");
+            let out = edit(
+                &conn,
+                &mut s,
+                &text,
+                &text.replace("super base", "Supabase"),
+                "fuzzy",
+            );
+            assert!(out.notices.is_empty());
+        }
+    }
+
+    #[test]
+    fn fuzzy_and_a_person_agreeing_count_as_two_dictations() {
+        // Fuzzy guessed it; one capture read mid-edit agrees: it acts.
+        let (conn, mut s) = (fresh(), settings());
+        let fuzzy = |s: &mut AppSettings, text: &str| {
+            observe_edit(
+                &conn,
+                s,
+                text,
+                &text.replace("super base", "Supabase"),
+                "fuzzy",
+                Some("en"),
+                Close::Unknown,
+                1_000,
+            )
+            .unwrap()
+        };
+        fuzzy(&mut s, "open super base now");
+        let out = observe_edit(
+            &conn,
+            &mut s,
+            "we pay super base",
+            "we pay Supabase",
+            "capture",
+            Some("en"),
+            Close::Unknown,
+            1_000,
+        )
+        .unwrap();
+        assert_eq!(kinds(&out), vec![Learned]);
+        assert!(rule(&s, "super base").is_some());
+
+        // A name over a word people say: the agreement asks once instead.
+        let (conn, mut s) = (fresh(), settings());
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "fuzzy");
         let out = edit(&conn, &mut s, "go to Pereda", "go to Pereira", "capture");
-        assert!(out.notices.is_empty());
+        assert_eq!(kinds(&out), vec![Ask]);
         assert!(rule(&s, "Pereda").is_none());
     }
+
+    #[test]
+    fn fuzzy_alone_asks_about_a_heard_word_after_three_dictations() {
+        let (conn, mut s) = (fresh(), settings());
+        s.custom_words.push("Kortyx".into());
+        let mut asked = Vec::new();
+        for text in [
+            "the cortex team",
+            "a cortex call",
+            "cortex shipped it",
+            "more cortex",
+        ] {
+            let out = edit(
+                &conn,
+                &mut s,
+                text,
+                &text.replace("cortex", "Kortyx"),
+                "fuzzy",
+            );
+            asked.push(kinds(&out));
+        }
+        assert_eq!(
+            asked,
+            vec![vec![], vec![], vec![Ask], vec![]],
+            "once, at the third"
+        );
+        assert!(rule(&s, "cortex").is_none(), "a guess never acts by itself");
+    }
+
     #[test]
     fn a_name_over_a_common_word_acts_in_history_in_its_language_and_asks_in_capture() {
         let (conn, mut s) = (fresh(), settings());
