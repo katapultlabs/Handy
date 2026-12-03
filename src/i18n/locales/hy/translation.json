@@ -611,7 +611,21 @@
         "suggestions": "Առաջարկվող",
         "accept": "Միշտ փոխարինել {{wrong}}-ը {{right}}-ով",
         "dismiss": "Անտեսել {{wrong}} → {{right}}",
-        "seen": "Ուղղումների քանակ՝ {{count}}"
+        "seen": "Ուղղումների քանակ՝ {{count}}",
+        "stats": {
+          "line": "{{span}}՝ {{parts}}",
+          "today": "Այսօր",
+          "week": "Այս շաբաթ",
+          "separator": " · ",
+          "dictations_one": "Թելադրություններ՝ {{count}}",
+          "dictations_other": "Թելադրություններ՝ {{count}}",
+          "fixed_one": "Ուղղված բառեր՝ {{count}}",
+          "fixed_other": "Ուղղված բառեր՝ {{count}}",
+          "learned_one": "Սովորած՝ {{count}}",
+          "learned_other": "Սովորած՝ {{count}}",
+          "showWeek": "Ցույց տալ այս շաբաթը",
+          "showToday": "Ցույց տալ այսօրը"
+        }
       },
       "wordReplacements": {
         "title": "Բառերի փոխարինումներ",

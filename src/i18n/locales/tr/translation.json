@@ -611,7 +611,21 @@
         "suggestions": "Önerilen",
         "accept": "{{wrong}} her zaman {{right}} ile değiştirilsin",
         "dismiss": "{{wrong}} → {{right}} yok say",
-        "seen": "Düzeltme sayısı: {{count}}"
+        "seen": "Düzeltme sayısı: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Bugün",
+          "week": "Bu hafta",
+          "separator": " · ",
+          "dictations_one": "{{count}} dikte",
+          "dictations_other": "{{count}} dikte",
+          "fixed_one": "{{count}} kelime düzeltildi",
+          "fixed_other": "{{count}} kelime düzeltildi",
+          "learned_one": "{{count}} öğrenildi",
+          "learned_other": "{{count}} öğrenildi",
+          "showWeek": "Bu haftayı göster",
+          "showToday": "Bugünü göster"
+        }
       },
       "wordReplacements": {
         "title": "Kelime Değiştirmeleri",

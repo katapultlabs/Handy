@@ -611,7 +611,21 @@
         "suggestions": "Javasolt",
         "accept": "{{wrong}} mindig cseréje erre: {{right}}",
         "dismiss": "{{wrong}} → {{right}} figyelmen kívül hagyása",
-        "seen": "Javítások száma: {{count}}"
+        "seen": "Javítások száma: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Ma",
+          "week": "Ezen a héten",
+          "separator": " · ",
+          "dictations_one": "{{count}} diktálás",
+          "dictations_other": "{{count}} diktálás",
+          "fixed_one": "{{count}} javított szó",
+          "fixed_other": "{{count}} javított szó",
+          "learned_one": "{{count}} tanult",
+          "learned_other": "{{count}} tanult",
+          "showWeek": "Heti nézet",
+          "showToday": "Mai nézet"
+        }
       },
       "wordReplacements": {
         "title": "Szócserék",

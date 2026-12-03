@@ -611,7 +611,21 @@
         "suggestions": "Предложени",
         "accept": "Винаги заменяй {{wrong}} с {{right}}",
         "dismiss": "Игнорирай {{wrong}} → {{right}}",
-        "seen": "Поправено пъти: {{count}}"
+        "seen": "Поправено пъти: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Днес",
+          "week": "Тази седмица",
+          "separator": " · ",
+          "dictations_one": "Диктовки: {{count}}",
+          "dictations_other": "Диктовки: {{count}}",
+          "fixed_one": "Поправени думи: {{count}}",
+          "fixed_other": "Поправени думи: {{count}}",
+          "learned_one": "Научени: {{count}}",
+          "learned_other": "Научени: {{count}}",
+          "showWeek": "Покажи седмицата",
+          "showToday": "Покажи днес"
+        }
       },
       "wordReplacements": {
         "title": "Замени на думи",

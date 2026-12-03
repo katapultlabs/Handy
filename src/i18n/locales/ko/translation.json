@@ -611,7 +611,21 @@
         "suggestions": "제안",
         "accept": "{{wrong}}을(를) 항상 {{right}}(으)로 바꾸기",
         "dismiss": "{{wrong}} → {{right}} 무시",
-        "seen": "수정 횟수: {{count}}"
+        "seen": "수정 횟수: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "오늘",
+          "week": "이번 주",
+          "separator": " · ",
+          "dictations_one": "받아쓰기 {{count}}회",
+          "dictations_other": "받아쓰기 {{count}}회",
+          "fixed_one": "고친 단어 {{count}}개",
+          "fixed_other": "고친 단어 {{count}}개",
+          "learned_one": "학습 {{count}}개",
+          "learned_other": "학습 {{count}}개",
+          "showWeek": "이번 주 보기",
+          "showToday": "오늘 보기"
+        }
       },
       "wordReplacements": {
         "title": "단어 대체",

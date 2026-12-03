@@ -619,7 +619,21 @@
         "suggestions": "مقترحة",
         "accept": "استبدل دائمًا {{wrong}} بـ {{right}}",
         "dismiss": "تجاهل {{wrong}} → {{right}}",
-        "seen": "عدد مرات التصحيح: {{count}}"
+        "seen": "عدد مرات التصحيح: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "اليوم",
+          "week": "هذا الأسبوع",
+          "separator": " · ",
+          "dictations_one": "الإملاءات: {{count}}",
+          "dictations_other": "الإملاءات: {{count}}",
+          "fixed_one": "الكلمات المصححة: {{count}}",
+          "fixed_other": "الكلمات المصححة: {{count}}",
+          "learned_one": "ما تعلّمه: {{count}}",
+          "learned_other": "ما تعلّمه: {{count}}",
+          "showWeek": "عرض هذا الأسبوع",
+          "showToday": "عرض اليوم"
+        }
       },
       "wordReplacements": {
         "title": "استبدال الكلمات",

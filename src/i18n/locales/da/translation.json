@@ -611,7 +611,21 @@
         "suggestions": "Foreslået",
         "accept": "Erstat altid {{wrong}} med {{right}}",
         "dismiss": "Ignorer {{wrong}} → {{right}}",
-        "seen": "Antal rettelser: {{count}}"
+        "seen": "Antal rettelser: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "I dag",
+          "week": "Denne uge",
+          "separator": " · ",
+          "dictations_one": "{{count}} diktat",
+          "dictations_other": "{{count}} diktater",
+          "fixed_one": "{{count}} ord rettet",
+          "fixed_other": "{{count}} ord rettet",
+          "learned_one": "{{count}} lært",
+          "learned_other": "{{count}} lært",
+          "showWeek": "Vis denne uge",
+          "showToday": "Vis i dag"
+        }
       },
       "wordReplacements": {
         "title": "Ordudskiftninger",

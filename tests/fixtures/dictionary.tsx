@@ -3,8 +3,10 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
 import type {
   AppSettings,
+  DictationStats,
   DictionaryRow,
   WordReplacement,
 } from "../../src/bindings";
@@ -39,7 +41,19 @@ const settings: Partial<AppSettings> = {
         { from: "Maine", to: "main", match_case: false },
       ],
   spoken_languages: params.has("languages") ? ["en", "es"] : ["en"],
+  // `?stats` turns on Experimental, which shows the stats line.
+  experimental_enabled: params.has("stats"),
 };
+
+const zero = { dictations: 0, words_fixed: 0, learned: 0 };
+let stats: DictationStats = { today: { ...zero }, week: { ...zero } };
+Object.assign(window, {
+  /** Sets what get_dictation_stats returns and tells the window. */
+  setStats: (next: DictationStats) => {
+    stats = next;
+    return emit("dictation-stats-changed", null);
+  },
+});
 
 type Call = { command: string; payload: Record<string, unknown> | undefined };
 const calls: Call[] = [];
@@ -48,6 +62,7 @@ mockIPC(
   (command, payload) => {
     calls.push({ command, payload: payload as Record<string, unknown> });
     if (command === "get_app_settings") return structuredClone(settings);
+    if (command === "get_dictation_stats") return structuredClone(stats);
     if (command === "list_dictionary_entries") {
       return structuredClone(rows.filter((row) => row.state === "proposed"));
     }

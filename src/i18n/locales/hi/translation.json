@@ -611,7 +611,21 @@
         "suggestions": "सुझाए गए",
         "accept": "{{wrong}} को हमेशा {{right}} से बदलें",
         "dismiss": "{{wrong}} → {{right}} अनदेखा करें",
-        "seen": "सुधार की संख्या: {{count}}"
+        "seen": "सुधार की संख्या: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "आज",
+          "week": "इस हफ़्ते",
+          "separator": " · ",
+          "dictations_one": "{{count}} डिक्टेशन",
+          "dictations_other": "{{count}} डिक्टेशन",
+          "fixed_one": "{{count}} शब्द सुधारा",
+          "fixed_other": "{{count}} शब्द सुधारे",
+          "learned_one": "{{count}} सीखा",
+          "learned_other": "{{count}} सीखे",
+          "showWeek": "इस हफ़्ते का दिखाएँ",
+          "showToday": "आज का दिखाएँ"
+        }
       },
       "wordReplacements": {
         "title": "शब्द बदलाव",

@@ -611,7 +611,21 @@
         "suggestions": "建議",
         "accept": "一律將 {{wrong}} 替換為 {{right}}",
         "dismiss": "忽略 {{wrong}} → {{right}}",
-        "seen": "已修正次數：{{count}}"
+        "seen": "已修正次數：{{count}}",
+        "stats": {
+          "line": "{{span}}：{{parts}}",
+          "today": "今天",
+          "week": "本週",
+          "separator": "・",
+          "dictations_one": "聽寫 {{count}} 次",
+          "dictations_other": "聽寫 {{count}} 次",
+          "fixed_one": "修正 {{count}} 個詞",
+          "fixed_other": "修正 {{count}} 個詞",
+          "learned_one": "學會 {{count}} 條",
+          "learned_other": "學會 {{count}} 條",
+          "showWeek": "查看本週",
+          "showToday": "查看今天"
+        }
       },
       "wordReplacements": {
         "title": "字詞替換",

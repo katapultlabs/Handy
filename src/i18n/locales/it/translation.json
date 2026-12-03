@@ -611,7 +611,21 @@
         "suggestions": "Suggeriti",
         "accept": "Sostituisci sempre {{wrong}} con {{right}}",
         "dismiss": "Ignora {{wrong}} → {{right}}",
-        "seen": "Volte corretto: {{count}}"
+        "seen": "Volte corretto: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Oggi",
+          "week": "Questa settimana",
+          "separator": " · ",
+          "dictations_one": "{{count}} dettatura",
+          "dictations_other": "{{count}} dettature",
+          "fixed_one": "{{count}} parola corretta",
+          "fixed_other": "{{count}} parole corrette",
+          "learned_one": "{{count}} imparata",
+          "learned_other": "{{count}} imparate",
+          "showWeek": "Mostra questa settimana",
+          "showToday": "Mostra oggi"
+        }
       },
       "wordReplacements": {
         "title": "Sostituzioni di parole",

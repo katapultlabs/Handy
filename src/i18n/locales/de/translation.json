@@ -611,7 +611,21 @@
         "suggestions": "Vorgeschlagen",
         "accept": "{{wrong}} immer durch {{right}} ersetzen",
         "dismiss": "{{wrong}} → {{right}} ignorieren",
-        "seen": "Korrigiert: {{count}}-mal"
+        "seen": "Korrigiert: {{count}}-mal",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Heute",
+          "week": "Diese Woche",
+          "separator": " · ",
+          "dictations_one": "{{count}} Diktat",
+          "dictations_other": "{{count}} Diktate",
+          "fixed_one": "{{count}} Wort korrigiert",
+          "fixed_other": "{{count}} Wörter korrigiert",
+          "learned_one": "{{count}} gelernt",
+          "learned_other": "{{count}} gelernt",
+          "showWeek": "Diese Woche anzeigen",
+          "showToday": "Heute anzeigen"
+        }
       },
       "wordReplacements": {
         "title": "Wortersetzungen",

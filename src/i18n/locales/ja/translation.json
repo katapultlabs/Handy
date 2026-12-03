@@ -611,7 +611,21 @@
         "suggestions": "提案",
         "accept": "{{wrong}} を常に {{right}} に置き換える",
         "dismiss": "{{wrong}} → {{right}} を無視",
-        "seen": "修正回数: {{count}}"
+        "seen": "修正回数: {{count}}",
+        "stats": {
+          "line": "{{span}}：{{parts}}",
+          "today": "今日",
+          "week": "今週",
+          "separator": "・",
+          "dictations_one": "音声入力 {{count}} 回",
+          "dictations_other": "音声入力 {{count}} 回",
+          "fixed_one": "修正した語 {{count}}",
+          "fixed_other": "修正した語 {{count}}",
+          "learned_one": "学習 {{count}}",
+          "learned_other": "学習 {{count}}",
+          "showWeek": "今週を表示",
+          "showToday": "今日を表示"
+        }
       },
       "wordReplacements": {
         "title": "単語の置換",

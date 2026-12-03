@@ -611,7 +611,21 @@
         "suggestions": "Gợi ý",
         "accept": "Luôn thay {{wrong}} bằng {{right}}",
         "dismiss": "Bỏ qua {{wrong}} → {{right}}",
-        "seen": "Số lần sửa: {{count}}"
+        "seen": "Số lần sửa: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Hôm nay",
+          "week": "Tuần này",
+          "separator": " · ",
+          "dictations_one": "{{count}} lần đọc",
+          "dictations_other": "{{count}} lần đọc",
+          "fixed_one": "{{count}} từ đã sửa",
+          "fixed_other": "{{count}} từ đã sửa",
+          "learned_one": "{{count}} đã học",
+          "learned_other": "{{count}} đã học",
+          "showWeek": "Xem tuần này",
+          "showToday": "Xem hôm nay"
+        }
       },
       "wordReplacements": {
         "title": "Thay thế từ",

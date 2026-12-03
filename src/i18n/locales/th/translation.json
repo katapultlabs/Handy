@@ -611,7 +611,21 @@
         "suggestions": "คำแนะนำ",
         "accept": "แทนที่ {{wrong}} ด้วย {{right}} เสมอ",
         "dismiss": "ไม่สนใจ {{wrong}} → {{right}}",
-        "seen": "จำนวนครั้งที่แก้ไข: {{count}}"
+        "seen": "จำนวนครั้งที่แก้ไข: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "วันนี้",
+          "week": "สัปดาห์นี้",
+          "separator": " · ",
+          "dictations_one": "บอกพิมพ์ {{count}} ครั้ง",
+          "dictations_other": "บอกพิมพ์ {{count}} ครั้ง",
+          "fixed_one": "แก้คำ {{count}} คำ",
+          "fixed_other": "แก้คำ {{count}} คำ",
+          "learned_one": "เรียนรู้ {{count}}",
+          "learned_other": "เรียนรู้ {{count}}",
+          "showWeek": "ดูสัปดาห์นี้",
+          "showToday": "ดูวันนี้"
+        }
       },
       "wordReplacements": {
         "title": "การแทนที่คำ",
