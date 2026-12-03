@@ -10,7 +10,9 @@
 //! - **Word replacements.** "When you hear `from`, write `to`", whole words,
 //!   case-insensitive unless `match_case`. A trailing `s` after a match is
 //!   carried onto the replacement ("Catapults" → "Katapults"); a trailing
-//!   `'s` stays in the text as it is.
+//!   `'s` stays in the text as it is. An empty `to` deletes the words, and
+//!   one of the spaces around them goes too ("it is basically done" →
+//!   "it is done"). An empty or blank `from` matches nothing.
 //!
 //! On overlap a replacement beats a Custom Word (so "Maine → main" has the
 //! last word over a Custom Word "Maine"), then the longest match wins.
@@ -241,6 +243,19 @@ fn word_runs(s: &str) -> Vec<(usize, usize)> {
     runs
 }
 
+/// The span a deletion removes: the match and the spaces after it, or, when
+/// none follow (end of text, punctuation), the spaces before it. So
+/// "it is basically done" → "it is done" and "done basically." → "done.".
+fn deletion_span(text: &str, start: usize, end: usize) -> (usize, usize) {
+    let is_space = |c: char| c == ' ' || c == '\t';
+    let after = text[end..].len() - text[end..].trim_start_matches(is_space).len();
+    if after > 0 {
+        return (start, end + after);
+    }
+    let before = text[..start].len() - text[..start].trim_end_matches(is_space).len();
+    (start - before, end)
+}
+
 /// What may join the pieces of one spoken term: a run of spaces on one line,
 /// or one connector with no spaces ("ux/ui", "work-os", "o'neil").
 fn joins_a_term(between: &str) -> bool {
@@ -407,7 +422,12 @@ impl Replacer {
             let sentence_start = at_sentence_start(text, start);
             match hit.source {
                 Source::Replacement => {
-                    let mut out = sentence_cased(&self.rules[hit.index].to, sentence_start);
+                    let to = &self.rules[hit.index].to;
+                    if to.trim().is_empty() {
+                        // Deleted, with any carried `s`.
+                        return String::new();
+                    }
+                    let mut out = sentence_cased(to, sentence_start);
                     out.extend(hit.suffix);
                     out
                 }
@@ -469,6 +489,11 @@ impl Replacer {
                         _ => return,
                     }
                 }
+                let (start, end) = if rule.to.trim().is_empty() {
+                    deletion_span(text, start, end)
+                } else {
+                    (start, end)
+                };
                 candidates.push(Candidate {
                     rank: (Source::Replacement, std::cmp::Reverse(rule.len), index),
                     start,
@@ -713,6 +738,28 @@ mod tests {
         assert_eq!(fix(&r, "catapult’s"), "Katapult’s");
         // Only one `s`, and only at the end of a word.
         assert_eq!(fix(&r, "catapultss catapulted"), "catapultss catapulted");
+    }
+
+    #[test]
+    fn an_empty_replacement_deletes_the_words_and_one_space() {
+        let r = rules(&[("basically", ""), ("you know", " ")]);
+        assert_eq!(fix(&r, "it is basically done"), "it is done");
+        assert_eq!(fix(&r, "done basically."), "done.");
+        assert_eq!(fix(&r, "Basically it works"), "it works");
+        assert_eq!(fix(&r, "it is you know fine"), "it is fine");
+        // Only spaces collapse; punctuation around the words stays.
+        assert_eq!(fix(&r, "it is, you know, fine"), "it is,, fine");
+        assert_eq!(fix(&r, "basically"), "");
+        // Whole words only, and a carried `s` goes with the word.
+        assert_eq!(fix(&r, "basicallyness stays"), "basicallyness stays");
+        assert_eq!(fix(&r, "two basicallys here"), "two here");
+    }
+
+    #[test]
+    fn a_blank_from_matches_nothing() {
+        let r = rules(&[("", "x"), ("   ", "y"), ("\t", "z")]);
+        assert!(r.is_empty());
+        assert_eq!(fix(&r, "a b\tc"), "a b\tc");
     }
 
     #[test]
