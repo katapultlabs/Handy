@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "Dikte berikutnya",
           "focus_change": "Perubahan fokus",
-          "idle": "Tidak aktif (5 dtk)"
+          "idle": "Tidak aktif (30 dtk)"
         },
         "replay": "Putar ulang",
         "captureOutcomes": {

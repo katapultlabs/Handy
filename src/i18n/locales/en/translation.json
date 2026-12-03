@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "Next dictation",
           "focus_change": "Focus change",
-          "idle": "Idle (5 s)"
+          "idle": "Idle (30 s)"
         },
         "replay": "Replay",
         "captureOutcomes": {

@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "Příštím diktování",
           "focus_change": "Změně fokusu",
-          "idle": "Nečinnosti (5 s)"
+          "idle": "Nečinnosti (30 s)"
         },
         "replay": "Přehrát",
         "captureOutcomes": {

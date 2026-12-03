@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "การบอกให้พิมพ์ครั้งถัดไป",
           "focus_change": "เปลี่ยนโฟกัส",
-          "idle": "ไม่มีการใช้งาน (5 วินาที)"
+          "idle": "ไม่มีการใช้งาน (30 วินาที)"
         },
         "replay": "เล่นซ้ำ",
         "captureOutcomes": {

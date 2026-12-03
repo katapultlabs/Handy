@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "次のディクテーション",
           "focus_change": "フォーカスの変更",
-          "idle": "アイドル(5秒)"
+          "idle": "アイドル(30秒)"
         },
         "replay": "再生",
         "captureOutcomes": {

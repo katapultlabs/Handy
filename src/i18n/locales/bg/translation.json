@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "Следващо диктуване",
           "focus_change": "Смяна на фокуса",
-          "idle": "Бездействие (5 с)"
+          "idle": "Бездействие (30 с)"
         },
         "replay": "Възпроизведи",
         "captureOutcomes": {

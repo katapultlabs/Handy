@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "Proper dictat",
           "focus_change": "Canvi de focus",
-          "idle": "Inactivitat (5 s)"
+          "idle": "Inactivitat (30 s)"
         },
         "replay": "Reprodueix",
         "captureOutcomes": {

@@ -179,8 +179,10 @@ pub enum Close {
     Saved,
     /// Capture read the field once more when the next dictation started.
     NextDictation,
-    /// Anything else: capture's idle window, focus leaving the field, the
-    /// field cleared, or a machine guess. The text may be mid-edit.
+    /// Capture saw the text stand still for [`STABLE_CLOSE_MS`].
+    Stable,
+    /// Anything else: the field cleared, the anchor expiring, or a machine
+    /// guess. The text may be mid-edit.
     #[default]
     Unknown,
 }
@@ -188,7 +190,16 @@ pub enum Close {
 impl Close {
     /// The read is the text the person meant to leave.
     pub fn is_final(self) -> bool {
-        matches!(self, Self::Saved | Self::NextDictation)
+        matches!(self, Self::Saved | Self::NextDictation | Self::Stable)
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Saved => "saved",
+            Self::NextDictation => "next_dictation",
+            Self::Stable => "stable",
+            Self::Unknown => "unknown",
+        }
     }
 }
 
@@ -1074,6 +1085,359 @@ pub fn changed_pairs(original: &str, corrected: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+// ---------------------------------------------------------------------------
+// Observation: rules on the whole reading (learning review, section 3.2)
+// ---------------------------------------------------------------------------
+
+/// Text that stood still this long closes a capture as final
+/// ([`Close::Stable`]).
+pub const STABLE_CLOSE_MS: u64 = 30_000;
+/// The last change came less than this before the close: the person may
+/// still be typing.
+pub const STILL_TYPING_MS: u64 = 1_000;
+/// A capture that changes more runs than this is a rewrite.
+const SCOPE_MAX_RUNS: usize = 2;
+/// A capture with two or more runs that changes more than this share of
+/// the words is a rewrite.
+const SCOPE_MAX_SHARE: f64 = 0.3;
+
+/// Where the caret was when a snapshot was read, relative to the snapshot's
+/// text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Caret {
+    /// Not read (a replay). The judge takes the end of the last change.
+    Unknown,
+    /// Read, and not inside the pasted span.
+    Outside,
+    /// Read: a character index into the snapshot's text.
+    At(usize),
+}
+
+/// One read of the pasted span while capture watched it. Snapshots live in
+/// memory only; they never reach disk or the log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    /// Milliseconds since the paste.
+    pub at_ms: u64,
+    /// The pasted span as read, aligned and trimmed.
+    pub text: String,
+    pub caret: Caret,
+}
+
+/// The reads of one capture, oldest first. The last snapshot is the text
+/// judged.
+#[derive(Debug, Clone, Copy)]
+pub struct Trajectory<'a> {
+    pub snapshots: &'a [Snapshot],
+    /// When the anchor closed, in milliseconds since the paste.
+    pub close_at_ms: u64,
+    /// No older snapshot was dropped: the first one follows the paste.
+    pub from_paste: bool,
+}
+
+/// One rule on the whole observation, as the correction lab shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleCheck {
+    /// "final", "scope", "still_typing", "in_progress", or "bulk".
+    pub rule: &'static str,
+    /// The rule found what it looks for.
+    pub fired: bool,
+    /// Machine code of the outcome.
+    pub reason: &'static str,
+    /// English debug text.
+    pub detail: String,
+}
+
+/// What [`judge`] found in one observation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judgement {
+    /// The text judged: the last snapshot, or the corrected text given.
+    pub corrected: String,
+    /// Every changed run, its gates and decision, after the rules below.
+    pub traces: Vec<RunTrace>,
+    /// The rules on the whole observation. Empty unless the source is
+    /// capture.
+    pub rules: Vec<RuleCheck>,
+}
+
+fn char_vec(s: &str) -> Vec<char> {
+    s.chars().collect()
+}
+
+/// The end, in `new`, of what changed from `old` to `new`: where a typing
+/// caret stands after that change. `None` when nothing changed.
+fn change_end(old: &str, new: &str) -> Option<usize> {
+    let (old, new) = (char_vec(old), char_vec(new));
+    if old == new {
+        return None;
+    }
+    let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let max_suffix = old.len().min(new.len()) - prefix;
+    let suffix = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take(max_suffix)
+        .take_while(|(a, b)| a == b)
+        .count();
+    Some(new.len() - suffix)
+}
+
+/// The word the caret stands in, or at the end of, lowercased. `None` when
+/// the caret stands before a word or between words.
+fn word_at_caret(text: &str, caret: usize) -> Option<String> {
+    let chars = char_vec(text);
+    if caret == 0 || caret > chars.len() || !chars[caret - 1].is_alphanumeric() {
+        return None;
+    }
+    let start = (0..caret)
+        .rev()
+        .take_while(|&i| chars[i].is_alphanumeric())
+        .last()?;
+    let end = (caret..chars.len())
+        .take_while(|&i| chars[i].is_alphanumeric())
+        .last()
+        .map_or(caret, |i| i + 1);
+    Some(chars[start..end].iter().collect::<String>().to_lowercase())
+}
+
+/// How many words a step from `old` to `new` wrote: the new side of every
+/// changed run. Removed words do not count: selecting a phrase and typing
+/// over it removes two words in one step and writes one letter.
+fn words_written(old: &str, new: &str) -> usize {
+    diff_runs(old, new)
+        .iter()
+        .filter(|(kind, _)| *kind != RunKind::Delete)
+        .map(|(_, run)| run.right.split_whitespace().count())
+        .sum()
+}
+
+/// The rules on the whole observation, and the word the caret still stands
+/// on at the close, if any.
+fn reading_rules(
+    original: &str,
+    corrected: &str,
+    trajectory: Option<&Trajectory>,
+    close: Close,
+) -> (Vec<RuleCheck>, Option<String>) {
+    let mut rules = vec![RuleCheck {
+        rule: "final",
+        fired: !close.is_final(),
+        reason: if close.is_final() {
+            close.code()
+        } else {
+            "not_final"
+        },
+        detail: if close.is_final() {
+            format!("closed by {}: the text the person left", close.code())
+        } else {
+            "no next dictation and no 30 s of still text: maybe mid-edit".to_string()
+        },
+    }];
+
+    // Scope: a rewrite is not a list of corrections.
+    let runs = diff_runs(original, corrected);
+    let total = original.split_whitespace().count().max(1);
+    let changed: usize = runs
+        .iter()
+        .map(|(_, run)| {
+            run.wrong
+                .split_whitespace()
+                .count()
+                .max(run.right.split_whitespace().count())
+        })
+        .sum();
+    let share = changed as f64 / total as f64;
+    let rewrite = runs.len() > SCOPE_MAX_RUNS || (runs.len() >= 2 && share > SCOPE_MAX_SHARE);
+    rules.push(RuleCheck {
+        rule: "scope",
+        fired: rewrite,
+        reason: if rewrite { "rewrite" } else { "ok" },
+        detail: format!(
+            "{} changed run(s), {changed} of {total} words ({:.0}%)",
+            runs.len(),
+            share * 100.0
+        ),
+    });
+
+    let Some(trajectory) = trajectory.filter(|t| !t.snapshots.is_empty()) else {
+        return (rules, None);
+    };
+    let snaps = trajectory.snapshots;
+    let last = snaps.len() - 1;
+    // The reads at the end that already showed the final text.
+    let first_final = (0..=last)
+        .rev()
+        .take_while(|&i| snaps[i].text == snaps[last].text)
+        .last()
+        .unwrap_or(last);
+    // The state just before the final text, when it is known.
+    let before_final: Option<&str> = if first_final > 0 {
+        Some(snaps[first_final - 1].text.as_str())
+    } else if trajectory.from_paste {
+        Some(original)
+    } else {
+        None
+    };
+
+    // Still typing: the final text was first read less than a second before
+    // the close. A read lags its change, so this errs toward "still typing".
+    let since = trajectory
+        .close_at_ms
+        .saturating_sub(snaps[first_final].at_ms);
+    let typing = since < STILL_TYPING_MS;
+    rules.push(RuleCheck {
+        rule: "still_typing",
+        fired: typing,
+        reason: if typing { "still_typing" } else { "ok" },
+        detail: format!("the final text was first read {since} ms before the close"),
+    });
+
+    // In progress: the caret still stands on a word the edit wrote. A
+    // half-typed name ("Verc") left there when the next dictation starts
+    // looks final by every other test. `judge` decides per pair whether the
+    // word belongs to its target.
+    let caret = match snaps[last].caret {
+        Caret::At(at) => Some(at),
+        Caret::Outside => None,
+        Caret::Unknown => before_final.and_then(|old| change_end(old, &snaps[last].text)),
+    };
+    let word = caret.and_then(|at| word_at_caret(&snaps[last].text, at));
+    rules.push(RuleCheck {
+        rule: "in_progress",
+        fired: false,
+        reason: "ok",
+        detail: match (&word, snaps[last].caret) {
+            (Some(word), _) => format!("the caret stands on \"{word}\""),
+            (None, Caret::Outside) => "the caret left the pasted text".to_string(),
+            (None, _) => "the caret stands between words".to_string(),
+        },
+    });
+
+    // Bulk: a step that wrote more than one word at once was not typed.
+    let mut previous = trajectory.from_paste.then_some(original);
+    let mut bulk = None;
+    for snap in snaps {
+        if let Some(old) = previous.filter(|old| *old != snap.text) {
+            let written = words_written(old, &snap.text);
+            if written > 1 {
+                bulk = Some((snap.at_ms, written));
+                break;
+            }
+        }
+        previous = Some(snap.text.as_str());
+    }
+    rules.push(RuleCheck {
+        rule: "bulk",
+        fired: bulk.is_some(),
+        reason: if bulk.is_some() { "bulk" } else { "ok" },
+        detail: match bulk {
+            Some((at, written)) => format!("{written} words written in one step at {at} ms"),
+            None => "every step wrote at most one word".to_string(),
+        },
+    });
+
+    (rules, word)
+}
+
+/// Judges one observation: the gates and decision table on the final text
+/// ([`explain_edit`]), then, for a capture, the rules on the whole reading
+/// (learning review section 3.2). Pure: no store, no clock, no system call.
+///
+/// - **Final**: only a final close (`Saved`, `NextDictation`, `Stable`) may
+///   act at the first sighting.
+/// - **Still typing**: the final text was first read less than
+///   [`STILL_TYPING_MS`] before the close: hold at most.
+/// - **In progress**: the caret still stands on a word of the pair's
+///   target at the close: hold at most.
+/// - **Bulk**: one step wrote more than one word (a paste, a program):
+///   hold at most.
+/// - **Scope**: more than two changed runs, or two runs over 30% of the
+///   words: a rewrite. Only `Known` or `Name` targets survive, held.
+///
+/// "Hold at most" turns `Act` into `Hold`. A `HoldAsk` stays as it is, so a
+/// repeat still asks instead of acting.
+pub fn judge(
+    original: &str,
+    corrected: &str,
+    trajectory: Option<&Trajectory>,
+    ctx: &LearnContext,
+) -> Judgement {
+    let corrected = trajectory
+        .and_then(|t| t.snapshots.last())
+        .map_or(corrected, |snap| snap.text.as_str())
+        .to_string();
+    let mut traces = explain_edit(original, &corrected, ctx);
+    if ctx.source != Source::Capture {
+        return Judgement {
+            corrected,
+            traces,
+            rules: Vec::new(),
+        };
+    }
+    let (mut rules, caret_word) = reading_rules(original, &corrected, trajectory, ctx.close);
+    let fired = |name: &str| rules.iter().any(|r| r.rule == name && r.fired);
+    let rewrite = fired("scope");
+    let caps: Vec<&'static str> = ["final", "still_typing", "bulk", "scope"]
+        .into_iter()
+        .filter(|name| fired(name))
+        .collect();
+    let mut in_progress = false;
+    for trace in &mut traces {
+        let Some(pair) = trace.pair.as_mut() else {
+            continue;
+        };
+        let mut caps = caps.clone();
+        let on_target = caret_word.as_ref().is_some_and(|word| {
+            pair.to
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|token| token.to_lowercase() == *word)
+        });
+        if on_target {
+            in_progress = true;
+            caps.push("in_progress");
+        }
+        if rewrite && !pair.to_class.is_term() && pair.decision != Decision::Term {
+            trace.steps.push(GateStep {
+                gate: "scope",
+                passed: false,
+                reason: "rewrite",
+                detail: "a rewrite keeps only name-like targets".to_string(),
+            });
+            trace.pair = None;
+            continue;
+        }
+        if pair.decision == Decision::Act && !caps.is_empty() {
+            for cap in &caps {
+                trace.steps.push(GateStep {
+                    gate: cap,
+                    passed: false,
+                    reason: "hold_at_most",
+                    detail: format!("{cap}: the read may not be final; hold at most"),
+                });
+            }
+            pair.decision = Decision::Hold;
+            trace.steps.push(GateStep {
+                gate: "decision",
+                passed: true,
+                reason: "hold_at_most",
+                detail: format!("hold from capture ({})", caps.join(", ")),
+            });
+        }
+    }
+    if in_progress {
+        if let Some(rule) = rules.iter_mut().find(|r| r.rule == "in_progress") {
+            rule.fired = true;
+            rule.reason = "in_progress";
+        }
+    }
+    Judgement {
+        corrected,
+        traces,
+        rules,
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -1841,5 +2205,240 @@ pub(crate) mod tests {
                 "{original} -> {corrected}"
             );
         }
+    }
+
+    // --------------------------- observation rules ---------------------------
+
+    fn snap(at_ms: u64, text: &str) -> Snapshot {
+        Snapshot {
+            at_ms,
+            text: text.to_string(),
+            caret: Caret::Unknown,
+        }
+    }
+
+    /// Typing `word` letter by letter over `heard` in `template` (`{}` marks
+    /// the spot), one read every 400 ms from 1 s after the paste.
+    fn typing(template: &str, word: &str) -> Vec<Snapshot> {
+        let chars: Vec<char> = word.chars().collect();
+        (1..=chars.len())
+            .map(|n| {
+                let partial: String = chars[..n].iter().collect();
+                snap(
+                    1_000 + 400 * (n as u64 - 1),
+                    &template.replace("{}", &partial),
+                )
+            })
+            .collect()
+    }
+
+    fn judged_reading(
+        original: &str,
+        snapshots: &[Snapshot],
+        close: Close,
+        close_after_ms: u64,
+    ) -> Judgement {
+        let spoken = en();
+        let close_at_ms = snapshots.last().map_or(0, |s| s.at_ms) + close_after_ms;
+        judge(
+            original,
+            "",
+            Some(&Trajectory {
+                snapshots,
+                close_at_ms,
+                from_paste: true,
+            }),
+            &LearnContext {
+                spoken: &spoken,
+                source: Source::Capture,
+                close,
+                ..Default::default()
+            },
+        )
+    }
+
+    fn decisions_of(judgement: &Judgement) -> Vec<(String, Decision)> {
+        judgement
+            .traces
+            .iter()
+            .filter_map(|t| t.pair.as_ref())
+            .map(|p| (p.to.clone(), p.decision))
+            .collect()
+    }
+
+    fn fired(judgement: &Judgement) -> Vec<&'static str> {
+        judgement
+            .rules
+            .iter()
+            .filter(|r| r.fired)
+            .map(|r| r.rule)
+            .collect()
+    }
+
+    const PHRASE: &str = "open the super base console";
+    const TEMPLATE: &str = "open the {} console";
+
+    #[test]
+    fn a_half_typed_name_left_at_the_next_dictation_is_held_not_learned() {
+        // The person typed "Supa", stopped, and dictated again 5 s later.
+        let snapshots = typing(TEMPLATE, "Supa");
+        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
+        assert_eq!(decisions_of(&j), [("Supa".to_string(), Decision::Hold)]);
+        assert_eq!(fired(&j), ["in_progress"]);
+        // Phase A judged the same read final and acted on it.
+        let spoken = en();
+        let without = judge(
+            PHRASE,
+            "open the Supa console",
+            None,
+            &LearnContext {
+                spoken: &spoken,
+                source: Source::Capture,
+                close: Close::NextDictation,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            decisions_of(&without),
+            [("Supa".to_string(), Decision::Act)]
+        );
+    }
+
+    #[test]
+    fn a_finished_fix_acts_once_the_caret_moved_on() {
+        let mut snapshots = typing(TEMPLATE, "Supabase");
+        // The caret went to the end of the text before the next dictation.
+        let end = snapshots.last().unwrap().text.chars().count();
+        snapshots.last_mut().unwrap().caret = Caret::At(end);
+        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
+        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Act)]);
+        assert!(fired(&j).is_empty(), "{:?}", j.rules);
+        // Out of the pasted text altogether: the same.
+        snapshots.last_mut().unwrap().caret = Caret::Outside;
+        let j = judged_reading(PHRASE, &snapshots, Close::Stable, STABLE_CLOSE_MS);
+        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Act)]);
+        // Left on the word, it waits for a second dictation.
+        snapshots.last_mut().unwrap().caret = Caret::At("open the Supabase".len());
+        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
+        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Hold)]);
+    }
+
+    #[test]
+    fn a_change_read_just_before_the_close_is_still_typing() {
+        let mut snapshots = typing(TEMPLATE, "Supabase");
+        snapshots.last_mut().unwrap().caret = Caret::Outside;
+        let j = judged_reading(
+            PHRASE,
+            &snapshots,
+            Close::NextDictation,
+            STILL_TYPING_MS - 1,
+        );
+        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Hold)]);
+        assert_eq!(fired(&j), ["still_typing"]);
+        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, STILL_TYPING_MS);
+        assert!(fired(&j).is_empty());
+    }
+
+    #[test]
+    fn a_read_that_is_not_final_never_acts() {
+        let mut snapshots = typing(TEMPLATE, "Supabase");
+        snapshots.last_mut().unwrap().caret = Caret::Outside;
+        let j = judged_reading(PHRASE, &snapshots, Close::Unknown, 5_000);
+        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Hold)]);
+        assert_eq!(fired(&j), ["final"]);
+    }
+
+    #[test]
+    fn words_written_in_one_step_are_bulk() {
+        // Two words appear at once: a paste or a program, not typing.
+        let mut snapshots = vec![snap(1_000, "open the Supa Base console")];
+        snapshots[0].caret = Caret::Outside;
+        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
+        assert_eq!(
+            decisions_of(&j),
+            [("Supa Base".to_string(), Decision::Hold)]
+        );
+        assert_eq!(fired(&j), ["bulk"]);
+        // Typed, the same words leave states in between.
+        let mut snapshots = typing(TEMPLATE, "Supa");
+        snapshots.push(snap(3_000, "open the Supa B console"));
+        snapshots.push(snap(3_400, "open the Supa Base console"));
+        snapshots.last_mut().unwrap().caret = Caret::Outside;
+        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
+        assert_eq!(decisions_of(&j), [("Supa Base".to_string(), Decision::Act)]);
+        // One word pasted over a selection is not bulk.
+        let mut snapshots = vec![snap(1_000, "open the Supabase console")];
+        snapshots[0].caret = Caret::Outside;
+        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
+        assert!(!fired(&j).contains(&"bulk"));
+    }
+
+    #[test]
+    fn a_rewrite_keeps_only_name_like_targets_and_holds_them() {
+        let original = "the super base sync with jon went fine and the deploy was quick";
+        let corrected = "the Supabase call with Jon went well and the release was quick";
+        let mut snapshots = vec![snap(1_000, corrected)];
+        snapshots[0].caret = Caret::Outside;
+        let j = judged_reading(original, &snapshots, Close::NextDictation, 5_000);
+        assert!(fired(&j).contains(&"scope"), "{:?}", j.rules);
+        for (to, decision) in decisions_of(&j) {
+            assert!(
+                to.chars().next().unwrap().is_uppercase(),
+                "{to} survived a rewrite"
+            );
+            assert_ne!(decision, Decision::Act, "{to} acted in a rewrite");
+        }
+        // Two fixes in a long paste are not a rewrite.
+        let original = "we moved the super base tables and told jon about it after the call";
+        let corrected = "we moved the Supabase tables and told Jon about it after the call";
+        let mut snapshots = vec![snap(1_000, corrected)];
+        snapshots[0].caret = Caret::Outside;
+        let j = judged_reading(original, &snapshots, Close::NextDictation, 5_000);
+        assert!(!fired(&j).contains(&"scope"), "{:?}", j.rules);
+    }
+
+    #[test]
+    fn the_rules_apply_to_capture_only() {
+        let spoken = en();
+        let j = judge(
+            PHRASE,
+            "open the Supa console",
+            None,
+            &LearnContext {
+                spoken: &spoken,
+                source: Source::History,
+                close: Close::Saved,
+                ..Default::default()
+            },
+        );
+        assert!(j.rules.is_empty());
+        assert_eq!(decisions_of(&j), [("Supa".to_string(), Decision::Act)]);
+    }
+
+    #[test]
+    fn the_caret_helpers_find_the_word_being_typed() {
+        assert_eq!(
+            change_end("open the Ver console", "open the Verc console"),
+            Some(13)
+        );
+        assert_eq!(change_end("same", "same"), None);
+        assert_eq!(
+            word_at_caret("open the Verc console", 13).as_deref(),
+            Some("verc")
+        );
+        assert_eq!(
+            word_at_caret("open the Verc console", 11).as_deref(),
+            Some("verc")
+        );
+        assert_eq!(word_at_caret("open the Verc console", 14), None);
+        assert_eq!(word_at_caret("open the Verc console", 0), None);
+        assert_eq!(
+            words_written("open the console", "open the Supa Base console"),
+            2
+        );
+        assert_eq!(
+            words_written("open the super base console", "open the S console"),
+            1
+        );
     }
 }

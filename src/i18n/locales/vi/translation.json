@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "Lần đọc tiếp theo",
           "focus_change": "Đổi tiêu điểm",
-          "idle": "Không hoạt động (5 giây)"
+          "idle": "Không hoạt động (30 giây)"
         },
         "replay": "Phát lại",
         "captureOutcomes": {

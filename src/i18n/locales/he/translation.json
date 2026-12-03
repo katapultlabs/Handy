@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "ההכתבה הבאה",
           "focus_change": "שינוי מיקוד",
-          "idle": "חוסר פעילות (5 שנ׳)"
+          "idle": "חוסר פעילות (30 שנ׳)"
         },
         "replay": "הפעלה חוזרת",
         "captureOutcomes": {

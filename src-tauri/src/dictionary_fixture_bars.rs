@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::correction_notices::CorrectionNoticeKind;
+use crate::dictionary::explain_edit;
 use serde::Deserialize;
 
 #[derive(Deserialize)]

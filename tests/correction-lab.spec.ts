@@ -125,7 +125,7 @@ test("a new dictation changes the id; capture replays its snapshots", async ({
 
   await page.getByRole("button", { name: "Add snapshot" }).click();
   await expect(page.getByText("Snapshots: 1")).toBeVisible();
-  await page.getByRole("radio", { name: "Idle (5 s)" }).click();
+  await page.getByRole("radio", { name: "Idle (30 s)" }).click();
   await page.getByRole("button", { name: "Replay" }).click();
   expect(await lastPayload(page, "bench_capture")).toEqual({
     snapshots: ["we shipped the Katapult build today"],
@@ -136,6 +136,11 @@ test("a new dictation changes the id; capture replays its snapshots", async ({
   });
   await expect(page.getByTestId("capture-replay")).toContainText(
     "Learned when the anchor closed",
+  );
+  // The rules on the whole reading show, and the one that held the pair
+  // says why.
+  await expect(page.getByTestId("observation-rules")).toContainText(
+    "in_progress",
   );
 
   await page.getByRole("button", { name: "Reset", exact: true }).click();

@@ -24,8 +24,8 @@
 
 use crate::correction_notices::NoticeRequest;
 use crate::dictionary::{
-    classify_pair, explain_edit, Close, Decision, FromClass, LearnContext, LearnedPair, RunTrace,
-    Source, ToClass, Verdict,
+    classify_pair, judge, Close, Decision, FromClass, LearnContext, LearnedPair, RuleCheck,
+    RunTrace, Source, ToClass, Trajectory, Verdict,
 };
 use crate::settings::{AppSettings, WordReplacement};
 use anyhow::{anyhow, Result};
@@ -54,8 +54,6 @@ const ASK_EXPIRES_SECS: i64 = 30 * 24 * 60 * 60;
 const HOLD_EXPIRES_SECS: i64 = 60 * 24 * 60 * 60;
 /// Fuzzy alone asks about a heard word only after this many dictations.
 const FUZZY_ASK_AFTER: usize = 3;
-/// Capture reads a noisy window: learn at most this many pairs per edit.
-const MAX_CAPTURE_PAIRS: usize = 3;
 
 /// One learned pair, as the frontend sees it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
@@ -442,6 +440,9 @@ pub(crate) struct Outcome {
     /// Every changed run of the edit and each gate and decision step it
     /// went through. Read only by the correction lab.
     pub traces: Vec<RunTrace>,
+    /// The rules on the whole observation (capture only). Read only by the
+    /// correction lab.
+    pub rules: Vec<RuleCheck>,
 }
 
 /// How a confirmation scopes its rule.
@@ -491,6 +492,57 @@ pub(crate) fn observe_edit_as(
     dictation: &str,
     now: i64,
 ) -> Result<Outcome> {
+    observe_reading(
+        conn, settings, original, corrected, None, source, language, close, dictation, now,
+    )
+}
+
+/// Learns from what capture read of one paste: the snapshots it kept and
+/// how the anchor closed. The last snapshot is the text judged.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn observe_capture(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    original: &str,
+    trajectory: &Trajectory,
+    language: Option<&str>,
+    close: Close,
+    dictation: &str,
+    now: i64,
+) -> Result<Outcome> {
+    let corrected = trajectory
+        .snapshots
+        .last()
+        .map_or(original, |snap| snap.text.as_str());
+    observe_reading(
+        conn,
+        settings,
+        original,
+        corrected,
+        Some(trajectory),
+        "capture",
+        language,
+        close,
+        dictation,
+        now,
+    )
+}
+
+/// The one learning path: [`judge`] the observation (pure), then apply its
+/// decisions to the store and the settings.
+#[allow(clippy::too_many_arguments)]
+fn observe_reading(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    original: &str,
+    corrected: &str,
+    trajectory: Option<&Trajectory>,
+    source: &str,
+    language: Option<&str>,
+    close: Close,
+    dictation: &str,
+    now: i64,
+) -> Result<Outcome> {
     expire_waiting(conn, now)?;
     let mut outcome = Outcome::default();
     let spoken = settings.spoken_languages.clone();
@@ -508,6 +560,8 @@ pub(crate) fn observe_edit_as(
             _ => close,
         },
     };
+    let judgement = judge(original, corrected, trajectory, &ctx);
+    let corrected = judgement.corrected.as_str();
 
     // A rule's output changed back to what was heard is evidence against
     // the rule, never a new pair to learn the other way round.
@@ -518,11 +572,23 @@ pub(crate) fn observe_edit_as(
     };
 
     count(conn, now, &format!("judged_{source}"), 1)?;
+    if kind == Source::Capture {
+        count(conn, now, &format!("close_{}", ctx.close.code()), 1)?;
+    }
     let mut pairs = Vec::new();
-    outcome.traces = explain_edit(original, corrected, &ctx);
+    outcome.traces = judgement.traces;
+    outcome.rules = judgement.rules;
     for trace in &outcome.traces {
         match &trace.pair {
-            Some(pair) => pairs.push(pair.clone()),
+            Some(pair) => {
+                // Each rule on the whole reading that held an act back.
+                for step in &trace.steps {
+                    if step.reason == "hold_at_most" && step.gate != "decision" {
+                        count(conn, now, &format!("capped_{}", step.gate), 1)?;
+                    }
+                }
+                pairs.push(pair.clone());
+            }
             None => {
                 // Pure insertions and deletions are edits, not corrections:
                 // no drop to count.
@@ -550,11 +616,6 @@ pub(crate) fn observe_edit_as(
         }
         !undoes_a_rule && !undoes_a_demoted_rule
     });
-    if source == "capture" && pairs.len() > MAX_CAPTURE_PAIRS {
-        for pair in pairs.drain(MAX_CAPTURE_PAIRS..) {
-            outcome.set_aside.push((pair, "capture_limit"));
-        }
-    }
     for (_, why) in &outcome.set_aside {
         count(conn, now, &format!("drop_{why}"), 1)?;
     }
@@ -1460,6 +1521,30 @@ impl DictionaryManager {
     /// Every pair, newest change first.
     pub fn list(&self) -> Result<Vec<DictionaryRow>> {
         list_rows(&self.conn()?)
+    }
+
+    /// Learns from what capture read of one paste (see [`observe_capture`]).
+    /// Never called from the paste path.
+    pub fn learn_from_capture(
+        &self,
+        original: &str,
+        trajectory: &Trajectory,
+        language: Option<&str>,
+        close: Close,
+    ) -> Result<LearnReport> {
+        let dictation = dictation_id(original);
+        self.mutate(|conn, settings| {
+            observe_capture(
+                conn,
+                settings,
+                original,
+                trajectory,
+                language,
+                close,
+                &dictation,
+                now(),
+            )
+        })
     }
 
     /// Learns from an edit to pasted text. Never called from the paste path.

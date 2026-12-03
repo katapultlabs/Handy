@@ -1099,7 +1099,7 @@
         "closeReasons": {
           "next_dictation": "अगले डिक्टेशन पर",
           "focus_change": "फ़ोकस बदलने पर",
-          "idle": "निष्क्रियता (5 सेकंड)"
+          "idle": "निष्क्रियता (30 सेकंड)"
         },
         "replay": "रीप्ले",
         "captureOutcomes": {
