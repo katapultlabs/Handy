@@ -79,6 +79,9 @@ fn active_cell() -> &'static RwLock<Arc<DictionaryMatcher>> {
 }
 
 /// Matcher that applies now. One `Arc` clone; safe to call on the paste path.
+// The paste path no longer reads this snapshot; the learner rewrite (plan
+// step 2.2) removes it.
+#[allow(dead_code)]
 pub fn active_entries() -> Arc<DictionaryMatcher> {
     match active_cell().read() {
         Ok(guard) => guard.clone(),

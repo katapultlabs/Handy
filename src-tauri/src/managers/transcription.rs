@@ -1,4 +1,5 @@
 use crate::audio_toolkit::chunking;
+use crate::audio_toolkit::replacements::{ReplacementRule, Replacer};
 use crate::audio_toolkit::{
     apply_custom_words, detect_output_language, normalize_transcription_output,
     remove_filler_words, OutputLanguageEvidence,
@@ -1663,10 +1664,23 @@ fn with_model_detected_language(
 /// stream), which would warn on every run; fuzzy correction runs instead.
 fn vocabulary_for_model(biased: bool, custom_words: &[String]) -> Vec<String> {
     if biased {
-        custom_words.to_vec()
+        // No usage is recorded yet (the learner's `usage` table brings it),
+        // so this is list order.
+        by_recent_use(custom_words, |_| None)
     } else {
         Vec::new()
     }
+}
+
+/// `words` with the most recently used first. A prompt model drops terms
+/// from the end of the list when over its budget, so the stale end goes
+/// first. Words never used keep their list order, after the used ones.
+fn by_recent_use(words: &[String], last_used: impl Fn(&str) -> Option<u64>) -> Vec<String> {
+    let mut ordered: Vec<(Option<u64>, &String)> =
+        words.iter().map(|word| (last_used(word), word)).collect();
+    // Stable: equal keys keep list order.
+    ordered.sort_by_key(|(used, _)| std::cmp::Reverse(*used));
+    ordered.into_iter().map(|(_, word)| word.clone()).collect()
 }
 
 /// Whether `text` is the custom words read back instead of a transcript. A
@@ -1733,6 +1747,23 @@ fn transcribe_cpp_run_plan(
     }
 }
 
+/// The exact tier of word correction for the current settings: Custom Words
+/// by fold, then the word replacements. Cheap to build, so built per use.
+pub(crate) fn word_corrections(settings: &AppSettings) -> Replacer {
+    Replacer::new(
+        settings.custom_words.iter().map(String::as_str),
+        settings
+            .word_replacements
+            .iter()
+            .map(|rule| ReplacementRule {
+                from: &rule.from,
+                to: &rule.to,
+                language: rule.language.as_deref(),
+                match_case: rule.match_case,
+            }),
+    )
+}
+
 fn post_process_transcription_text(
     raw: String,
     settings: &AppSettings,
@@ -1777,30 +1808,21 @@ fn post_process_transcription_text(
         } else {
             raw
         };
-        // Deterministic dictionary replacements (experimental) run AFTER the
-        // fuzzy custom-words pass. An exact entry always has the last word,
-        // so the fuzzy matcher can never undo a deterministic fix. Example:
-        // Custom Word "Maine" vs Dictionary "Maine -> main".
-        // Entries come from the in-memory snapshot the store keeps current.
-        // No database read on the paste path: one Arc clone.
-        let corrected = if settings.experimental_enabled && settings.dictionary_enabled {
-            let entries = crate::dictionary_store::active_entries();
-            if entries.is_empty() {
-                corrected
-            } else {
-                // Entries for one language apply only to text in it. Without
-                // other evidence, ask the text itself, but only when that can
-                // change the outcome. Still unknown: every entry applies.
-                let language = output_language.language().map(str::to_owned).or_else(|| {
-                    entries
-                        .has_language_rules()
-                        .then(|| detect_output_language(&corrected, supported_languages))
-                        .flatten()
-                });
-                entries.apply_in(&corrected, language.as_deref())
-            }
-        } else {
-            corrected
+        // The exact tier runs after fuzzy correction, on every engine, so an
+        // exact rule always has the last word: a replacement "Maine -> main"
+        // beats a Custom Word "Maine", and fuzzy can't undo a stored fix.
+        let corrected = {
+            let replacer = word_corrections(settings);
+            // A replacement tagged with a language applies only to text in
+            // it. Without other evidence, ask the text itself, but only when
+            // that can change the outcome. Still unknown: every rule applies.
+            let language = output_language.language().map(str::to_owned).or_else(|| {
+                replacer
+                    .has_language_rules()
+                    .then(|| detect_output_language(&corrected, supported_languages))
+                    .flatten()
+            });
+            replacer.apply(&corrected, language.as_deref())
         };
 
         let without_fillers = remove_filler_words(
@@ -2486,10 +2508,11 @@ mod tests {
     fn fuzzy_correction_is_skipped_exactly_when_the_words_prompted_the_decode() {
         let settings = AppSettings {
             selected_language: "en".to_string(),
-            custom_words: vec!["Handy".to_string()],
+            custom_words: vec!["Katapult".to_string()],
             ..Default::default()
         };
-        let text = "i use handy every day";
+        // Fuzzy-close but not fold-equal, so only fuzzy correction fixes it.
+        let text = "i use catapult every day";
 
         // A prompt model got the term: leave its output alone.
         let setup = run_setup(
@@ -2499,8 +2522,8 @@ mod tests {
             Decode::Batch,
         );
         assert_eq!(setup.bias, Bias::Prompt);
-        assert_eq!(setup.run_options.vocabulary, ["Handy"]);
-        assert_eq!(finished(setup, text, &settings), "i use handy every day");
+        assert_eq!(setup.run_options.vocabulary, ["Katapult"]);
+        assert_eq!(finished(setup, text, &settings), "i use catapult every day");
 
         // Parakeet's boost can't start a term: the term is still sent, and
         // fuzzy correction still runs.
@@ -2511,8 +2534,8 @@ mod tests {
             Decode::Batch,
         );
         assert_eq!(setup.bias, Bias::Boost);
-        assert_eq!(setup.run_options.vocabulary, ["Handy"]);
-        assert_eq!(finished(setup, text, &settings), "i use Handy every day");
+        assert_eq!(setup.run_options.vocabulary, ["Katapult"]);
+        assert_eq!(finished(setup, text, &settings), "i use Katapult every day");
 
         // No Feature::Vocabulary: nothing sent, fuzzy correction runs.
         let setup = run_setup(
@@ -2523,7 +2546,7 @@ mod tests {
         );
         assert_eq!(setup.bias, Bias::None);
         assert!(setup.run_options.vocabulary.is_empty());
-        assert_eq!(finished(setup, text, &settings), "i use Handy every day");
+        assert_eq!(finished(setup, text, &settings), "i use Katapult every day");
 
         // A prompt model with no custom words prompts nothing.
         let none = AppSettings {
@@ -2587,7 +2610,7 @@ mod tests {
     fn a_stream_sends_no_vocabulary_so_fuzzy_correction_runs() {
         let settings = AppSettings {
             selected_language: "en".to_string(),
-            custom_words: vec!["Handy".to_string()],
+            custom_words: vec!["Katapult".to_string()],
             ..Default::default()
         };
         // Streaming Parakeet reports Feature::Vocabulary, but its streaming
@@ -2596,13 +2619,117 @@ mod tests {
         let setup = run_setup(&info, &settings, english(), Decode::Stream);
         assert!(setup.run_options.vocabulary.is_empty());
         assert_eq!(
-            finished(setup, "i use handy every day", &settings),
-            "i use Handy every day"
+            finished(setup, "i use catapult every day", &settings),
+            "i use Katapult every day"
         );
 
         // A batch run of the same model still gets the terms.
         let setup = run_setup(&info, &settings, english(), Decode::Batch);
-        assert_eq!(setup.run_options.vocabulary, ["Handy"]);
+        assert_eq!(setup.run_options.vocabulary, ["Katapult"]);
+    }
+
+    #[test]
+    fn the_exact_tier_runs_on_every_engine_without_the_experimental_gate() {
+        let settings = AppSettings {
+            selected_language: "en".to_string(),
+            custom_words: vec!["WorkOS".to_string(), "Katapult".to_string()],
+            word_replacements: vec![crate::settings::WordReplacement {
+                from: "catapult".to_string(),
+                to: "Katapult".to_string(),
+                language: None,
+                match_case: false,
+            }],
+            experimental_enabled: false,
+            dictionary_enabled: false,
+            ..Default::default()
+        };
+        let text = "catapult moved auth to work os";
+        let expected = "Katapult moved auth to WorkOS";
+        // A prompt model (fuzzy skipped), Parakeet, and a model without
+        // vocabulary all get the exact tier.
+        for info in [
+            loaded("whisper", true, false),
+            loaded("parakeet", true, false),
+            loaded("canary", false, false),
+        ] {
+            let setup = run_setup(&info, &settings, english(), Decode::Batch);
+            assert_eq!(finished(setup, text, &settings), expected, "{}", info.arch);
+        }
+        // And a stream.
+        let setup = run_setup(
+            &loaded("parakeet", true, true),
+            &settings,
+            english(),
+            Decode::Stream,
+        );
+        assert_eq!(finished(setup, text, &settings), expected);
+    }
+
+    #[test]
+    fn an_exact_replacement_has_the_last_word_over_fuzzy_correction() {
+        let settings = AppSettings {
+            selected_language: "en".to_string(),
+            custom_words: vec!["Maine".to_string()],
+            word_replacements: vec![crate::settings::WordReplacement {
+                from: "Maine".to_string(),
+                to: "main".to_string(),
+                language: None,
+                match_case: false,
+            }],
+            ..Default::default()
+        };
+        let setup = run_setup(
+            &loaded("canary", false, false),
+            &settings,
+            english(),
+            Decode::Batch,
+        );
+        assert_eq!(
+            finished(setup, "merge it to maine today", &settings),
+            "merge it to main today"
+        );
+    }
+
+    #[test]
+    fn language_tagged_replacements_follow_the_output_language() {
+        let rule = |language: &str| crate::settings::WordReplacement {
+            from: "con".to_string(),
+            to: "Kahn".to_string(),
+            language: Some(language.to_string()),
+            match_case: false,
+        };
+        let settings = AppSettings {
+            word_replacements: vec![rule("en")],
+            ..Default::default()
+        };
+        let english = OutputLanguageEvidence::UserSelected("en".to_string());
+        let spanish = OutputLanguageEvidence::UserSelected("es".to_string());
+        let run = |text: &str, evidence: &OutputLanguageEvidence| {
+            post_process_transcription_text(text.to_string(), &settings, false, evidence, &[])
+        };
+        assert_eq!(run("call con today", &english), "call Kahn today");
+        assert_eq!(run("voy con ella", &spanish), "voy con ella");
+        // Unknown language, and no languages to detect among: apply all.
+        assert_eq!(
+            run("call con today", &OutputLanguageEvidence::Unknown),
+            "call Kahn today"
+        );
+    }
+
+    #[test]
+    fn vocabulary_puts_the_most_recently_used_words_first() {
+        let words = ["Alpha", "Beta", "Gamma", "Delta"].map(String::from);
+        // No usage: list order.
+        assert_eq!(by_recent_use(&words, |_| None), words);
+        let used = |word: &str| match word {
+            "Gamma" => Some(30),
+            "Beta" => Some(10),
+            _ => None,
+        };
+        assert_eq!(
+            by_recent_use(&words, used),
+            ["Gamma", "Beta", "Alpha", "Delta"]
+        );
     }
 
     #[test]

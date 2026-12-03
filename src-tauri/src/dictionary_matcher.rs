@@ -2,6 +2,11 @@
 //!
 //! Automatic rules require nearby context; explicit rules apply everywhere.
 //! No database, phonetics, model calls, or pattern compilation run in `apply`.
+// The paste path now runs `audio_toolkit::replacements`. The store still
+// builds this snapshot and the learner's tests use it; the learner rewrite
+// (plan step 2.2) deletes this file.
+#![allow(dead_code)]
+
 use crate::audio_toolkit::replacements::{
     at_sentence_start, boundaries_ok, claim, scan, splice, Candidate, FoldedText,
     MAX_TRANSCRIPT_BYTES,

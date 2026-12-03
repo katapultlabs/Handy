@@ -330,6 +330,9 @@ impl TranscriptionJobManager {
             &self.app,
             &text,
             entry.post_process_requested,
+            language
+                .as_ref()
+                .and_then(|decision| decision.language.as_deref()),
         ));
         // Post-processing can take a while; a cancel during it still wins.
         if cancelled.load(Ordering::Acquire) {

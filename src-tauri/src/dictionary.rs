@@ -74,6 +74,8 @@ fn case_pattern(s: &str) -> CasePattern {
 }
 
 /// Render the replacement for one match.
+// Only the old DictionaryMatcher uses it; see dictionary_matcher.rs.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn render_replacement(
     matched: &str,
     entry: &DictionaryEntry,

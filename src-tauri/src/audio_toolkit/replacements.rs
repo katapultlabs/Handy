@@ -101,6 +101,8 @@ fn end_boundary_ok(text: &str, end: usize, pattern: &str) -> bool {
 
 /// True when the match at `[start, end)` (original byte offsets) sits on word
 /// boundaries where the pattern requires them.
+// Used by the old DictionaryMatcher until the learner rewrite removes it.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn boundaries_ok(text: &str, start: usize, end: usize, pattern: &str) -> bool {
     start_boundary_ok(text, start, pattern) && end_boundary_ok(text, end, pattern)
 }
