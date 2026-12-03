@@ -3,7 +3,7 @@
 //! Rules are edited in Settings (`word_replacements`, `custom_words`); these
 //! commands only list the learner's pairs and answer them.
 
-use crate::dictionary_store::{DictionaryManager, DictionaryRow, LearnReport};
+use crate::dictionary_store::{DictionaryManager, DictionaryRow, LearnReport, UsageReport};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
@@ -46,6 +46,21 @@ pub async fn reject_dictionary_entry(
     tauri::async_runtime::spawn_blocking(move || manager.reject_dictionary_entry(id))
         .await
         .map_err(|err| format!("Dictionary rejection task panicked: {err}"))?
+        .map_err(|err| err.to_string())
+}
+
+/// Use counts per Custom Word and replacement, and the last 30 days of
+/// dictation (words, rules applied, corrections). Counted only while
+/// Experimental is on.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_dictionary_usage(
+    manager: State<'_, Arc<DictionaryManager>>,
+) -> Result<UsageReport, String> {
+    let manager = Arc::clone(&manager);
+    tauri::async_runtime::spawn_blocking(move || manager.usage_report())
+        .await
+        .map_err(|err| format!("Dictionary usage task panicked: {err}"))?
         .map_err(|err| err.to_string())
 }
 

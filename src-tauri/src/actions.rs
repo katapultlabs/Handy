@@ -495,8 +495,10 @@ pub(crate) async fn process_transcription_output(
             PostProcessOutcome::Done(processed_text) => {
                 // The LLM can undo a correction ("Katapult" back to
                 // "Catapult"), so the exact tier runs again on its reply.
-                let processed_text = crate::managers::transcription::word_corrections(&settings)
-                    .apply(&processed_text, language);
+                let (processed_text, applied) =
+                    crate::managers::transcription::word_corrections(&settings)
+                        .apply_and_report(&processed_text, language);
+                crate::dictionary_store::note_applied_rules(applied);
                 post_processed_text = Some(processed_text.clone());
                 final_text = processed_text;
 
@@ -620,6 +622,8 @@ impl ShortcutAction for TranscribeAction {
         if let Some(capture) = app.try_state::<crate::dictionary_capture::CaptureManager>() {
             capture.check_now();
         }
+        // Rules noted for a dictation that never pasted are not use.
+        crate::dictionary_store::take_applied_rules();
 
         // Everything above runs before capture can begin, so each span here is
         // added keypress->capture latency.
@@ -970,6 +974,7 @@ impl ShortcutAction for TranscribeAction {
                                         // UI while this paste ran.
                                         let owns_ui =
                                             || RECORDING_SESSION.load(Ordering::SeqCst) == session;
+                                        let usage_text = final_text.clone();
                                         let (outcome, notice) =
                                             match utils::paste(final_text, ah_clone.clone()) {
                                                 Ok(utils::PasteOutcome::Pasted) => {
@@ -1025,12 +1030,21 @@ impl ShortcutAction for TranscribeAction {
                                         if owns_ui() {
                                             set_tray_state(&ah_clone, TrayIconState::Idle);
                                         }
+                                        let typed = matches!(outcome, TranscriptionOutcome::Typed);
                                         emit_transcription_complete(
                                             &ah_clone,
                                             outcome,
                                             sample_count,
                                             stop_time,
                                         );
+                                        // Fork: count what this dictation used,
+                                        // after the paste and on its own thread.
+                                        let applied = crate::dictionary_store::take_applied_rules();
+                                        if typed {
+                                            crate::dictionary_store::record_usage_later(
+                                                &ah_clone, usage_text, applied,
+                                            );
+                                        }
                                     })
                                     .map(|_| ())
                                     .unwrap_or_else(|e| {

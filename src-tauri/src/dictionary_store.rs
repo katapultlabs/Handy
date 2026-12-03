@@ -452,6 +452,11 @@ pub(crate) fn observe_edit(
             .collect::<Vec<_>>()
     );
 
+    // The live metric counts the person's corrections, not fuzzy's guesses.
+    if is_evidence(source) && (!pairs.is_empty() || !reverted.is_empty()) {
+        add_corrections(conn, now, 1)?;
+    }
+
     let dictation = dictation_id(original);
     for pair in &pairs {
         observe_pair(
@@ -825,6 +830,217 @@ fn load_usage_snapshot(conn: &Connection, now: i64) -> Result<UsageSnapshot> {
 }
 
 // ---------------------------------------------------------------------------
+// Usage: what each dictation used, counted after the paste
+// ---------------------------------------------------------------------------
+
+/// Rules the exact tier applied since the current dictation started. The
+/// transcription path only appends; the paste thread drains it.
+static APPLIED: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+/// A runaway loop must not grow the buffer without bound.
+const MAX_APPLIED: usize = 512;
+
+/// Notes the replacements the exact tier just applied. Cheap: no I/O.
+pub fn note_applied_rules(applied: Vec<(String, String)>) {
+    if applied.is_empty() {
+        return;
+    }
+    if let Ok(mut buffer) = APPLIED.lock() {
+        let room = MAX_APPLIED.saturating_sub(buffer.len());
+        buffer.extend(applied.into_iter().take(room));
+    }
+}
+
+/// Drains the rules noted since the last drain.
+pub fn take_applied_rules() -> Vec<(String, String)> {
+    APPLIED
+        .lock()
+        .map(|mut buffer| std::mem::take(&mut *buffer))
+        .unwrap_or_default()
+}
+
+/// The local day of a Unix time, as `YYYY-MM-DD`.
+fn local_day(at: i64) -> String {
+    use chrono::TimeZone;
+    chrono::Local
+        .timestamp_opt(at, 0)
+        .single()
+        .map(|time| time.format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
+}
+
+/// True when `term` occurs in `text` as whole words, ignoring case.
+fn contains_term(text_lower: &str, term: &str) -> bool {
+    let term = term.trim().to_lowercase();
+    if term.is_empty() {
+        return false;
+    }
+    let is_word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    text_lower.match_indices(&term).any(|(at, found)| {
+        !is_word(text_lower[..at].chars().next_back())
+            && !is_word(text_lower[at + found.len()..].chars().next())
+    })
+}
+
+fn add_corrections(conn: &Connection, now: i64, count: i64) -> Result<()> {
+    conn.execute(
+        "INSERT INTO usage_daily (day, corrections) VALUES (?1, ?2)
+         ON CONFLICT(day) DO UPDATE SET corrections = corrections + excluded.corrections",
+        params![local_day(now), count],
+    )?;
+    Ok(())
+}
+
+/// Counts one pasted dictation: its words, the Custom Words in it, and the
+/// replacements that fired (each pair once per dictation).
+pub(crate) fn record_usage(
+    conn: &Connection,
+    custom_words: &[String],
+    text: &str,
+    applied: &[(String, String)],
+    now: i64,
+) -> Result<()> {
+    let words = text.split_whitespace().count() as i64;
+    let mut rules: Vec<(String, String)> = Vec::new();
+    for (from, to) in applied {
+        if !rules
+            .iter()
+            .any(|(f, t)| key(f) == key(from) && key(t) == key(to))
+        {
+            rules.push((from.clone(), to.clone()));
+        }
+    }
+    conn.execute(
+        "INSERT INTO usage_daily (day, dictations, words, rules_applied) VALUES (?1, 1, ?2, ?3)
+         ON CONFLICT(day) DO UPDATE SET dictations = dictations + 1,
+             words = words + excluded.words,
+             rules_applied = rules_applied + excluded.rules_applied",
+        params![local_day(now), words, rules.len() as i64],
+    )?;
+    let lower = text.to_lowercase();
+    for term in custom_words {
+        if !contains_term(&lower, term) {
+            continue;
+        }
+        conn.execute(
+            "INSERT INTO usage (kind, key, label, count, last_seen, added_at)
+             VALUES ('term', ?1, ?2, 1, ?3, ?3)
+             ON CONFLICT(kind, key) DO UPDATE SET count = count + 1, last_seen = excluded.last_seen",
+            params![key(term), term.trim(), now],
+        )?;
+    }
+    for (from, to) in &rules {
+        conn.execute(
+            "INSERT INTO usage (kind, key, label, count, last_seen, added_at)
+             VALUES ('rule', ?1, ?2, 1, ?3, ?3)
+             ON CONFLICT(kind, key) DO UPDATE SET count = count + 1, last_seen = excluded.last_seen",
+            params![
+                format!("{}\u{1f}{}", key(from), key(to)),
+                format!("{} → {}", from.trim(), to.trim()),
+                now
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// How often one term or rule was used.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
+pub struct UsageCount {
+    /// The term, or the rule as "from → to".
+    pub label: String,
+    /// For a rule: its `from` and `to`, lowercase. `None` for a term.
+    pub rule: Option<(String, String)>,
+    pub count: i64,
+    pub last_seen: Option<i64>,
+    /// A Custom Word the learner added.
+    pub learned: bool,
+    /// A learned word unused for 90 days, left out of the bias list.
+    pub archived: bool,
+}
+
+/// One local day of dictation, for the live metric.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
+pub struct DayUsage {
+    /// `YYYY-MM-DD`, local time.
+    pub day: String,
+    pub dictations: i64,
+    pub words: i64,
+    pub rules_applied: i64,
+    /// Edits the learner saw (History and capture).
+    pub corrections: i64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Type)]
+pub struct UsageReport {
+    pub entries: Vec<UsageCount>,
+    /// The last 30 days with any activity, newest first.
+    pub days: Vec<DayUsage>,
+}
+
+fn usage_report(conn: &Connection, now: i64) -> Result<UsageReport> {
+    let mut stmt = conn.prepare(
+        "SELECT kind, key, label, count, last_seen, learned, added_at FROM usage
+         ORDER BY count DESC, label",
+    )?;
+    let entries = stmt
+        .query_map([], |row| {
+            let kind: String = row.get(0)?;
+            let key: String = row.get(1)?;
+            let last_seen: Option<i64> = row.get(4)?;
+            let learned = row.get::<_, i64>(5)? != 0;
+            let added_at: i64 = row.get(6)?;
+            Ok(UsageCount {
+                label: row.get(2)?,
+                rule: (kind == "rule")
+                    .then(|| key.split_once('\u{1f}'))
+                    .flatten()
+                    .map(|(from, to)| (from.to_string(), to.to_string())),
+                count: row.get(3)?,
+                last_seen,
+                learned,
+                archived: kind == "term"
+                    && learned
+                    && last_seen.unwrap_or(0).max(added_at) < now - ARCHIVE_AFTER_SECS,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut stmt = conn.prepare(
+        "SELECT day, dictations, words, rules_applied, corrections FROM usage_daily
+         ORDER BY day DESC LIMIT 30",
+    )?;
+    let days = stmt
+        .query_map([], |row| {
+            Ok(DayUsage {
+                day: row.get(0)?,
+                dictations: row.get(1)?,
+                words: row.get(2)?,
+                rules_applied: row.get(3)?,
+                corrections: row.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(UsageReport { entries, days })
+}
+
+/// Counts a pasted dictation on a background thread, while learning is on.
+pub fn record_usage_later(app: &AppHandle, text: String, applied: Vec<(String, String)>) {
+    use tauri::Manager;
+    let settings = crate::settings::get_settings(app);
+    if !settings.experimental_enabled || text.trim().is_empty() {
+        return;
+    }
+    let Some(manager) = app.try_state::<Arc<DictionaryManager>>() else {
+        return;
+    };
+    let manager = Arc::clone(&manager);
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(err) = manager.record_usage(&settings.custom_words, &text, &applied) {
+            warn!("dictionary: usage not recorded: {err}");
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
 // Manager
 // ---------------------------------------------------------------------------
 
@@ -927,6 +1143,27 @@ impl DictionaryManager {
         self.mutate(|conn, settings| {
             observe_edit(conn, settings, original, corrected, source, language, now())
         })
+    }
+
+    /// Counts one pasted dictation. Writes only usage tables, so it takes
+    /// no settings and sends no event.
+    pub fn record_usage(
+        &self,
+        custom_words: &[String],
+        text: &str,
+        applied: &[(String, String)],
+    ) -> Result<()> {
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        record_usage(&tx, custom_words, text, applied, now())?;
+        tx.commit()?;
+        self.refresh_usage(&conn);
+        Ok(())
+    }
+
+    /// Use counts per term and rule, and the last 30 days.
+    pub fn usage_report(&self) -> Result<UsageReport> {
+        usage_report(&self.conn()?, now())
     }
 
     /// Accepts a pair from Settings or History (scope: D5 default).
@@ -1295,6 +1532,69 @@ mod tests {
             !later.is_archived("Typed"),
             "a typed word is never archived"
         );
+    }
+
+    #[test]
+    fn usage_counts_words_terms_rules_and_corrections() {
+        let (conn, mut s) = (fresh(), settings());
+        let words = vec!["Katapult".to_string(), "UX/UI".to_string(), "Vercel".into()];
+        let applied = vec![
+            ("catapult".to_string(), "Katapult".to_string()),
+            ("Catapult".to_string(), "Katapult".to_string()),
+        ];
+        let now = 100 * 24 * 60 * 60;
+        record_usage(
+            &conn,
+            &words,
+            "Katapult ships the ux/ui today, katapulting",
+            &applied,
+            now,
+        )
+        .unwrap();
+        record_usage(&conn, &words, "nothing here", &[], now).unwrap();
+        // Two corrections seen, one of them a fuzzy guess that does not count.
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "fuzzy");
+
+        let report = usage_report(&conn, now).unwrap();
+        let entry = |label: &str| report.entries.iter().find(|e| e.label == label).cloned();
+        assert_eq!(entry("Katapult").unwrap().count, 1, "whole words only");
+        assert_eq!(entry("UX/UI").unwrap().last_seen, Some(now));
+        assert!(entry("Vercel").is_none());
+        let rule = entry("catapult → Katapult").unwrap();
+        assert_eq!(rule.count, 1, "one pair, once per dictation");
+        assert_eq!(rule.rule, Some(("catapult".into(), "katapult".into())));
+
+        let today = report
+            .days
+            .iter()
+            .find(|d| d.day == local_day(now))
+            .unwrap();
+        assert_eq!(
+            (today.dictations, today.words, today.rules_applied),
+            (2, 8, 1)
+        );
+        let edits = report
+            .days
+            .iter()
+            .find(|d| d.day == local_day(1_000))
+            .unwrap();
+        assert_eq!(edits.corrections, 1);
+
+        // Recent use orders the vocabulary; the snapshot reads it.
+        let snapshot = load_usage_snapshot(&conn, now).unwrap();
+        assert_eq!(snapshot.last_seen("katapult"), Some(now));
+        assert_eq!(snapshot.last_seen("Vercel"), None);
+    }
+
+    #[test]
+    fn applied_rules_drain_once() {
+        // Other tests run the exact tier at the same time, so look only for
+        // this test's own pair.
+        let mine = ("drain-test-from".to_string(), "drain-test-to".to_string());
+        note_applied_rules(vec![mine.clone()]);
+        assert!(take_applied_rules().contains(&mine));
+        assert!(!take_applied_rules().contains(&mine));
     }
 
     #[test]

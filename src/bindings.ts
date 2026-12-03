@@ -412,6 +412,19 @@ async learnDictionaryFromEdit(original: string, corrected: string, language: str
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Use counts per Custom Word and replacement, and the last 30 days of
+ * dictation (words, rules applied, corrections). Counted only while
+ * Experimental is on.
+ */
+async getDictionaryUsage() : Promise<Result<UsageReport, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_dictionary_usage") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getCorrectionNotice() : Promise<Result<CorrectionNoticeSnapshot, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_correction_notice") };
@@ -1422,6 +1435,18 @@ export type CorrectionNoticeKind =
 export type CorrectionNoticeSnapshot = { revision: number; recording: boolean; notice: CorrectionNotice | null }
 export type CustomSounds = { start: boolean; stop: boolean }
 /**
+ * One local day of dictation, for the live metric.
+ */
+export type DayUsage = { 
+/**
+ * `YYYY-MM-DD`, local time.
+ */
+day: string; dictations: number; words: number; rules_applied: number; 
+/**
+ * Edits the learner saw (History and capture).
+ */
+corrections: number }
+/**
  * One learned pair, as the frontend sees it.
  */
 export type DictionaryRow = { id: number; 
@@ -1857,6 +1882,31 @@ export type TranscriptionOutcome =
  */
 "failed"
 export type TypingTool = "auto" | "wtype" | "kwtype" | "dotool" | "ydotool" | "xdotool"
+/**
+ * How often one term or rule was used.
+ */
+export type UsageCount = { 
+/**
+ * The term, or the rule as "from → to".
+ */
+label: string; 
+/**
+ * For a rule: its `from` and `to`, lowercase. `None` for a term.
+ */
+rule: [string, string] | null; count: number; last_seen: number | null; 
+/**
+ * A Custom Word the learner added.
+ */
+learned: boolean; 
+/**
+ * A learned word unused for 90 days, left out of the bias list.
+ */
+archived: boolean }
+export type UsageReport = { entries: UsageCount[]; 
+/**
+ * The last 30 days with any activity, newest first.
+ */
+days: DayUsage[] }
 export type VadBackend = "silero" | "earshot"
 export type WindowsMicrophonePermissionStatus = { supported: boolean; overall_access: PermissionAccess; device_access: PermissionAccess; app_access: PermissionAccess; desktop_app_access: PermissionAccess }
 /**

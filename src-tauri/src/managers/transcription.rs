@@ -1851,7 +1851,9 @@ fn post_process_transcription_text(
                     .then(|| detect_output_language(&corrected, supported_languages))
                     .flatten()
             });
-            replacer.apply(&corrected, language.as_deref())
+            let (out, applied) = replacer.apply_and_report(&corrected, language.as_deref());
+            crate::dictionary_store::note_applied_rules(applied);
+            out
         };
 
         let without_fillers = remove_filler_words(
