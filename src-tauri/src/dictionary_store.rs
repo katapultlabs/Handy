@@ -2610,3 +2610,7 @@ mod tests {
 #[cfg(test)]
 #[path = "dictionary_fixture_bars.rs"]
 mod fixture_bars;
+
+#[cfg(test)]
+#[path = "dictionary_trace_bars.rs"]
+mod trace_bars;
