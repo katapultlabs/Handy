@@ -46,6 +46,12 @@ pub const ENTRIES_CHANGED_EVENT: &str = "dictionary-entries-changed";
 const MAX_DICTATIONS: usize = 16;
 /// A learned Custom Word unused this long leaves the bias list.
 const ARCHIVE_AFTER_SECS: i64 = 90 * 24 * 60 * 60;
+/// At most this many questions wait in Settings; another one stays held.
+const MAX_WAITING: i64 = 3;
+/// A question left unanswered this long expires and never asks again.
+const ASK_EXPIRES_SECS: i64 = 30 * 24 * 60 * 60;
+/// A held or offered pair not seen again this long is forgotten.
+const HOLD_EXPIRES_SECS: i64 = 60 * 24 * 60 * 60;
 /// Fuzzy alone asks about a heard word only after this many dictations.
 const FUZZY_ASK_AFTER: usize = 3;
 /// Capture reads a noisy window: learn at most this many pairs per edit.
@@ -381,9 +387,12 @@ fn record_sighting(
         // A sighting with the heard form in another casing ("catapult" after
         // "Catapult") shows the rule must match either: drop `match_case`.
         let match_case = existing.match_case && pair.match_case && existing.wrong == pair.from;
+        // A question's age counts from when it was asked, so a sighting
+        // leaves `updated_at` alone while it waits.
         conn.execute(
             "UPDATE learning SET seen_count = seen_count + 1, dictations = ?2,
-                 match_case = ?4, last_seen = ?3, updated_at = ?3
+                 match_case = ?4, last_seen = ?3,
+                 updated_at = CASE WHEN state = 'proposed' THEN updated_at ELSE ?3 END
              WHERE id = ?1",
             params![existing.id, serde_json::to_string(&ids)?, now, match_case],
         )?;
@@ -482,6 +491,7 @@ pub(crate) fn observe_edit_as(
     dictation: &str,
     now: i64,
 ) -> Result<Outcome> {
+    expire_waiting(conn, now)?;
     let mut outcome = Outcome::default();
     let spoken = settings.spoken_languages.clone();
     let custom_words = settings.custom_words.clone();
@@ -594,6 +604,25 @@ fn count_notices(conn: &Connection, now: i64, outcome: &Outcome) -> Result<()> {
 pub(crate) const HELD: &str = "held";
 pub(crate) const HELD_ASK: &str = "held_ask";
 pub(crate) const OFFERED: &str = "offered";
+/// A question nobody answered in [`ASK_EXPIRES_SECS`]: it never asks again.
+pub(crate) const EXPIRED: &str = "expired";
+
+/// Expires questions left unanswered for 30 days and forgets held or
+/// offered pairs not seen for 60 (review section 4.1: at most 3 waiting,
+/// each at most 30 days). Returns `(expired, forgotten)`.
+pub(crate) fn expire_waiting(conn: &Connection, now: i64) -> Result<(usize, usize)> {
+    let expired = conn.execute(
+        "UPDATE learning SET state = ?1, updated_at = ?2
+         WHERE state = 'proposed' AND updated_at < ?3",
+        params![EXPIRED, now, now - ASK_EXPIRES_SECS],
+    )?;
+    count(conn, now, "ask_expired", expired as i64)?;
+    let forgotten = conn.execute(
+        "DELETE FROM learning WHERE state IN (?1, ?2, ?3) AND last_seen < ?4",
+        params![HELD, HELD_ASK, OFFERED, now - HOLD_EXPIRES_SECS],
+    )?;
+    Ok((expired, forgotten))
+}
 
 /// What a sighting does to a pair that is neither active nor answered.
 #[derive(Debug, PartialEq)]
@@ -644,6 +673,12 @@ fn observe_pair(
     };
     match row.state.as_str() {
         "rejected" => {
+            outcome.report.known.push(row);
+            return Ok(());
+        }
+        // Left to expire: as good as a no, unless the person now fixes the
+        // term by hand in History.
+        EXPIRED if !(explicit && pair.decision == Decision::Act) => {
             outcome.report.known.push(row);
             return Ok(());
         }
@@ -748,9 +783,10 @@ fn observe_pair(
     Ok(())
 }
 
-/// Raises the pair's one question, unless this call already raised one: at
-/// most one question per dictation. A question that must wait stays held
-/// and asks at its next sighting.
+/// Raises the pair's one question, unless this call already raised one (at
+/// most one question per dictation) or [`MAX_WAITING`] questions already
+/// wait. A question that must wait stays held and asks at its next
+/// sighting.
 fn ask_once(
     conn: &Connection,
     pair: &LearnedPair,
@@ -764,6 +800,12 @@ fn ask_once(
         .notices
         .iter()
         .any(|n| n.kind == CorrectionNoticeKind::Ask);
+    let waiting: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM learning WHERE state = 'proposed'",
+        [],
+        |r| r.get(0),
+    )?;
+    let asked = asked || waiting >= MAX_WAITING;
     let state = if asked { HELD_ASK } else { "proposed" };
     set_state(conn, row.id, state, false, now)?;
     let row = require(conn, row.id)?;
@@ -1351,6 +1393,13 @@ impl DictionaryManager {
                 Ok(count) => info!("dictionary: carried {count} pairs into the evidence store"),
                 Err(err) => warn!("dictionary: could not carry pairs over: {err}"),
             }
+        }
+        match expire_waiting(&conn, now()) {
+            Ok((0, 0)) => {}
+            Ok((expired, forgotten)) => {
+                info!("dictionary: {expired} questions expired, {forgotten} held pairs forgotten")
+            }
+            Err(err) => warn!("dictionary: could not expire waiting pairs: {err}"),
         }
         let manager = Self {
             app_handle: app_handle.clone(),
@@ -2154,6 +2203,110 @@ mod tests {
             .counters
             .iter()
             .any(|c| c.name == "judged_history" && c.n == 2));
+    }
+
+    /// Asks about `name` with two capture dictations at time `at`.
+    fn ask_about(
+        conn: &Connection,
+        s: &mut AppSettings,
+        heard: &str,
+        name: &str,
+        at: i64,
+    ) -> Outcome {
+        for n in 0..2 {
+            let out = observe_edit(
+                conn,
+                s,
+                &format!("we met {heard} today {n}"),
+                &format!("we met {name} today {n}"),
+                "capture",
+                Some("en"),
+                Close::NextDictation,
+                at,
+            )
+            .unwrap();
+            if n == 1 {
+                return out;
+            }
+        }
+        unreachable!()
+    }
+
+    #[test]
+    fn at_most_three_questions_wait_and_the_next_one_stays_held() {
+        let (conn, mut s) = (fresh(), settings());
+        for (heard, name) in [
+            ("Pereda", "Pereira"),
+            ("Gomes", "Gomez"),
+            ("Silvo", "Sylvo"),
+        ] {
+            assert_eq!(
+                kinds(&ask_about(&conn, &mut s, heard, name, 1_000)),
+                vec![Ask]
+            );
+        }
+        let fourth = ask_about(&conn, &mut s, "Mora", "Morah", 1_000);
+        assert!(fourth.notices.is_empty(), "three already wait");
+        assert_eq!(
+            get_by_keys(&conn, "Mora", "Morah").unwrap().unwrap().state,
+            HELD_ASK
+        );
+        // One answer frees a place: the held one asks at its next sighting.
+        let id = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap().id;
+        reject(&conn, &mut s, id, 2_000).unwrap();
+        let out = observe_edit(
+            &conn,
+            &mut s,
+            "back with Mora now",
+            "back with Morah now",
+            "capture",
+            Some("en"),
+            Close::NextDictation,
+            3_000,
+        )
+        .unwrap();
+        assert_eq!(kinds(&out), vec![Ask]);
+    }
+
+    #[test]
+    fn a_question_left_thirty_days_expires_and_never_asks_again() {
+        let (conn, mut s) = (fresh(), settings());
+        ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000);
+        let day = 24 * 60 * 60;
+        // Seen again while it waits: its age still counts from the question.
+        ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000 + 20 * day);
+        assert_eq!(expire_waiting(&conn, 1_000 + 29 * day).unwrap(), (0, 0));
+        assert_eq!(expire_waiting(&conn, 1_001 + 30 * day).unwrap(), (1, 0));
+        let row = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap();
+        assert_eq!(row.state, EXPIRED);
+        assert_eq!(counter(&conn, "ask_expired"), 1);
+        let again = ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000 + 31 * day);
+        assert!(again.notices.is_empty(), "an expired question stays quiet");
+        assert!(rule(&s, "Pereda").is_none());
+        // A fix by hand in History still acts.
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "history");
+        assert!(rule(&s, "Pereda").is_some());
+    }
+
+    #[test]
+    fn held_and_offered_pairs_not_seen_for_sixty_days_are_forgotten() {
+        let (conn, mut s) = (fresh(), settings());
+        let day = 24 * 60 * 60;
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        edit(&conn, &mut s, "we deploy it", "we deployed it", "history");
+        let states = |conn: &Connection| {
+            let mut stmt = conn
+                .prepare("SELECT state FROM learning ORDER BY state")
+                .unwrap();
+            stmt.query_map([], |r| r.get::<_, String>(0))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        assert_eq!(states(&conn), [HELD_ASK, OFFERED]);
+        assert_eq!(expire_waiting(&conn, 1_000 + 59 * day).unwrap(), (0, 0));
+        assert_eq!(expire_waiting(&conn, 1_001 + 60 * day).unwrap(), (0, 2));
+        assert!(states(&conn).is_empty());
     }
 
     #[test]

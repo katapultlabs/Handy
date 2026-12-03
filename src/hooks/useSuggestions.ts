@@ -17,9 +17,13 @@ export const applyCorrections = async (rows: DictionaryRow[]) => {
 
 type Outcome = { status: "ok" } | { status: "error"; error: string };
 
+/** At most this many questions wait; the backend holds the rest. */
+const MAX_WAITING = 3;
+
 /**
- * Corrections the learner proposed and the user has not answered yet, most
- * often seen first. Accept makes the rule active; dismiss marks the pair
+ * Questions the learner asked and the user has not answered yet, most often
+ * seen first: at most three. The backend expires a question after 30 days. Held pairs, which the
+ * person has not been asked about, never show here. Accept makes the rule active; dismiss marks the pair
  * rejected so it is never proposed again.
  */
 export const useSuggestions = () => {
@@ -33,7 +37,8 @@ export const useSuggestions = () => {
         .filter((row) => row.state === "proposed")
         .sort(
           (a, b) => b.seen_count - a.seen_count || b.updated_at - a.updated_at,
-        ),
+        )
+        .slice(0, MAX_WAITING),
     );
   }, []);
 

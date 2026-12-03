@@ -322,3 +322,25 @@ fn the_fixture_bars_hold_without_a_lexicon() {
         terms.iter().filter(|(_, r)| r.history.offer > 0).count(),
     );
 }
+
+/// 4.1: waiting suggestions, at most 3. Every case, two capture dictations
+/// each, in one store, and nobody answers.
+#[test]
+fn no_more_than_three_suggestions_wait_after_the_whole_corpus() {
+    let (conn, mut s) = (fresh(), settings());
+    let mut questions = 0;
+    for case in corpus() {
+        for n in 0..2 {
+            questions += observe(&conn, &mut s, &case, "capture", Close::NextDictation, n).question;
+        }
+    }
+    let waiting: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM learning WHERE state = 'proposed'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(questions, 3, "the others stay held");
+    assert!(waiting <= 3, "{waiting} suggestions wait");
+}
