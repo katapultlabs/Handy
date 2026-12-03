@@ -23,13 +23,14 @@ export const applyCorrections = async (rows: DictionaryRow[]) => {
 
   for (const row of rows) {
     if (sameTerm(row.wrong, row.right)) continue;
-    if (!hasReplacementFor(replacements, row.wrong, row.language)) {
+    // Rules apply in every language unless the user scopes one: a learned
+    // tag mis-scoped names that should cross languages.
+    if (!hasReplacementFor(replacements, row.wrong, null)) {
       const next: WordReplacement = {
         from: row.wrong,
         to: row.right,
         match_case: false,
       };
-      if (row.language) next.language = row.language;
       replacements.push(next);
       replacementsChanged = true;
     }
