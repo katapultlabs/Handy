@@ -97,6 +97,12 @@ Results go to `DATA/runs/<run>/`:
   configuration x set and one record per clip.
 - `table.md`: the table that is printed.
 
+A binary inside a worktree that another session builds in can change under
+you. `run` copies it once at the start, so one run never mixes builds, but the
+checkout's git HEAD may no longer be what the binary was built from (the run
+warns when the binary is older than HEAD). For a baseline you want to keep,
+copy the binary to a stable path first and pass `--binary-rev <commit>`.
+
 Other options: `--set`, `--repeat` (default 3), `--jobs` (parallel clips per
 configuration; default 1, because parallel decodes share the GPU and distort
 latency), `--baseline` (default `raw`), `--timeout`, `--scratch`,

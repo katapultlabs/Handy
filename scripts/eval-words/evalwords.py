@@ -305,6 +305,7 @@ def cmd_run(args):
     meta.setdefault("settings_dropped", {})
     session = {"started": dt.datetime.now().isoformat(timespec="seconds"),
                "binary_sha256": binfo["sha256"]}
+    dump_json(meta_path, meta)  # record the binary before the long part starts
 
     t_run = time.monotonic()
     with open(log_path, "a", encoding="utf-8") as log:
