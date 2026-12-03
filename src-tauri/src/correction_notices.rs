@@ -19,8 +19,9 @@ pub enum CorrectionNoticeKind {
     /// A proposed pair waits for an answer: Accept, Reject, and
     /// AcceptInLanguage when `guard_language` is set.
     Ask,
-    /// A rule just became active by itself (a History edit, or capture's
-    /// second sighting). The notice offers Undo.
+    /// A rule just became active by itself (a History edit, a final capture
+    /// of a name over a phrase, or a held pair's second dictation). The
+    /// notice offers Undo.
     Learned,
 }
 
@@ -391,7 +392,7 @@ async fn on_main<R: Send + 'static>(
 
 /// The learner publishes a rule that just became active by itself
 /// (Learned) or a pair that waits for an answer (Ask). A rule that merely
-/// applies shows nothing, and fuzzy proposals stay in Settings.
+/// applies shows nothing, and a held pair shows nowhere.
 pub fn enqueue(app: &AppHandle, requests: Vec<NoticeRequest>) {
     if requests.is_empty() {
         return;
