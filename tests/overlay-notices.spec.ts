@@ -365,15 +365,12 @@ test.describe("learned notice", () => {
     ]);
   });
 
-  test("a click anywhere on the pill sends undo", async ({ page }) => {
+  test("a click on the word does not undo", async ({ page }) => {
+    // Only the Undo button undoes: a click meant to dismiss must not
+    // throw away a good rule.
     await page.locator(".lmorph").click();
-    await expect(page.locator(".learned-pill")).toHaveCount(0);
-    expect(await actions(page)).toEqual([
-      {
-        command: "act_on_correction_notice",
-        payload: { token: 102, action: "undo" },
-      },
-    ]);
+    await expect(page.locator(".learned-pill")).toHaveCount(1);
+    expect(await actions(page)).toEqual([]);
   });
 
   test("Dismiss closes the pill without undoing", async ({ page }) => {

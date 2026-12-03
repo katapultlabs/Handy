@@ -90,7 +90,7 @@ test("accepting a suggestion writes the rule and the name; dismissing rejects it
     replacements: [
       { from: "Bersel" },
       { from: "Maine" },
-      { from: "catapult", to: "Katapult", language: "en", match_case: false },
+      { from: "catapult", to: "Katapult", match_case: false },
     ],
   });
 

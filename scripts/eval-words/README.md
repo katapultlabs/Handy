@@ -30,11 +30,23 @@ DATA/
 ```json
 {
   "terms": ["Acme", "Zürich"],
-  "voices": { "en": ["Samantha", "Daniel"], "es": ["Paulina", "Mónica"], "mixed": ["Samantha", "Paulina"] },
+  "voices": {
+    "en": ["Samantha", "Daniel"],
+    "es": ["Paulina", "Mónica"],
+    "mixed": ["Samantha", "Paulina"]
+  },
   "say_map": { "API": "A P I" },
   "sets": {
-    "S": { "kind": "terms",   "clips": [{ "id": "en01", "lang": "en", "text": "Acme ships on Friday." }] },
-    "C": { "kind": "control", "clips": [{ "id": "c01",  "lang": "en", "text": "The main reason was cost." }] }
+    "S": {
+      "kind": "terms",
+      "clips": [{ "id": "en01", "lang": "en", "text": "Acme ships on Friday." }]
+    },
+    "C": {
+      "kind": "control",
+      "clips": [
+        { "id": "c01", "lang": "en", "text": "The main reason was cost." }
+      ]
+    }
   }
 }
 ```
@@ -111,7 +123,7 @@ latency), `--baseline` (default `raw`), `--timeout`, `--scratch`,
 ## Metrics
 
 - **Term recall**: per expected term instance, `min(times in reference,
-  times in output)`, matched as whole words with exact case and accents.
+times in output)`, matched as whole words with exact case and accents.
 - **False replacements** (control clips only): the output of a configuration
   is compared word by word (case and accents kept, outer punctuation removed)
   with the output of the baseline configuration for the same model and clip.

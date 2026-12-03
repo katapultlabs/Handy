@@ -20,7 +20,6 @@ import type {
 } from "@/bindings";
 import { NoticeBadgeIcon } from "@/components/icons/NoticeBadgeIcon";
 import i18n, { syncLanguageFromSettings } from "@/i18n";
-import { languageName } from "@/lib/constants/languages";
 import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
@@ -34,6 +33,19 @@ type OverlayState =
   | "learned"
   | "notice"
   | "live_notice";
+
+/** The language's name in the UI language. Kept local so the overlay
+ * bundle doesn't pull in the model catalog. */
+const languageName = (code: string, uiLanguage: string): string => {
+  try {
+    const names = new Intl.DisplayNames([uiLanguage, "en"], {
+      type: "language",
+    });
+    return names.of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
 
 const isNoticeState = (state: OverlayState) =>
   state === "notice" || state === "live_notice";
@@ -738,9 +750,6 @@ const RecordingOverlay: React.FC = () => {
               right: entry.right,
             })}
             className={`learned-pill ${noticeBusy ? "busy" : ""}`}
-            onClick={() => {
-              if (!noticeBusy) void runNoticeAction(token, "undo");
-            }}
             {...pauseHandlers}
           >
             <span className="lcheck" aria-hidden="true">
