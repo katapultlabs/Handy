@@ -16,6 +16,7 @@ import { UpdateChecksToggle } from "../UpdateChecksToggle";
 import { WhatsNewPreview } from "./WhatsNewPreview";
 import { KeyboardDiagnostic } from "./KeyboardDiagnostic";
 import { DebugRun, OnboardingPreview } from "./OnboardingPreview";
+import { CorrectionLab } from "./CorrectionLab";
 import type { OnboardingStep } from "../../onboarding/onboardingStore";
 
 interface DebugSettingsProps {
@@ -75,6 +76,9 @@ export const DebugSettings: React.FC<DebugSettingsProps> = ({
         <ClamshellMicrophoneSelector descriptionMode="tooltip" grouped={true} />
         <KeyboardDiagnostic />
         <LiveLogViewer descriptionMode="tooltip" grouped={true} />
+      </SettingsGroup>
+      <SettingsGroup title={t("settings.debug.correctionLab.title")}>
+        <CorrectionLab />
       </SettingsGroup>
     </div>
   );

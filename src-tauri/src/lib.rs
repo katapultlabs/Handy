@@ -11,6 +11,7 @@ mod clipboard;
 mod commands;
 mod correction_notices;
 mod dictionary;
+mod dictionary_bench;
 mod dictionary_capture;
 mod dictionary_db;
 mod dictionary_import;
@@ -798,6 +799,12 @@ pub fn run(cli_args: CliArgs) {
             commands::dictionary::reject_dictionary_entry,
             commands::dictionary::learn_dictionary_from_edit,
             commands::dictionary::get_dictionary_usage,
+            commands::bench::bench_reset,
+            commands::bench::bench_observe,
+            commands::bench::bench_capture,
+            commands::bench::bench_act,
+            commands::bench::bench_apply,
+            commands::bench::bench_state,
             correction_notices::get_correction_notice,
             correction_notices::acknowledge_correction_notice,
             correction_notices::pause_correction_notice,
@@ -1039,6 +1046,7 @@ pub fn run(cli_args: CliArgs) {
         ))
         .manage(cli_args.clone())
         .manage(notices::NoticeStore::default())
+        .manage(dictionary_bench::BenchState::default())
         .setup(move |app| {
             #[cfg(target_os = "windows")]
             log::info!(

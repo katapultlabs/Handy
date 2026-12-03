@@ -930,6 +930,115 @@
         "verdictOk": "Zdarzenia klawiszy docierają do Handy normalnie.",
         "verdictNoEvents": "Nie przechwycono żadnych zdarzeń — czy w trakcie testu naciśnięto jakieś klawisze?",
         "failed": "Diagnostyka nie powiodła się: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Laboratorium poprawek",
+        "description": "Wypróbuj poprawki na odizolowanej kopii mechanizmu uczenia. Twój słownik i ustawienia nigdy się nie zmieniają.",
+        "handyWrote": "Handy napisał",
+        "youCorrected": "Poprawiono na",
+        "source": "Źródło",
+        "sources": {
+          "history": "Historia",
+          "capture": "Przechwytywanie",
+          "fuzzy": "Przybliżone"
+        },
+        "language": "Język",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Nowe dyktowanie",
+        "newDictationHint": "Następna obserwacja liczy się jako inne dyktowanie",
+        "dictationId": "Dyktowanie {{id}}",
+        "observe": "Obserwuj",
+        "presets": "Ustawienia wstępne",
+        "presetNames": {
+          "name": "Poprawka imienia",
+          "truncation": "Ucięcie w trakcie edycji",
+          "rewording": "Przeformułowanie",
+          "commonWord": "Popularne słowo hiszpańskie",
+          "casing": "Tylko wielkość liter"
+        },
+        "result": "Wynik",
+        "noRuns": "Żadne słowo się nie zmieniło",
+        "learningOff": "Opcja Eksperymentalne jest wyłączona w tej piaskownicy, więc nic nie jest uczone. Zresetuj bez swoich ustawień, aby ją włączyć.",
+        "verdicts": {
+          "act": "Działa",
+          "ask": "Pyta",
+          "term_only": "Tylko słowo"
+        },
+        "states": {
+          "dropped": "Odrzucone",
+          "noted": "Zanotowane",
+          "proposed": "Zaproponowane",
+          "ask": "Pyta",
+          "active": "Aktywne",
+          "rejected": "Odrzucone"
+        },
+        "gateNames": {
+          "diff": "Różnice",
+          "shape": "Kształt",
+          "charset": "Znaki",
+          "truncation": "Ucięte słowo",
+          "common_words": "Popularne słowa",
+          "contraction": "Zbitka",
+          "punctuation": "Tylko interpunkcja",
+          "added_words": "Dodane słowa",
+          "fold": "Wielkość liter i akcenty",
+          "edit_distance": "Pisownia",
+          "sound": "Brzmienie",
+          "verdict": "Werdykt",
+          "dedupe": "Duplikat"
+        },
+        "noticeLabel": "Powiadomienie",
+        "noNotice": "Brak powiadomienia",
+        "wordAdded": "Dodano do Własnych słów: {{word}}",
+        "seen": "Widziano {{count}}×",
+        "dictations": "Dyktowania: {{list}}",
+        "reverted": "Przywrócono: {{output}} → {{heard}}",
+        "rulesAdded": "Dodane reguły",
+        "rulesRemoved": "Usunięte reguły",
+        "wordsAdded": "Dodane słowa",
+        "wordsRemoved": "Usunięte słowa",
+        "sandbox": "Piaskownica",
+        "emptySandbox": "Jeszcze nic się nie nauczono",
+        "rules": "Zamiany",
+        "words": "Własne słowa",
+        "none": "Brak",
+        "actions": {
+          "accept": "Zaakceptuj",
+          "reject": "Odrzuć",
+          "undo": "Cofnij",
+          "acceptInLanguage": "Zaakceptuj w języku {{language}}"
+        },
+        "reset": "Resetuj",
+        "resetFromSettings": "Resetuj z moich ustawień",
+        "trySentence": "Wypróbuj zdanie",
+        "trySentencePlaceholder": "Zdanie do przepuszczenia przez reguły piaskownicy",
+        "apply": "Zastosuj",
+        "output": "Wyjście",
+        "capture": "Odtwarzanie przechwytywania",
+        "captureHint": "Każda migawka to pole po jednym kroku edycji. Edytuj poprawiony tekst, a potem dodaj migawkę.",
+        "addSnapshot": "Dodaj migawkę",
+        "clearSnapshots": "Wyczyść",
+        "snapshotCount": "Migawki: {{count}}",
+        "closeReason": "Kotwica zamyka się przez",
+        "closeReasons": {
+          "next_dictation": "Następne dyktowanie",
+          "focus_change": "Zmianę fokusu",
+          "idle": "Bezczynność (5 s)"
+        },
+        "replay": "Odtwórz",
+        "captureOutcomes": {
+          "learned": "Nauczono po zamknięciu kotwicy",
+          "nothing_waiting": "Nic nie czekało na naukę",
+          "dropped": "Kotwica odrzucona"
+        },
+        "observations": {
+          "unchanged": "Bez zmian",
+          "edited": "Edytowano",
+          "cleared": "Wyczyszczono",
+          "unresolved": "Niedopasowane",
+          "unavailable": "Niedostępne"
+        },
+        "error": "Niepowodzenie: {{error}}"
       }
     },
     "about": {

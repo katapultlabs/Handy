@@ -930,6 +930,115 @@
         "verdictOk": "Tangenthändelser når Handy som vanligt.",
         "verdictNoEvents": "Inga händelser fångades — tryckte du på några tangenter under testet?",
         "failed": "Diagnostiken misslyckades: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Korrigeringslabb",
+        "description": "Testa korrigeringar på en isolerad kopia av inlärningen. Din ordbok och dina inställningar ändras aldrig.",
+        "handyWrote": "Handy skrev",
+        "youCorrected": "Du rättade till",
+        "source": "Källa",
+        "sources": {
+          "history": "Historik",
+          "capture": "Fångst",
+          "fuzzy": "Suddig"
+        },
+        "language": "Språk",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Nytt diktamen",
+        "newDictationHint": "Nästa observation räknas som ett annat diktamen",
+        "dictationId": "Diktamen {{id}}",
+        "observe": "Observera",
+        "presets": "Förinställningar",
+        "presetNames": {
+          "name": "Namnrättning",
+          "truncation": "Avklippt mitt i redigeringen",
+          "rewording": "Omformulering",
+          "commonWord": "Vanligt spanskt ord",
+          "casing": "Bara versaler och gemener"
+        },
+        "result": "Resultat",
+        "noRuns": "Inget ord ändrades",
+        "learningOff": "Experimentellt är avstängt i den här sandlådan, så inget lärs in. Återställ utan dina inställningar för att slå på det.",
+        "verdicts": {
+          "act": "Agerar",
+          "ask": "Frågar",
+          "term_only": "Bara ordet"
+        },
+        "states": {
+          "dropped": "Förkastad",
+          "noted": "Noterad",
+          "proposed": "Föreslagen",
+          "ask": "Frågar",
+          "active": "Aktiv",
+          "rejected": "Avvisad"
+        },
+        "gateNames": {
+          "diff": "Skillnad",
+          "shape": "Form",
+          "charset": "Tecken",
+          "truncation": "Avklippt ord",
+          "common_words": "Vanliga ord",
+          "contraction": "Sammandragning",
+          "punctuation": "Bara skiljetecken",
+          "added_words": "Tillagda ord",
+          "fold": "Versaler och accenter",
+          "edit_distance": "Stavning",
+          "sound": "Ljud",
+          "verdict": "Utslag",
+          "dedupe": "Dubblett"
+        },
+        "noticeLabel": "Avisering",
+        "noNotice": "Ingen avisering",
+        "wordAdded": "Tillagt i Anpassade ord: {{word}}",
+        "seen": "Sedd {{count}}×",
+        "dictations": "Diktamen: {{list}}",
+        "reverted": "Återställd: {{output}} → {{heard}}",
+        "rulesAdded": "Regler tillagda",
+        "rulesRemoved": "Regler borttagna",
+        "wordsAdded": "Ord tillagda",
+        "wordsRemoved": "Ord borttagna",
+        "sandbox": "Sandlåda",
+        "emptySandbox": "Inget inlärt ännu",
+        "rules": "Ersättningar",
+        "words": "Anpassade ord",
+        "none": "Inga",
+        "actions": {
+          "accept": "Godkänn",
+          "reject": "Avvisa",
+          "undo": "Ångra",
+          "acceptInLanguage": "Godkänn på {{language}}"
+        },
+        "reset": "Återställ",
+        "resetFromSettings": "Återställ från mina inställningar",
+        "trySentence": "Testa en mening",
+        "trySentencePlaceholder": "En mening att köra genom sandlådans regler",
+        "apply": "Tillämpa",
+        "output": "Utmatning",
+        "capture": "Uppspelning av fångst",
+        "captureHint": "Varje ögonblicksbild är fältet efter ett redigeringssteg. Redigera den rättade texten och lägg sedan till en ögonblicksbild.",
+        "addSnapshot": "Lägg till ögonblicksbild",
+        "clearSnapshots": "Rensa",
+        "snapshotCount": "Ögonblicksbilder: {{count}}",
+        "closeReason": "Ankaret stängs av",
+        "closeReasons": {
+          "next_dictation": "Nästa diktamen",
+          "focus_change": "Fokusbyte",
+          "idle": "Inaktivitet (5 s)"
+        },
+        "replay": "Spela upp",
+        "captureOutcomes": {
+          "learned": "Inlärd när ankaret stängdes",
+          "nothing_waiting": "Inget väntade på att läras in",
+          "dropped": "Ankaret förkastades"
+        },
+        "observations": {
+          "unchanged": "Oförändrad",
+          "edited": "Redigerad",
+          "cleared": "Rensad",
+          "unresolved": "Inte justerad",
+          "unavailable": "Ej tillgänglig"
+        },
+        "error": "Misslyckades: {{error}}"
       }
     },
     "about": {

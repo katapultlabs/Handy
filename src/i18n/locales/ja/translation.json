@@ -930,6 +930,115 @@
         "verdictOk": "キーイベントは Handy に正常に届いています。",
         "verdictNoEvents": "イベントを検出できませんでした。テスト中にキーを押しましたか？",
         "failed": "診断に失敗しました: {{error}}"
+      },
+      "correctionLab": {
+        "title": "修正ラボ",
+        "description": "学習機能のサンドボックスコピーで修正を試せます。辞書と設定は一切変更されません。",
+        "handyWrote": "Handyが書いた内容",
+        "youCorrected": "修正後の内容",
+        "source": "ソース",
+        "sources": {
+          "history": "履歴",
+          "capture": "キャプチャ",
+          "fuzzy": "あいまい一致"
+        },
+        "language": "言語",
+        "languagePlaceholder": "自動",
+        "newDictation": "新しいディクテーション",
+        "newDictationHint": "次の「観察」は別のディクテーションとして数えられます",
+        "dictationId": "ディクテーション {{id}}",
+        "observe": "観察",
+        "presets": "プリセット",
+        "presetNames": {
+          "name": "名前の修正",
+          "truncation": "編集途中の切れ",
+          "rewording": "言い換え",
+          "commonWord": "スペイン語の一般語",
+          "casing": "大文字小文字のみ"
+        },
+        "result": "結果",
+        "noRuns": "変更された単語はありません",
+        "learningOff": "このサンドボックスでは「実験的」がオフのため、何も学習されません。設定を使わずにリセットするとオンになります。",
+        "verdicts": {
+          "act": "実行する",
+          "ask": "確認する",
+          "term_only": "単語のみ"
+        },
+        "states": {
+          "dropped": "破棄",
+          "noted": "メモ済み",
+          "proposed": "提案済み",
+          "ask": "確認する",
+          "active": "有効",
+          "rejected": "却下"
+        },
+        "gateNames": {
+          "diff": "差分",
+          "shape": "形状",
+          "charset": "文字",
+          "truncation": "途切れた単語",
+          "common_words": "一般的な単語",
+          "contraction": "短縮形",
+          "punctuation": "句読点のみ",
+          "added_words": "追加された単語",
+          "fold": "大文字小文字とアクセント",
+          "edit_distance": "スペル",
+          "sound": "音",
+          "verdict": "判定",
+          "dedupe": "重複"
+        },
+        "noticeLabel": "通知",
+        "noNotice": "通知なし",
+        "wordAdded": "カスタム単語に追加しました: {{word}}",
+        "seen": "{{count}}回確認",
+        "dictations": "ディクテーション: {{list}}",
+        "reverted": "元に戻しました: {{output}} → {{heard}}",
+        "rulesAdded": "追加されたルール",
+        "rulesRemoved": "削除されたルール",
+        "wordsAdded": "追加された単語",
+        "wordsRemoved": "削除された単語",
+        "sandbox": "サンドボックス",
+        "emptySandbox": "まだ何も学習されていません",
+        "rules": "置換",
+        "words": "カスタム単語",
+        "none": "なし",
+        "actions": {
+          "accept": "承認",
+          "reject": "却下",
+          "undo": "元に戻す",
+          "acceptInLanguage": "{{language}}で承認"
+        },
+        "reset": "リセット",
+        "resetFromSettings": "自分の設定でリセット",
+        "trySentence": "文を試す",
+        "trySentencePlaceholder": "サンドボックスのルールに通す文",
+        "apply": "適用",
+        "output": "出力",
+        "capture": "キャプチャの再生",
+        "captureHint": "各スナップショットは、1回の編集ステップ後の入力欄の内容です。修正後のテキストを編集してから、スナップショットを追加してください。",
+        "addSnapshot": "スナップショットを追加",
+        "clearSnapshots": "クリア",
+        "snapshotCount": "スナップショット: {{count}}",
+        "closeReason": "アンカーを閉じる条件",
+        "closeReasons": {
+          "next_dictation": "次のディクテーション",
+          "focus_change": "フォーカスの変更",
+          "idle": "アイドル(5秒)"
+        },
+        "replay": "再生",
+        "captureOutcomes": {
+          "learned": "アンカーが閉じたときに学習",
+          "nothing_waiting": "学習待ちはありませんでした",
+          "dropped": "アンカーを破棄"
+        },
+        "observations": {
+          "unchanged": "変更なし",
+          "edited": "編集済み",
+          "cleared": "消去",
+          "unresolved": "未対応付け",
+          "unavailable": "利用不可"
+        },
+        "error": "失敗しました: {{error}}"
       }
     },
     "about": {

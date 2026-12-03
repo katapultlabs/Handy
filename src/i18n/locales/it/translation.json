@@ -930,6 +930,115 @@
         "verdictOk": "Gli eventi dei tasti arrivano a Handy normalmente.",
         "verdictNoEvents": "Nessun evento rilevato: hai premuto qualche tasto durante il test?",
         "failed": "Diagnostica non riuscita: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Laboratorio di correzioni",
+        "description": "Prova le correzioni su una copia isolata dell'apprendimento. Il tuo dizionario e le tue impostazioni non cambiano mai.",
+        "handyWrote": "Handy ha scritto",
+        "youCorrected": "Hai corretto in",
+        "source": "Fonte",
+        "sources": {
+          "history": "Cronologia",
+          "capture": "Cattura",
+          "fuzzy": "Approssimata"
+        },
+        "language": "Lingua",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Nuova dettatura",
+        "newDictationHint": "La prossima osservazione conta come una dettatura diversa",
+        "dictationId": "Dettatura {{id}}",
+        "observe": "Osserva",
+        "presets": "Preimpostazioni",
+        "presetNames": {
+          "name": "Correzione di nome",
+          "truncation": "Taglio a metà modifica",
+          "rewording": "Riformulazione",
+          "commonWord": "Parola comune spagnola",
+          "casing": "Solo maiuscole/minuscole"
+        },
+        "result": "Risultato",
+        "noRuns": "Nessuna parola cambiata",
+        "learningOff": "Sperimentale è disattivato in questa sandbox, quindi non si impara nulla. Reimposta senza le tue impostazioni per attivarlo.",
+        "verdicts": {
+          "act": "Agisce",
+          "ask": "Chiede",
+          "term_only": "Solo parola"
+        },
+        "states": {
+          "dropped": "Scartata",
+          "noted": "Annotata",
+          "proposed": "Proposta",
+          "ask": "Chiede",
+          "active": "Attiva",
+          "rejected": "Rifiutata"
+        },
+        "gateNames": {
+          "diff": "Differenza",
+          "shape": "Forma",
+          "charset": "Caratteri",
+          "truncation": "Parola troncata",
+          "common_words": "Parole comuni",
+          "contraction": "Contrazione",
+          "punctuation": "Solo punteggiatura",
+          "added_words": "Parole aggiunte",
+          "fold": "Maiuscole e accenti",
+          "edit_distance": "Ortografia",
+          "sound": "Suono",
+          "verdict": "Verdetto",
+          "dedupe": "Duplicato"
+        },
+        "noticeLabel": "Avviso",
+        "noNotice": "Nessun avviso",
+        "wordAdded": "Aggiunta alle Parole personalizzate: {{word}}",
+        "seen": "Vista {{count}}×",
+        "dictations": "Dettature: {{list}}",
+        "reverted": "Ripristinato: {{output}} → {{heard}}",
+        "rulesAdded": "Regole aggiunte",
+        "rulesRemoved": "Regole rimosse",
+        "wordsAdded": "Parole aggiunte",
+        "wordsRemoved": "Parole rimosse",
+        "sandbox": "Sandbox",
+        "emptySandbox": "Ancora nulla di appreso",
+        "rules": "Sostituzioni",
+        "words": "Parole personalizzate",
+        "none": "Nessuna",
+        "actions": {
+          "accept": "Accetta",
+          "reject": "Rifiuta",
+          "undo": "Annulla",
+          "acceptInLanguage": "Accetta in {{language}}"
+        },
+        "reset": "Reimposta",
+        "resetFromSettings": "Reimposta dalle mie impostazioni",
+        "trySentence": "Prova una frase",
+        "trySentencePlaceholder": "Una frase da far passare per le regole della sandbox",
+        "apply": "Applica",
+        "output": "Output",
+        "capture": "Riproduzione della cattura",
+        "captureHint": "Ogni istantanea è il campo dopo un passaggio di modifica. Modifica il testo corretto, poi aggiungi un'istantanea.",
+        "addSnapshot": "Aggiungi istantanea",
+        "clearSnapshots": "Cancella",
+        "snapshotCount": "Istantanee: {{count}}",
+        "closeReason": "L'ancora si chiude per",
+        "closeReasons": {
+          "next_dictation": "Prossima dettatura",
+          "focus_change": "Cambio di focus",
+          "idle": "Inattività (5 s)"
+        },
+        "replay": "Riproduci",
+        "captureOutcomes": {
+          "learned": "Appresa alla chiusura dell'ancora",
+          "nothing_waiting": "Niente in attesa di essere appreso",
+          "dropped": "Ancora scartata"
+        },
+        "observations": {
+          "unchanged": "Invariato",
+          "edited": "Modificato",
+          "cleared": "Cancellato",
+          "unresolved": "Non allineato",
+          "unavailable": "Non disponibile"
+        },
+        "error": "Non riuscito: {{error}}"
       }
     },
     "about": {

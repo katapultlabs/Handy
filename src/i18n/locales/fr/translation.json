@@ -930,6 +930,115 @@
         "verdictOk": "Les événements clavier atteignent Handy normalement.",
         "verdictNoEvents": "Aucun événement capturé : avez-vous appuyé sur des touches pendant le test ?",
         "failed": "Échec du diagnostic : {{error}}"
+      },
+      "correctionLab": {
+        "title": "Labo de corrections",
+        "description": "Testez des corrections sur une copie isolée de l'apprentissage. Votre dictionnaire et vos réglages ne changent jamais.",
+        "handyWrote": "Handy a écrit",
+        "youCorrected": "Vous avez corrigé en",
+        "source": "Source",
+        "sources": {
+          "history": "Historique",
+          "capture": "Capture",
+          "fuzzy": "Approximatif"
+        },
+        "language": "Langue",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Nouvelle dictée",
+        "newDictationHint": "La prochaine observation compte comme une autre dictée",
+        "dictationId": "Dictée {{id}}",
+        "observe": "Observer",
+        "presets": "Préréglages",
+        "presetNames": {
+          "name": "Correction de nom",
+          "truncation": "Coupure en cours de modification",
+          "rewording": "Reformulation",
+          "commonWord": "Mot courant espagnol",
+          "casing": "Casse seulement"
+        },
+        "result": "Résultat",
+        "noRuns": "Aucun mot modifié",
+        "learningOff": "Expérimental est désactivé dans ce bac à sable, donc rien n'est appris. Réinitialisez sans vos réglages pour l'activer.",
+        "verdicts": {
+          "act": "Agit",
+          "ask": "Demande",
+          "term_only": "Mot seulement"
+        },
+        "states": {
+          "dropped": "Abandonnée",
+          "noted": "Notée",
+          "proposed": "Proposée",
+          "ask": "Demande",
+          "active": "Active",
+          "rejected": "Rejetée"
+        },
+        "gateNames": {
+          "diff": "Différence",
+          "shape": "Forme",
+          "charset": "Caractères",
+          "truncation": "Mot coupé",
+          "common_words": "Mots courants",
+          "contraction": "Contraction",
+          "punctuation": "Ponctuation seulement",
+          "added_words": "Mots ajoutés",
+          "fold": "Casse et accents",
+          "edit_distance": "Orthographe",
+          "sound": "Son",
+          "verdict": "Verdict",
+          "dedupe": "Doublon"
+        },
+        "noticeLabel": "Notification",
+        "noNotice": "Aucune notification",
+        "wordAdded": "Ajouté aux Mots personnalisés : {{word}}",
+        "seen": "Vu {{count}} fois",
+        "dictations": "Dictées : {{list}}",
+        "reverted": "Rétabli : {{output}} → {{heard}}",
+        "rulesAdded": "Règles ajoutées",
+        "rulesRemoved": "Règles supprimées",
+        "wordsAdded": "Mots ajoutés",
+        "wordsRemoved": "Mots supprimés",
+        "sandbox": "Bac à sable",
+        "emptySandbox": "Rien d'appris pour l'instant",
+        "rules": "Remplacements",
+        "words": "Mots personnalisés",
+        "none": "Aucun",
+        "actions": {
+          "accept": "Accepter",
+          "reject": "Rejeter",
+          "undo": "Annuler",
+          "acceptInLanguage": "Accepter en {{language}}"
+        },
+        "reset": "Réinitialiser",
+        "resetFromSettings": "Réinitialiser depuis mes réglages",
+        "trySentence": "Essayer une phrase",
+        "trySentencePlaceholder": "Une phrase à passer dans les règles du bac à sable",
+        "apply": "Appliquer",
+        "output": "Sortie",
+        "capture": "Relecture de capture",
+        "captureHint": "Chaque instantané est le champ après une étape de modification. Modifiez le texte corrigé, puis ajoutez un instantané.",
+        "addSnapshot": "Ajouter un instantané",
+        "clearSnapshots": "Effacer",
+        "snapshotCount": "Instantanés : {{count}}",
+        "closeReason": "L'ancre se ferme par",
+        "closeReasons": {
+          "next_dictation": "Dictée suivante",
+          "focus_change": "Changement de focus",
+          "idle": "Inactivité (5 s)"
+        },
+        "replay": "Rejouer",
+        "captureOutcomes": {
+          "learned": "Appris à la fermeture de l'ancre",
+          "nothing_waiting": "Rien n'attendait d'être appris",
+          "dropped": "Ancre abandonnée"
+        },
+        "observations": {
+          "unchanged": "Inchangé",
+          "edited": "Modifié",
+          "cleared": "Effacé",
+          "unresolved": "Non aligné",
+          "unavailable": "Indisponible"
+        },
+        "error": "Échec : {{error}}"
       }
     },
     "about": {

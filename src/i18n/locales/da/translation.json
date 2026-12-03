@@ -930,6 +930,115 @@
         "verdictOk": "Tastehændelser når frem til Handy som normalt.",
         "verdictNoEvents": "Ingen hændelser registreret — trykkede du på nogen taster under testen?",
         "failed": "Diagnostik mislykkedes: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Korrektionslab",
+        "description": "Prøv rettelser på en isoleret kopi af indlæringen. Din ordbog og dine indstillinger ændres aldrig.",
+        "handyWrote": "Handy skrev",
+        "youCorrected": "Du rettede det til",
+        "source": "Kilde",
+        "sources": {
+          "history": "Historik",
+          "capture": "Registrering",
+          "fuzzy": "Uskarp"
+        },
+        "language": "Sprog",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Nyt diktat",
+        "newDictationHint": "Næste observation tæller som et andet diktat",
+        "dictationId": "Diktat {{id}}",
+        "observe": "Observer",
+        "presets": "Forudindstillinger",
+        "presetNames": {
+          "name": "Navnerettelse",
+          "truncation": "Afskåret midt i redigering",
+          "rewording": "Omformulering",
+          "commonWord": "Almindeligt spansk ord",
+          "casing": "Kun store og små bogstaver"
+        },
+        "result": "Resultat",
+        "noRuns": "Intet ord ændret",
+        "learningOff": "Eksperimentel er slået fra i denne sandkasse, så der læres ikke noget. Nulstil uden dine indstillinger for at slå den til.",
+        "verdicts": {
+          "act": "Handler",
+          "ask": "Spørger",
+          "term_only": "Kun ordet"
+        },
+        "states": {
+          "dropped": "Droppet",
+          "noted": "Noteret",
+          "proposed": "Foreslået",
+          "ask": "Spørger",
+          "active": "Aktiv",
+          "rejected": "Afvist"
+        },
+        "gateNames": {
+          "diff": "Forskel",
+          "shape": "Form",
+          "charset": "Tegn",
+          "truncation": "Afskåret ord",
+          "common_words": "Almindelige ord",
+          "contraction": "Sammentrækning",
+          "punctuation": "Kun tegnsætning",
+          "added_words": "Tilføjede ord",
+          "fold": "Store/små bogstaver og accenter",
+          "edit_distance": "Stavning",
+          "sound": "Lyd",
+          "verdict": "Dom",
+          "dedupe": "Dublet"
+        },
+        "noticeLabel": "Meddelelse",
+        "noNotice": "Ingen meddelelse",
+        "wordAdded": "Føjet til Brugerdefinerede ord: {{word}}",
+        "seen": "Set {{count}}×",
+        "dictations": "Diktater: {{list}}",
+        "reverted": "Sat tilbage: {{output}} → {{heard}}",
+        "rulesAdded": "Regler tilføjet",
+        "rulesRemoved": "Regler fjernet",
+        "wordsAdded": "Ord tilføjet",
+        "wordsRemoved": "Ord fjernet",
+        "sandbox": "Sandkasse",
+        "emptySandbox": "Intet lært endnu",
+        "rules": "Udskiftninger",
+        "words": "Brugerdefinerede ord",
+        "none": "Ingen",
+        "actions": {
+          "accept": "Acceptér",
+          "reject": "Afvis",
+          "undo": "Fortryd",
+          "acceptInLanguage": "Acceptér på {{language}}"
+        },
+        "reset": "Nulstil",
+        "resetFromSettings": "Nulstil fra mine indstillinger",
+        "trySentence": "Prøv en sætning",
+        "trySentencePlaceholder": "En sætning til at køre gennem sandkassens regler",
+        "apply": "Anvend",
+        "output": "Output",
+        "capture": "Afspilning af registrering",
+        "captureHint": "Hvert øjebliksbillede er feltet efter ét redigeringstrin. Redigér den rettede tekst, og tilføj derefter et øjebliksbillede.",
+        "addSnapshot": "Tilføj øjebliksbillede",
+        "clearSnapshots": "Ryd",
+        "snapshotCount": "Øjebliksbilleder: {{count}}",
+        "closeReason": "Ankeret lukker ved",
+        "closeReasons": {
+          "next_dictation": "Næste diktat",
+          "focus_change": "Fokusskift",
+          "idle": "Inaktivitet (5 s)"
+        },
+        "replay": "Afspil",
+        "captureOutcomes": {
+          "learned": "Lært da ankeret lukkede",
+          "nothing_waiting": "Intet ventede på at blive lært",
+          "dropped": "Anker droppet"
+        },
+        "observations": {
+          "unchanged": "Uændret",
+          "edited": "Redigeret",
+          "cleared": "Ryddet",
+          "unresolved": "Ikke afstemt",
+          "unavailable": "Ikke tilgængelig"
+        },
+        "error": "Mislykkedes: {{error}}"
       }
     },
     "about": {

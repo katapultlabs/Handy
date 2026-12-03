@@ -930,6 +930,115 @@
         "verdictOk": "Os eventos de tecla estão chegando normalmente ao Handy.",
         "verdictNoEvents": "Nenhum evento capturado — você pressionou alguma tecla durante o teste?",
         "failed": "Falha no diagnóstico: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Laboratório de correções",
+        "description": "Teste correções em uma cópia isolada do aprendizado. Seu dicionário e suas configurações nunca mudam.",
+        "handyWrote": "O Handy escreveu",
+        "youCorrected": "Você corrigiu para",
+        "source": "Fonte",
+        "sources": {
+          "history": "Histórico",
+          "capture": "Captura",
+          "fuzzy": "Aproximada"
+        },
+        "language": "Idioma",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Novo ditado",
+        "newDictationHint": "A próxima observação conta como um ditado diferente",
+        "dictationId": "Ditado {{id}}",
+        "observe": "Observar",
+        "presets": "Predefinições",
+        "presetNames": {
+          "name": "Correção de nome",
+          "truncation": "Corte no meio da edição",
+          "rewording": "Reformulação",
+          "commonWord": "Palavra comum em espanhol",
+          "casing": "Só maiúsculas e minúsculas"
+        },
+        "result": "Resultado",
+        "noRuns": "Nenhuma palavra mudou",
+        "learningOff": "Experimental está desativado neste ambiente isolado, então nada é aprendido. Redefina sem suas configurações para ativá-lo.",
+        "verdicts": {
+          "act": "Age",
+          "ask": "Pergunta",
+          "term_only": "Só a palavra"
+        },
+        "states": {
+          "dropped": "Descartada",
+          "noted": "Anotada",
+          "proposed": "Proposta",
+          "ask": "Pergunta",
+          "active": "Ativa",
+          "rejected": "Rejeitada"
+        },
+        "gateNames": {
+          "diff": "Diferença",
+          "shape": "Forma",
+          "charset": "Caracteres",
+          "truncation": "Palavra cortada",
+          "common_words": "Palavras comuns",
+          "contraction": "Contração",
+          "punctuation": "Só pontuação",
+          "added_words": "Palavras adicionadas",
+          "fold": "Maiúsculas e acentos",
+          "edit_distance": "Ortografia",
+          "sound": "Som",
+          "verdict": "Veredito",
+          "dedupe": "Duplicata"
+        },
+        "noticeLabel": "Aviso",
+        "noNotice": "Sem aviso",
+        "wordAdded": "Adicionada às Palavras Personalizadas: {{word}}",
+        "seen": "Vista {{count}}×",
+        "dictations": "Ditados: {{list}}",
+        "reverted": "Revertido: {{output}} → {{heard}}",
+        "rulesAdded": "Regras adicionadas",
+        "rulesRemoved": "Regras removidas",
+        "wordsAdded": "Palavras adicionadas",
+        "wordsRemoved": "Palavras removidas",
+        "sandbox": "Ambiente isolado",
+        "emptySandbox": "Nada aprendido ainda",
+        "rules": "Substituições",
+        "words": "Palavras Personalizadas",
+        "none": "Nenhuma",
+        "actions": {
+          "accept": "Aceitar",
+          "reject": "Rejeitar",
+          "undo": "Desfazer",
+          "acceptInLanguage": "Aceitar em {{language}}"
+        },
+        "reset": "Redefinir",
+        "resetFromSettings": "Redefinir a partir das minhas configurações",
+        "trySentence": "Experimente uma frase",
+        "trySentencePlaceholder": "Uma frase para passar pelas regras do ambiente isolado",
+        "apply": "Aplicar",
+        "output": "Saída",
+        "capture": "Reprodução da captura",
+        "captureHint": "Cada instantâneo é o campo após uma etapa de edição. Edite o texto corrigido e depois adicione um instantâneo.",
+        "addSnapshot": "Adicionar instantâneo",
+        "clearSnapshots": "Limpar",
+        "snapshotCount": "Instantâneos: {{count}}",
+        "closeReason": "A âncora fecha por",
+        "closeReasons": {
+          "next_dictation": "Próximo ditado",
+          "focus_change": "Mudança de foco",
+          "idle": "Inatividade (5 s)"
+        },
+        "replay": "Reproduzir",
+        "captureOutcomes": {
+          "learned": "Aprendida quando a âncora fechou",
+          "nothing_waiting": "Nada esperava ser aprendido",
+          "dropped": "Âncora descartada"
+        },
+        "observations": {
+          "unchanged": "Sem alteração",
+          "edited": "Editado",
+          "cleared": "Apagado",
+          "unresolved": "Não alinhado",
+          "unavailable": "Indisponível"
+        },
+        "error": "Falhou: {{error}}"
       }
     },
     "about": {

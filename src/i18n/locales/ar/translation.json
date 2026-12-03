@@ -938,6 +938,115 @@
         "verdictOk": "أحداث المفاتيح تصل إلى Handy بشكل طبيعي.",
         "verdictNoEvents": "لم يُسجَّل أي حدث — هل ضغطت أي مفاتيح أثناء الاختبار؟",
         "failed": "فشل التشخيص: {{error}}"
+      },
+      "correctionLab": {
+        "title": "مختبر التصحيحات",
+        "description": "جرّب التصحيحات على نسخة معزولة من أداة التعلّم. قاموسك وإعداداتك لا يتغيّران أبدًا.",
+        "handyWrote": "كتب Handy",
+        "youCorrected": "صحّحتَها إلى",
+        "source": "المصدر",
+        "sources": {
+          "history": "السجل",
+          "capture": "الالتقاط",
+          "fuzzy": "تقريبي"
+        },
+        "language": "اللغة",
+        "languagePlaceholder": "تلقائي",
+        "newDictation": "إملاء جديد",
+        "newDictationHint": "الملاحظة التالية تُحتسب إملاءً مختلفًا",
+        "dictationId": "الإملاء {{id}}",
+        "observe": "لاحِظ",
+        "presets": "إعدادات مسبقة",
+        "presetNames": {
+          "name": "تصحيح اسم",
+          "truncation": "قطع في منتصف التعديل",
+          "rewording": "إعادة صياغة",
+          "commonWord": "كلمة إسبانية شائعة",
+          "casing": "حالة الأحرف فقط"
+        },
+        "result": "النتيجة",
+        "noRuns": "لم تتغير أي كلمة",
+        "learningOff": "ميزة «تجريبي» متوقفة في هذه البيئة المعزولة، لذا لا يتم تعلّم أي شيء. أعد الضبط بدون إعداداتك لتفعيلها.",
+        "verdicts": {
+          "act": "يتصرف",
+          "ask": "يسأل",
+          "term_only": "الكلمة فقط"
+        },
+        "states": {
+          "dropped": "تم إسقاطها",
+          "noted": "مدوّنة",
+          "proposed": "مقترحة",
+          "ask": "يسأل",
+          "active": "نشطة",
+          "rejected": "مرفوضة"
+        },
+        "gateNames": {
+          "diff": "الفرق",
+          "shape": "الشكل",
+          "charset": "الأحرف",
+          "truncation": "كلمة مقطوعة",
+          "common_words": "كلمات شائعة",
+          "contraction": "اختصار",
+          "punctuation": "علامات الترقيم فقط",
+          "added_words": "كلمات مضافة",
+          "fold": "حالة الأحرف والتشكيل",
+          "edit_distance": "الإملاء الصحيح",
+          "sound": "النطق",
+          "verdict": "الحكم",
+          "dedupe": "مكرر"
+        },
+        "noticeLabel": "إشعار",
+        "noNotice": "لا إشعار",
+        "wordAdded": "أُضيفت إلى كلمات مخصصة: {{word}}",
+        "seen": "شوهدت {{count}}×",
+        "dictations": "عمليات الإملاء: {{list}}",
+        "reverted": "تمت الاستعادة: {{output}} → {{heard}}",
+        "rulesAdded": "قواعد مضافة",
+        "rulesRemoved": "قواعد محذوفة",
+        "wordsAdded": "كلمات مضافة",
+        "wordsRemoved": "كلمات محذوفة",
+        "sandbox": "بيئة معزولة",
+        "emptySandbox": "لم يتم تعلّم شيء بعد",
+        "rules": "استبدالات",
+        "words": "كلمات مخصصة",
+        "none": "لا شيء",
+        "actions": {
+          "accept": "قبول",
+          "reject": "رفض",
+          "undo": "تراجع",
+          "acceptInLanguage": "قبول في {{language}}"
+        },
+        "reset": "إعادة ضبط",
+        "resetFromSettings": "إعادة ضبط من إعداداتي",
+        "trySentence": "جرّب جملة",
+        "trySentencePlaceholder": "جملة لتمريرها عبر قواعد البيئة المعزولة",
+        "apply": "تطبيق",
+        "output": "الإخراج",
+        "capture": "إعادة تشغيل الالتقاط",
+        "captureHint": "كل لقطة هي الحقل بعد خطوة تعديل واحدة. عدّل النص المصحَّح ثم أضف لقطة.",
+        "addSnapshot": "إضافة لقطة",
+        "clearSnapshots": "مسح",
+        "snapshotCount": "اللقطات: {{count}}",
+        "closeReason": "يُغلق المرساة عند",
+        "closeReasons": {
+          "next_dictation": "الإملاء التالي",
+          "focus_change": "تغيير التركيز",
+          "idle": "الخمول (5 ث)"
+        },
+        "replay": "إعادة تشغيل",
+        "captureOutcomes": {
+          "learned": "تم التعلّم عند إغلاق المرساة",
+          "nothing_waiting": "لا شيء ينتظر التعلّم",
+          "dropped": "تم إسقاط المرساة"
+        },
+        "observations": {
+          "unchanged": "دون تغيير",
+          "edited": "معدّلة",
+          "cleared": "ممسوحة",
+          "unresolved": "غير محاذاة",
+          "unavailable": "غير متاح"
+        },
+        "error": "فشل: {{error}}"
       }
     },
     "about": {
