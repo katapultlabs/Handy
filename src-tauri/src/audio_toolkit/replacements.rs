@@ -101,14 +101,6 @@ fn end_boundary_ok(text: &str, end: usize, pattern: &str) -> bool {
         || !text[end..].chars().next().is_some_and(is_word_char)
 }
 
-/// True when the match at `[start, end)` (original byte offsets) sits on word
-/// boundaries where the pattern requires them.
-// Used by the old DictionaryMatcher until the learner rewrite removes it.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn boundaries_ok(text: &str, start: usize, end: usize, pattern: &str) -> bool {
-    start_boundary_ok(text, start, pattern) && end_boundary_ok(text, end, pattern)
-}
-
 /// True when `start` (original byte offset) is at a sentence start: the
 /// beginning of the text, or preceded (ignoring whitespace) by `.`, `!`, `?`,
 /// `…`, or a line break.
@@ -410,6 +402,29 @@ impl Replacer {
     /// Applies every Custom Word and the replacements for `language`. An
     /// unknown language (`None`) applies every replacement.
     pub fn apply(&self, text: &str, language: Option<&str>) -> String {
+        self.apply_and_report(text, language).0
+    }
+
+    /// [`Replacer::apply`], also naming each replacement that fired, as
+    /// `(from, to)`, once per firing. Custom Words are not reported.
+    pub fn apply_and_report(
+        &self,
+        text: &str,
+        language: Option<&str>,
+    ) -> (String, Vec<(String, String)>) {
+        let mut fired = Vec::new();
+        let out = self.apply_inner(text, language, &mut fired);
+        let applied = fired
+            .into_iter()
+            .map(|index| {
+                let rule = &self.rules[index];
+                (rule.from.clone(), rule.to.clone())
+            })
+            .collect();
+        (out, applied)
+    }
+
+    fn apply_inner(&self, text: &str, language: Option<&str>, fired: &mut Vec<usize>) -> String {
         if self.is_empty() || text.is_empty() || text.len() > MAX_TRANSCRIPT_BYTES {
             return text.to_string();
         }
@@ -428,6 +443,7 @@ impl Replacer {
             let sentence_start = at_sentence_start(text, start);
             match hit.source {
                 Source::Replacement => {
+                    fired.push(hit.index);
                     let to = &self.rules[hit.index].to;
                     if to.trim().is_empty() {
                         // Deleted, with any carried `s`.
@@ -784,6 +800,24 @@ mod tests {
         let r = rules(&[("", "x"), ("   ", "y"), ("\t", "z")]);
         assert!(r.is_empty());
         assert_eq!(fix(&r, "a b\tc"), "a b\tc");
+    }
+
+    #[test]
+    fn apply_and_report_names_each_rule_that_fired() {
+        let r = Replacer::new(
+            ["Katapult"],
+            [rule("catapult", "Katapult"), rule("Verselle", "Vercel")],
+        );
+        let (out, applied) = r.apply_and_report("catapult and Catapult on Katapult", None);
+        assert_eq!(out, "Katapult and Katapult on Katapult");
+        assert_eq!(
+            applied,
+            vec![
+                ("catapult".to_string(), "Katapult".to_string()),
+                ("catapult".to_string(), "Katapult".to_string()),
+            ],
+            "a Custom Word fold is no rule"
+        );
     }
 
     #[test]

@@ -87,6 +87,67 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
     ("language", "TEXT NOT NULL DEFAULT ''"),
 ];
 
+// The learner's evidence (plan section 3.4). Created outside `MIGRATIONS`
+// with IF NOT EXISTS, like `ADDED_COLUMNS`, so `user_version` stays at 3
+// and older fork builds still open the file; they never read these tables.
+// Rules that apply live in settings, not here.
+//
+// `learning`: one row per pair. `state` is `proposed`, `active`, or
+// `rejected`. `user_owned` is 1 once the person accepted the pair; such a
+// rule is never demoted. `dictations` is a JSON array of the ids of the
+// dictations whose edits showed the pair (History and capture only).
+//
+// `usage`: one row per term (`kind = 'term'`, key: the fold key) or rule
+// (`kind = 'rule'`, key: lowercase `from`, U+001F, `to`). `learned` marks a
+// Custom Word the learner added, which may be archived from the bias list.
+//
+// `usage_daily`: per local day, what was dictated and corrected, for the
+// live metric.
+const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        from_text   TEXT NOT NULL,
+        to_text     TEXT NOT NULL,
+        from_key    TEXT NOT NULL,
+        to_key      TEXT NOT NULL,
+        state       TEXT NOT NULL DEFAULT 'proposed',
+        source      TEXT NOT NULL,
+        match_case  INTEGER NOT NULL DEFAULT 0,
+        language    TEXT NOT NULL DEFAULT '',
+        user_owned  INTEGER NOT NULL DEFAULT 0,
+        seen_count  INTEGER NOT NULL DEFAULT 0,
+        dictations  TEXT NOT NULL DEFAULT '[]',
+        first_seen  INTEGER NOT NULL,
+        last_seen   INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS learning_pair ON learning (from_key, to_key);
+    CREATE TABLE IF NOT EXISTS usage (
+        kind        TEXT NOT NULL,
+        key         TEXT NOT NULL,
+        label       TEXT NOT NULL,
+        count       INTEGER NOT NULL DEFAULT 0,
+        last_seen   INTEGER,
+        learned     INTEGER NOT NULL DEFAULT 0,
+        added_at    INTEGER NOT NULL,
+        PRIMARY KEY (kind, key)
+    );
+    CREATE TABLE IF NOT EXISTS usage_daily (
+        day           TEXT PRIMARY KEY,
+        dictations    INTEGER NOT NULL DEFAULT 0,
+        words         INTEGER NOT NULL DEFAULT 0,
+        rules_applied INTEGER NOT NULL DEFAULT 0,
+        corrections   INTEGER NOT NULL DEFAULT 0
+    );";
+
+/// Creates the learner's tables when they are missing. Returns `true` when
+/// `learning` did not exist before, so the caller can carry the old
+/// `dictionary` rows over once. Never changes `user_version`.
+pub fn ensure_learning_tables(conn: &Connection) -> Result<bool> {
+    let created = !has_table(conn, "main", "learning")?;
+    conn.execute_batch(LEARNING_TABLES)?;
+    Ok(created)
+}
+
 /// The columns that `history.db` builds had, in table order. The move copies
 /// them by name. Do not add later columns: the old table does not have them,
 /// and their defaults fill the copied rows.
@@ -328,6 +389,25 @@ mod tests {
         assert_eq!(version(&conn), MIGRATIONS.len() as i32);
         drop(conn);
         drop(open(&path).unwrap());
+    }
+
+    #[test]
+    fn learning_tables_leave_the_version_alone() {
+        let (_dir, path) = temp_dictionary();
+        let conn = open(&path).unwrap();
+        assert!(ensure_learning_tables(&conn).unwrap());
+        assert!(!ensure_learning_tables(&conn).unwrap(), "created once");
+        for table in ["learning", "usage", "usage_daily"] {
+            assert!(has_table(&conn, "main", table).unwrap(), "{table}");
+        }
+        assert_eq!(version(&conn), MIGRATIONS.len() as i32);
+        drop(conn);
+        // An older build migrates to the same version and finds nothing to do.
+        let mut conn = Connection::open(&path).unwrap();
+        Migrations::new(MIGRATIONS.to_vec())
+            .to_latest(&mut conn)
+            .unwrap();
+        assert_eq!(version(&conn), MIGRATIONS.len() as i32);
     }
 
     #[test]

@@ -1,63 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { commands, type DictionaryRow, type WordReplacement } from "@/bindings";
-import { useSettingsStore } from "@/stores/settingsStore";
-import {
-  hasReplacementFor,
-  looksLikeName,
-  sameTerm,
-} from "@/lib/wordReplacements";
+import { commands, type DictionaryRow } from "@/bindings";
 
 /**
- * Writes accepted corrections into the settings that apply them:
- * `word_replacements` always, and `custom_words` when the target reads like
- * a name. Settings are written before the learner is told, because the
- * learner's change event makes the window reload settings.
+ * Accepts corrections. The backend writes each rule into
+ * `word_replacements` (and the target into `custom_words` when it reads like
+ * a name), then emits the change event that makes the window reload
+ * settings. Confirming a pair twice changes nothing.
  */
 export const applyCorrections = async (rows: DictionaryRow[]) => {
-  const { getSetting, updateSetting } = useSettingsStore.getState();
-  const replacements = [...(getSetting("word_replacements") ?? [])];
-  const words = [...(getSetting("custom_words") ?? [])];
-  let replacementsChanged = false;
-  let wordsChanged = false;
-
-  for (const row of rows) {
-    if (sameTerm(row.wrong, row.right)) continue;
-    // Rules apply in every language unless the user scopes one: a learned
-    // tag mis-scoped names that should cross languages.
-    if (!hasReplacementFor(replacements, row.wrong, null)) {
-      const next: WordReplacement = {
-        from: row.wrong,
-        to: row.right,
-        match_case: false,
-      };
-      replacements.push(next);
-      replacementsChanged = true;
-    }
-    if (
-      looksLikeName(row.right) &&
-      !words.some((word) => sameTerm(word, row.right))
-    ) {
-      words.push(row.right);
-      wordsChanged = true;
-    }
-  }
-
-  // Words first, so the new replacements land under their chip at once.
-  // updateSetting reverts the store when the backend refuses a value.
-  if (wordsChanged) {
-    await updateSetting("custom_words", words);
-    const saved = useSettingsStore.getState().getSetting("custom_words");
-    if (JSON.stringify(saved) !== JSON.stringify(words)) {
-      throw new Error("custom_words was not saved");
-    }
-  }
-  if (replacementsChanged) {
-    await updateSetting("word_replacements", replacements);
-    const saved = useSettingsStore.getState().getSetting("word_replacements");
-    if (JSON.stringify(saved) !== JSON.stringify(replacements)) {
-      throw new Error("word_replacements was not saved");
-    }
+  for (const { id } of rows) {
+    const result = await commands.confirmDictionaryEntry(id);
+    if (result.status !== "ok") throw new Error(result.error);
   }
 };
 
@@ -65,8 +19,8 @@ type Outcome = { status: "ok" } | { status: "error"; error: string };
 
 /**
  * Corrections the learner proposed and the user has not answered yet, most
- * often seen first. Accept writes the rule into settings and marks the pair
- * confirmed; dismiss marks it rejected so it is never proposed again.
+ * often seen first. Accept makes the rule active; dismiss marks the pair
+ * rejected so it is never proposed again.
  */
 export const useSuggestions = () => {
   const [suggestions, setSuggestions] = useState<DictionaryRow[]>([]);
@@ -93,7 +47,6 @@ export const useSuggestions = () => {
 
   const accept = useCallback(async (row: DictionaryRow): Promise<Outcome> => {
     try {
-      await applyCorrections([row]);
       const result = await commands.confirmDictionaryEntry(row.id);
       if (result.status === "error") return result;
       setSuggestions((rows) => rows.filter((r) => r.id !== row.id));

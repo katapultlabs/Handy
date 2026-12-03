@@ -14,8 +14,6 @@ mod dictionary;
 mod dictionary_capture;
 mod dictionary_db;
 mod dictionary_import;
-mod dictionary_learning;
-mod dictionary_matcher;
 mod dictionary_store;
 pub mod engine_supervisor;
 mod helpers;
@@ -796,13 +794,10 @@ pub fn run(cli_args: CliArgs) {
             shortcut::update_word_replacements,
             shortcut::change_dictionary_capture_enabled_setting,
             commands::dictionary::list_dictionary_entries,
-            commands::dictionary::add_dictionary_entry,
-            commands::dictionary::update_dictionary_entry,
-            commands::dictionary::delete_dictionary_entry,
             commands::dictionary::confirm_dictionary_entry,
             commands::dictionary::reject_dictionary_entry,
             commands::dictionary::learn_dictionary_from_edit,
-            commands::dictionary::set_dictionary_entry_language,
+            commands::dictionary::get_dictionary_usage,
             correction_notices::get_correction_notice,
             correction_notices::acknowledge_correction_notice,
             correction_notices::pause_correction_notice,

@@ -1662,14 +1662,22 @@ fn with_model_detected_language(
 /// Custom words for transcribe-cpp's `vocabulary` slot, in priority order.
 /// Empty when no bias reaches the decode (no Feature::Vocabulary, or a
 /// stream), which would warn on every run; fuzzy correction runs instead.
+/// Learned words unused for 90 days stay in Settings but leave the list.
 fn vocabulary_for_model(biased: bool, custom_words: &[String]) -> Vec<String> {
-    if biased {
-        // No usage is recorded yet (the learner's `usage` table brings it),
-        // so this is list order.
-        by_recent_use(custom_words, |_| None)
-    } else {
-        Vec::new()
+    if !biased {
+        return Vec::new();
     }
+    let usage = crate::dictionary_store::usage_snapshot();
+    let live: Vec<String> = custom_words
+        .iter()
+        .filter(|word| !usage.is_archived(word))
+        .cloned()
+        .collect();
+    by_recent_use(&live, |word| {
+        usage
+            .last_seen(word)
+            .and_then(|seen| u64::try_from(seen).ok())
+    })
 }
 
 /// `words` with the most recently used first. A prompt model drops terms
@@ -1843,7 +1851,9 @@ fn post_process_transcription_text(
                     .then(|| detect_output_language(&corrected, supported_languages))
                     .flatten()
             });
-            replacer.apply(&corrected, language.as_deref())
+            let (out, applied) = replacer.apply_and_report(&corrected, language.as_deref());
+            crate::dictionary_store::note_applied_rules(applied);
+            out
         };
 
         let without_fillers = remove_filler_words(
