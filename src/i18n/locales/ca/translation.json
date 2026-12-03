@@ -1058,11 +1058,10 @@
     "autoLearned": "Apresa: {{wrong}} → {{right}}",
     "autoUndo": "Desfés",
     "processing": "S'està processant...",
-    "learned": "Suggeriment: {{wrong}} → {{right}}",
-    "undo": "Ignora",
     "correctionQuestion": "Vols substituir sempre {{wrong}} per {{right}}?",
     "correctionNext": "Següent",
     "correctionRemaining": "{{count}} més",
+    "correctionInLanguage": "Sempre en {{language}}",
     "loadingModel": "S'està carregant el model..."
   },
   "secureInput": {

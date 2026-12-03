@@ -1058,11 +1058,10 @@
     "autoLearned": "Lært: {{wrong}} → {{right}}",
     "autoUndo": "Fortryd",
     "processing": "Behandler...",
-    "learned": "Foreslået: {{wrong}} → {{right}}",
-    "undo": "Ignorer",
     "correctionQuestion": "Erstat altid {{wrong}} med {{right}}?",
     "correctionNext": "Næste",
     "correctionRemaining": "{{count}} mere",
+    "correctionInLanguage": "Altid på {{language}}",
     "loadingModel": "Indlæser model..."
   },
   "secureInput": {

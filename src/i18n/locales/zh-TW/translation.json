@@ -1058,11 +1058,10 @@
     "autoLearned": "已學習：{{wrong}} → {{right}}",
     "autoUndo": "復原",
     "processing": "處理中...",
-    "learned": "建議：{{wrong}} → {{right}}",
-    "undo": "忽略",
     "correctionQuestion": "一律將 {{wrong}} 取代為 {{right}}？",
     "correctionNext": "下一個",
     "correctionRemaining": "還有 {{count}} 個",
+    "correctionInLanguage": "一律用於{{language}}",
     "loadingModel": "正在載入模型..."
   },
   "secureInput": {

@@ -1058,11 +1058,10 @@
     "autoLearned": "تم التعلّم: {{wrong}} → {{right}}",
     "autoUndo": "تراجع",
     "processing": "جاري المعالجة...",
-    "learned": "اقتراح: {{wrong}} → {{right}}",
-    "undo": "تجاهل",
     "correctionQuestion": "هل تريد استبدال {{wrong}} بـ {{right}} دائمًا؟",
     "correctionNext": "التالي",
     "correctionRemaining": "{{count}} أخرى",
+    "correctionInLanguage": "دائمًا في {{language}}",
     "loadingModel": "جارٍ تحميل النموذج..."
   },
   "secureInput": {

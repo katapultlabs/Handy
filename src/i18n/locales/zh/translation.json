@@ -1058,11 +1058,10 @@
     "autoLearned": "已学习：{{wrong}} → {{right}}",
     "autoUndo": "撤销",
     "processing": "处理中...",
-    "learned": "建议：{{wrong}} → {{right}}",
-    "undo": "忽略",
     "correctionQuestion": "始终将 {{wrong}} 替换为 {{right}}？",
     "correctionNext": "下一个",
     "correctionRemaining": "还有 {{count}} 个",
+    "correctionInLanguage": "始终用于{{language}}",
     "loadingModel": "正在加载模型..."
   },
   "secureInput": {

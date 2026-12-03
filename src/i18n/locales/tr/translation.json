@@ -1058,11 +1058,10 @@
     "autoLearned": "Öğrenildi: {{wrong}} → {{right}}",
     "autoUndo": "Geri al",
     "processing": "İşleniyor...",
-    "learned": "Önerildi: {{wrong}} → {{right}}",
-    "undo": "Yok say",
     "correctionQuestion": "{{wrong}} her zaman {{right}} ile değiştirilsin mi?",
     "correctionNext": "Sonraki",
     "correctionRemaining": "{{count}} daha",
+    "correctionInLanguage": "Her zaman {{language}} için",
     "loadingModel": "Model yükleniyor..."
   },
   "secureInput": {

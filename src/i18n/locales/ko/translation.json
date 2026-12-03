@@ -1058,11 +1058,10 @@
     "autoLearned": "학습함: {{wrong}} → {{right}}",
     "autoUndo": "실행 취소",
     "processing": "처리 중...",
-    "learned": "제안됨: {{wrong}} → {{right}}",
-    "undo": "무시",
     "correctionQuestion": "{{wrong}}을(를) 항상 {{right}}(으)로 바꿀까요?",
     "correctionNext": "다음",
     "correctionRemaining": "{{count}}개 더",
+    "correctionInLanguage": "항상 {{language}}에서",
     "loadingModel": "모델 로딩 중..."
   },
   "secureInput": {

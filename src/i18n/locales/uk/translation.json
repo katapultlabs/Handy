@@ -1058,11 +1058,10 @@
     "autoLearned": "Вивчено: {{wrong}} → {{right}}",
     "autoUndo": "Скасувати",
     "processing": "Постобробка...",
-    "learned": "Запропоновано: {{wrong}} → {{right}}",
-    "undo": "Ігнорувати",
     "correctionQuestion": "Завжди замінювати {{wrong}} на {{right}}?",
     "correctionNext": "Далі",
     "correctionRemaining": "Ще {{count}}",
+    "correctionInLanguage": "Завжди для мови: {{language}}",
     "loadingModel": "Завантаження моделі..."
   },
   "secureInput": {

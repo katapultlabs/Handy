@@ -1058,11 +1058,10 @@
     "autoLearned": "Đã học: {{wrong}} → {{right}}",
     "autoUndo": "Hoàn tác",
     "processing": "Đang xử lý...",
-    "learned": "Đã đề xuất: {{wrong}} → {{right}}",
-    "undo": "Bỏ qua",
     "correctionQuestion": "Luôn thay {{wrong}} bằng {{right}}?",
     "correctionNext": "Tiếp",
     "correctionRemaining": "Còn {{count}}",
+    "correctionInLanguage": "Luôn áp dụng cho {{language}}",
     "loadingModel": "Đang tải mô hình..."
   },
   "secureInput": {
