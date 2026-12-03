@@ -930,6 +930,115 @@
         "verdictOk": "按鍵事件正常送達 Handy。",
         "verdictNoEvents": "未擷取到任何事件——測試期間您有按鍵嗎？",
         "failed": "診斷失敗：{{error}}"
+      },
+      "correctionLab": {
+        "title": "修正實驗室",
+        "description": "在學習器的沙盒副本上試驗修正。你的詞典和設定不會有任何改變。",
+        "handyWrote": "Handy 寫成",
+        "youCorrected": "你改成了",
+        "source": "來源",
+        "sources": {
+          "history": "歷史紀錄",
+          "capture": "擷取",
+          "fuzzy": "模糊比對"
+        },
+        "language": "語言",
+        "languagePlaceholder": "自動",
+        "newDictation": "新聽寫",
+        "newDictationHint": "下一次觀察會算作另一次聽寫",
+        "dictationId": "聽寫 {{id}}",
+        "observe": "觀察",
+        "presets": "預設組合",
+        "presetNames": {
+          "name": "姓名修正",
+          "truncation": "編輯途中截斷",
+          "rewording": "改寫",
+          "commonWord": "西班牙語常用字",
+          "casing": "僅大小寫"
+        },
+        "result": "結果",
+        "noRuns": "沒有任何字詞被更動",
+        "learningOff": "此沙盒中已關閉「實驗性」功能，因此不會學到任何內容。請不帶你的設定重設以開啟。",
+        "verdicts": {
+          "act": "自動執行",
+          "ask": "詢問",
+          "term_only": "僅字詞"
+        },
+        "states": {
+          "dropped": "已捨棄",
+          "noted": "已記錄",
+          "proposed": "已建議",
+          "ask": "詢問",
+          "active": "已啟用",
+          "rejected": "已拒絕"
+        },
+        "gateNames": {
+          "diff": "差異",
+          "shape": "形態",
+          "charset": "字元",
+          "truncation": "被截斷的字詞",
+          "common_words": "常用字詞",
+          "contraction": "縮寫形式",
+          "punctuation": "僅標點",
+          "added_words": "新增字詞",
+          "fold": "大小寫與重音",
+          "edit_distance": "拼寫",
+          "sound": "讀音",
+          "verdict": "裁定",
+          "dedupe": "重複"
+        },
+        "noticeLabel": "通知",
+        "noNotice": "無通知",
+        "wordAdded": "已加入自訂詞彙：{{word}}",
+        "seen": "已見 {{count}} 次",
+        "dictations": "聽寫：{{list}}",
+        "reverted": "已還原：{{output}} → {{heard}}",
+        "rulesAdded": "新增的規則",
+        "rulesRemoved": "移除的規則",
+        "wordsAdded": "新增的字詞",
+        "wordsRemoved": "移除的字詞",
+        "sandbox": "沙盒",
+        "emptySandbox": "尚未學到任何內容",
+        "rules": "替換",
+        "words": "自訂詞彙",
+        "none": "無",
+        "actions": {
+          "accept": "接受",
+          "reject": "拒絕",
+          "undo": "復原",
+          "acceptInLanguage": "在{{language}}中接受"
+        },
+        "reset": "重設",
+        "resetFromSettings": "依我的設定重設",
+        "trySentence": "試一句話",
+        "trySentencePlaceholder": "一句話，用於通過沙盒規則試跑",
+        "apply": "套用",
+        "output": "輸出",
+        "capture": "擷取重播",
+        "captureHint": "每個快照是一次編輯步驟之後的輸入欄內容。請編輯修正後的文字，然後新增快照。",
+        "addSnapshot": "新增快照",
+        "clearSnapshots": "清除",
+        "snapshotCount": "快照：{{count}}",
+        "closeReason": "錨點關閉方式",
+        "closeReasons": {
+          "next_dictation": "下一次聽寫",
+          "focus_change": "焦點切換",
+          "idle": "閒置（5 秒）"
+        },
+        "replay": "重播",
+        "captureOutcomes": {
+          "learned": "錨點關閉時已學習",
+          "nothing_waiting": "沒有等待學習的內容",
+          "dropped": "錨點已捨棄"
+        },
+        "observations": {
+          "unchanged": "未更動",
+          "edited": "已編輯",
+          "cleared": "已清空",
+          "unresolved": "未對齊",
+          "unavailable": "無法使用"
+        },
+        "error": "失敗：{{error}}"
       }
     },
     "about": {

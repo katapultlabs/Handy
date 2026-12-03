@@ -930,6 +930,115 @@
         "verdictOk": "אירועי מקשים מגיעים ל-Handy כרגיל.",
         "verdictNoEvents": "לא נקלטו אירועים — האם הקשת על מקשים במהלך הבדיקה?",
         "failed": "האבחון נכשל: {{error}}"
+      },
+      "correctionLab": {
+        "title": "מעבדת תיקונים",
+        "description": "נסו תיקונים על עותק מבודד של מנגנון הלמידה. המילון וההגדרות שלכם אף פעם לא משתנים.",
+        "handyWrote": "Handy כתב",
+        "youCorrected": "תיקנת ל",
+        "source": "מקור",
+        "sources": {
+          "history": "היסטוריה",
+          "capture": "לכידה",
+          "fuzzy": "התאמה מטושטשת"
+        },
+        "language": "שפה",
+        "languagePlaceholder": "אוטומטי",
+        "newDictation": "הכתבה חדשה",
+        "newDictationHint": "התצפית הבאה נספרת כהכתבה אחרת",
+        "dictationId": "הכתבה {{id}}",
+        "observe": "צפה",
+        "presets": "הגדרות מוכנות",
+        "presetNames": {
+          "name": "תיקון שם",
+          "truncation": "חיתוך באמצע עריכה",
+          "rewording": "ניסוח מחדש",
+          "commonWord": "מילה ספרדית נפוצה",
+          "casing": "רישיות בלבד"
+        },
+        "result": "תוצאה",
+        "noRuns": "אף מילה לא השתנתה",
+        "learningOff": "\"ניסיוני\" כבוי בארגז החול הזה, ולכן שום דבר לא נלמד. אפסו בלי ההגדרות שלכם כדי להפעיל אותו.",
+        "verdicts": {
+          "act": "פועל",
+          "ask": "שואל",
+          "term_only": "מילה בלבד"
+        },
+        "states": {
+          "dropped": "נזנח",
+          "noted": "נרשם",
+          "proposed": "הוצע",
+          "ask": "שואל",
+          "active": "פעיל",
+          "rejected": "נדחה"
+        },
+        "gateNames": {
+          "diff": "הפרש",
+          "shape": "צורה",
+          "charset": "תווים",
+          "truncation": "מילה חתוכה",
+          "common_words": "מילים נפוצות",
+          "contraction": "צירוף מקוצר",
+          "punctuation": "פיסוק בלבד",
+          "added_words": "מילים שנוספו",
+          "fold": "רישיות וסימני הגייה",
+          "edit_distance": "איות",
+          "sound": "צליל",
+          "verdict": "פסק דין",
+          "dedupe": "כפילות"
+        },
+        "noticeLabel": "הודעה",
+        "noNotice": "אין הודעה",
+        "wordAdded": "נוסף למילים מותאמות אישית: {{word}}",
+        "seen": "נראה {{count}}×",
+        "dictations": "הכתבות: {{list}}",
+        "reverted": "הוחזר: {{output}} → {{heard}}",
+        "rulesAdded": "כללים שנוספו",
+        "rulesRemoved": "כללים שהוסרו",
+        "wordsAdded": "מילים שנוספו",
+        "wordsRemoved": "מילים שהוסרו",
+        "sandbox": "ארגז חול",
+        "emptySandbox": "עוד לא נלמד דבר",
+        "rules": "החלפות",
+        "words": "מילים מותאמות אישית",
+        "none": "אין",
+        "actions": {
+          "accept": "אישור",
+          "reject": "דחייה",
+          "undo": "ביטול",
+          "acceptInLanguage": "אישור ב{{language}}"
+        },
+        "reset": "איפוס",
+        "resetFromSettings": "איפוס מההגדרות שלי",
+        "trySentence": "נסו משפט",
+        "trySentencePlaceholder": "משפט להרצה דרך כללי ארגז החול",
+        "apply": "החל",
+        "output": "פלט",
+        "capture": "הפעלה חוזרת של לכידה",
+        "captureHint": "כל תמונת מצב היא השדה לאחר שלב עריכה אחד. ערכו את הטקסט המתוקן ואז הוסיפו תמונת מצב.",
+        "addSnapshot": "הוספת תמונת מצב",
+        "clearSnapshots": "ניקוי",
+        "snapshotCount": "תמונות מצב: {{count}}",
+        "closeReason": "העוגן נסגר לפי",
+        "closeReasons": {
+          "next_dictation": "ההכתבה הבאה",
+          "focus_change": "שינוי מיקוד",
+          "idle": "חוסר פעילות (5 שנ׳)"
+        },
+        "replay": "הפעלה חוזרת",
+        "captureOutcomes": {
+          "learned": "נלמד עם סגירת העוגן",
+          "nothing_waiting": "שום דבר לא חיכה ללמידה",
+          "dropped": "העוגן נזנח"
+        },
+        "observations": {
+          "unchanged": "ללא שינוי",
+          "edited": "נערך",
+          "cleared": "נוקה",
+          "unresolved": "לא מיושר",
+          "unavailable": "לא זמין"
+        },
+        "error": "נכשל: {{error}}"
       }
     },
     "about": {

@@ -930,6 +930,115 @@
         "verdictOk": "Tuş olayları Handy'ye normal şekilde ulaşıyor.",
         "verdictNoEvents": "Hiç olay yakalanmadı — test sırasında herhangi bir tuşa bastınız mı?",
         "failed": "Tanılama başarısız: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Düzeltme Laboratuvarı",
+        "description": "Düzeltmeleri öğrenme sisteminin yalıtılmış bir kopyasında deneyin. Sözlüğünüz ve ayarlarınız asla değişmez.",
+        "handyWrote": "Handy şunu yazdı",
+        "youCorrected": "Şuna düzelttiniz",
+        "source": "Kaynak",
+        "sources": {
+          "history": "Geçmiş",
+          "capture": "Yakalama",
+          "fuzzy": "Bulanık"
+        },
+        "language": "Dil",
+        "languagePlaceholder": "Otomatik",
+        "newDictation": "Yeni dikte",
+        "newDictationHint": "Sonraki gözlem farklı bir dikte sayılır",
+        "dictationId": "Dikte {{id}}",
+        "observe": "Gözle",
+        "presets": "Hazır ayarlar",
+        "presetNames": {
+          "name": "İsim düzeltme",
+          "truncation": "Düzenleme ortasında kesilme",
+          "rewording": "Yeniden ifade",
+          "commonWord": "Yaygın İspanyolca kelime",
+          "casing": "Yalnızca büyük/küçük harf"
+        },
+        "result": "Sonuç",
+        "noRuns": "Hiçbir kelime değişmedi",
+        "learningOff": "Bu korumalı alanda Deneysel kapalı, bu yüzden hiçbir şey öğrenilmez. Açmak için ayarlarınız olmadan sıfırlayın.",
+        "verdicts": {
+          "act": "Uygular",
+          "ask": "Sorar",
+          "term_only": "Yalnızca kelime"
+        },
+        "states": {
+          "dropped": "Bırakıldı",
+          "noted": "Not edildi",
+          "proposed": "Önerildi",
+          "ask": "Sorar",
+          "active": "Etkin",
+          "rejected": "Reddedildi"
+        },
+        "gateNames": {
+          "diff": "Fark",
+          "shape": "Biçim",
+          "charset": "Karakterler",
+          "truncation": "Kesilmiş kelime",
+          "common_words": "Yaygın kelimeler",
+          "contraction": "Kısaltma",
+          "punctuation": "Yalnızca noktalama",
+          "added_words": "Eklenen kelimeler",
+          "fold": "Büyük/küçük harf ve aksanlar",
+          "edit_distance": "Yazım",
+          "sound": "Ses",
+          "verdict": "Karar",
+          "dedupe": "Yinelenen"
+        },
+        "noticeLabel": "Bildirim",
+        "noNotice": "Bildirim yok",
+        "wordAdded": "Özel Kelimeler'e eklendi: {{word}}",
+        "seen": "{{count}}× görüldü",
+        "dictations": "Diktelar: {{list}}",
+        "reverted": "Geri alındı: {{output}} → {{heard}}",
+        "rulesAdded": "Eklenen kurallar",
+        "rulesRemoved": "Kaldırılan kurallar",
+        "wordsAdded": "Eklenen kelimeler",
+        "wordsRemoved": "Kaldırılan kelimeler",
+        "sandbox": "Korumalı alan",
+        "emptySandbox": "Henüz bir şey öğrenilmedi",
+        "rules": "Değiştirmeler",
+        "words": "Özel Kelimeler",
+        "none": "Yok",
+        "actions": {
+          "accept": "Kabul et",
+          "reject": "Reddet",
+          "undo": "Geri al",
+          "acceptInLanguage": "{{language}} için kabul et"
+        },
+        "reset": "Sıfırla",
+        "resetFromSettings": "Ayarlarımdan sıfırla",
+        "trySentence": "Bir cümle deneyin",
+        "trySentencePlaceholder": "Korumalı alan kurallarından geçirilecek bir cümle",
+        "apply": "Uygula",
+        "output": "Çıktı",
+        "capture": "Yakalama tekrarı",
+        "captureHint": "Her anlık görüntü, tek bir düzenleme adımından sonraki alandır. Düzeltilmiş metni düzenleyin, ardından bir anlık görüntü ekleyin.",
+        "addSnapshot": "Anlık görüntü ekle",
+        "clearSnapshots": "Temizle",
+        "snapshotCount": "Anlık görüntüler: {{count}}",
+        "closeReason": "Bağlantı noktası şununla kapanır",
+        "closeReasons": {
+          "next_dictation": "Sonraki dikte",
+          "focus_change": "Odak değişimi",
+          "idle": "Boşta kalma (5 sn)"
+        },
+        "replay": "Tekrar oynat",
+        "captureOutcomes": {
+          "learned": "Bağlantı noktası kapanınca öğrenildi",
+          "nothing_waiting": "Öğrenilmeyi bekleyen bir şey yoktu",
+          "dropped": "Bağlantı noktası bırakıldı"
+        },
+        "observations": {
+          "unchanged": "Değişmedi",
+          "edited": "Düzenlendi",
+          "cleared": "Temizlendi",
+          "unresolved": "Hizalanmadı",
+          "unavailable": "Kullanılamıyor"
+        },
+        "error": "Başarısız: {{error}}"
       }
     },
     "about": {

@@ -930,6 +930,115 @@
         "verdictOk": "Các sự kiện phím đang đến Handy bình thường.",
         "verdictNoEvents": "Không ghi nhận sự kiện nào — bạn có bấm phím nào trong lúc kiểm tra không?",
         "failed": "Chẩn đoán thất bại: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Phòng thử nghiệm sửa lỗi",
+        "description": "Thử các chỉnh sửa trên một bản sao tách biệt của bộ học. Từ điển và cài đặt của bạn không bao giờ thay đổi.",
+        "handyWrote": "Handy đã viết",
+        "youCorrected": "Bạn đã sửa thành",
+        "source": "Nguồn",
+        "sources": {
+          "history": "Lịch sử",
+          "capture": "Ghi nhận",
+          "fuzzy": "Gần đúng"
+        },
+        "language": "Ngôn ngữ",
+        "languagePlaceholder": "Tự động",
+        "newDictation": "Lần đọc mới",
+        "newDictationHint": "Lần quan sát tiếp theo được tính là một lần đọc khác",
+        "dictationId": "Lần đọc {{id}}",
+        "observe": "Quan sát",
+        "presets": "Mẫu có sẵn",
+        "presetNames": {
+          "name": "Sửa tên",
+          "truncation": "Bị cắt giữa chừng khi sửa",
+          "rewording": "Diễn đạt lại",
+          "commonWord": "Từ tiếng Tây Ban Nha thông dụng",
+          "casing": "Chỉ chữ hoa/thường"
+        },
+        "result": "Kết quả",
+        "noRuns": "Không có từ nào thay đổi",
+        "learningOff": "Thử nghiệm đang tắt trong môi trường cô lập này nên sẽ không học gì cả. Đặt lại không kèm cài đặt của bạn để bật.",
+        "verdicts": {
+          "act": "Tự áp dụng",
+          "ask": "Hỏi lại",
+          "term_only": "Chỉ từ"
+        },
+        "states": {
+          "dropped": "Đã bỏ",
+          "noted": "Đã ghi nhận",
+          "proposed": "Đã đề xuất",
+          "ask": "Hỏi lại",
+          "active": "Đang bật",
+          "rejected": "Đã từ chối"
+        },
+        "gateNames": {
+          "diff": "Khác biệt",
+          "shape": "Hình dạng",
+          "charset": "Ký tự",
+          "truncation": "Từ bị cắt",
+          "common_words": "Từ thông dụng",
+          "contraction": "Từ rút gọn",
+          "punctuation": "Chỉ dấu câu",
+          "added_words": "Từ được thêm",
+          "fold": "Chữ hoa/thường và dấu",
+          "edit_distance": "Chính tả",
+          "sound": "Âm thanh",
+          "verdict": "Kết luận",
+          "dedupe": "Trùng lặp"
+        },
+        "noticeLabel": "Thông báo",
+        "noNotice": "Không có thông báo",
+        "wordAdded": "Đã thêm vào Từ tùy chỉnh: {{word}}",
+        "seen": "Đã thấy {{count}} lần",
+        "dictations": "Các lần đọc: {{list}}",
+        "reverted": "Đã hoàn lại: {{output}} → {{heard}}",
+        "rulesAdded": "Quy tắc đã thêm",
+        "rulesRemoved": "Quy tắc đã xóa",
+        "wordsAdded": "Từ đã thêm",
+        "wordsRemoved": "Từ đã xóa",
+        "sandbox": "Môi trường cô lập",
+        "emptySandbox": "Chưa học được gì",
+        "rules": "Thay thế",
+        "words": "Từ tùy chỉnh",
+        "none": "Không có",
+        "actions": {
+          "accept": "Chấp nhận",
+          "reject": "Từ chối",
+          "undo": "Hoàn tác",
+          "acceptInLanguage": "Chấp nhận trong {{language}}"
+        },
+        "reset": "Đặt lại",
+        "resetFromSettings": "Đặt lại từ cài đặt của tôi",
+        "trySentence": "Thử một câu",
+        "trySentencePlaceholder": "Một câu để chạy qua các quy tắc của môi trường cô lập",
+        "apply": "Áp dụng",
+        "output": "Đầu ra",
+        "capture": "Phát lại ghi nhận",
+        "captureHint": "Mỗi ảnh chụp là nội dung ô nhập sau một bước chỉnh sửa. Hãy sửa văn bản đã chỉnh, rồi thêm ảnh chụp.",
+        "addSnapshot": "Thêm ảnh chụp",
+        "clearSnapshots": "Xóa sạch",
+        "snapshotCount": "Ảnh chụp: {{count}}",
+        "closeReason": "Điểm neo đóng khi",
+        "closeReasons": {
+          "next_dictation": "Lần đọc tiếp theo",
+          "focus_change": "Đổi tiêu điểm",
+          "idle": "Không hoạt động (5 giây)"
+        },
+        "replay": "Phát lại",
+        "captureOutcomes": {
+          "learned": "Đã học khi điểm neo đóng",
+          "nothing_waiting": "Không có gì chờ được học",
+          "dropped": "Điểm neo đã bị bỏ"
+        },
+        "observations": {
+          "unchanged": "Không đổi",
+          "edited": "Đã sửa",
+          "cleared": "Đã xóa",
+          "unresolved": "Chưa căn chỉnh",
+          "unavailable": "Không khả dụng"
+        },
+        "error": "Thất bại: {{error}}"
       }
     },
     "about": {

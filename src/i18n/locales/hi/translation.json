@@ -930,6 +930,115 @@
         "verdictOk": "कुंजी इवेंट Handy तक सामान्य रूप से पहुँच रहे हैं.",
         "verdictNoEvents": "कोई इवेंट कैप्चर नहीं हुआ — क्या आपने टेस्ट के दौरान कोई कुंजी दबाई थी?",
         "failed": "डायग्नोस्टिक विफल: {{error}}"
+      },
+      "correctionLab": {
+        "title": "सुधार प्रयोगशाला",
+        "description": "सीखने वाले सिस्टम की एक अलग सैंडबॉक्स कॉपी पर सुधार आज़माएँ। आपका शब्दकोश और सेटिंग्स कभी नहीं बदलतीं।",
+        "handyWrote": "Handy ने लिखा",
+        "youCorrected": "आपने इसे सुधारकर किया",
+        "source": "स्रोत",
+        "sources": {
+          "history": "इतिहास",
+          "capture": "कैप्चर",
+          "fuzzy": "अनुमानित मिलान"
+        },
+        "language": "भाषा",
+        "languagePlaceholder": "ऑटो",
+        "newDictation": "नया डिक्टेशन",
+        "newDictationHint": "अगला अवलोकन एक अलग डिक्टेशन गिना जाएगा",
+        "dictationId": "डिक्टेशन {{id}}",
+        "observe": "अवलोकन करें",
+        "presets": "प्रीसेट",
+        "presetNames": {
+          "name": "नाम सुधार",
+          "truncation": "संपादन के बीच में कटना",
+          "rewording": "दोबारा लिखना",
+          "commonWord": "स्पेनिश का आम शब्द",
+          "casing": "केवल अक्षर-रूप (केस)"
+        },
+        "result": "परिणाम",
+        "noRuns": "कोई शब्द नहीं बदला",
+        "learningOff": "इस सैंडबॉक्स में प्रायोगिक बंद है, इसलिए कुछ भी नहीं सीखा जाएगा। इसे चालू करने के लिए अपनी सेटिंग्स के बिना रीसेट करें।",
+        "verdicts": {
+          "act": "कार्रवाई करता है",
+          "ask": "पूछता है",
+          "term_only": "केवल शब्द"
+        },
+        "states": {
+          "dropped": "छोड़ा गया",
+          "noted": "नोट किया गया",
+          "proposed": "प्रस्तावित",
+          "ask": "पूछता है",
+          "active": "सक्रिय",
+          "rejected": "अस्वीकृत"
+        },
+        "gateNames": {
+          "diff": "अंतर",
+          "shape": "आकार",
+          "charset": "वर्ण",
+          "truncation": "कटा हुआ शब्द",
+          "common_words": "आम शब्द",
+          "contraction": "संक्षिप्त रूप",
+          "punctuation": "केवल विराम चिह्न",
+          "added_words": "जोड़े गए शब्द",
+          "fold": "अक्षर-रूप और उच्चारण चिह्न",
+          "edit_distance": "वर्तनी",
+          "sound": "ध्वनि",
+          "verdict": "निर्णय",
+          "dedupe": "दोहराव"
+        },
+        "noticeLabel": "सूचना",
+        "noNotice": "कोई सूचना नहीं",
+        "wordAdded": "कस्टम शब्द में जोड़ा गया: {{word}}",
+        "seen": "{{count}}× देखा गया",
+        "dictations": "डिक्टेशन: {{list}}",
+        "reverted": "वापस किया गया: {{output}} → {{heard}}",
+        "rulesAdded": "जोड़े गए नियम",
+        "rulesRemoved": "हटाए गए नियम",
+        "wordsAdded": "जोड़े गए शब्द",
+        "wordsRemoved": "हटाए गए शब्द",
+        "sandbox": "सैंडबॉक्स",
+        "emptySandbox": "अभी तक कुछ नहीं सीखा गया",
+        "rules": "बदलाव",
+        "words": "कस्टम शब्द",
+        "none": "कोई नहीं",
+        "actions": {
+          "accept": "स्वीकार करें",
+          "reject": "अस्वीकार करें",
+          "undo": "पहले जैसा करें",
+          "acceptInLanguage": "{{language}} में स्वीकार करें"
+        },
+        "reset": "रीसेट करें",
+        "resetFromSettings": "मेरी सेटिंग्स से रीसेट करें",
+        "trySentence": "एक वाक्य आज़माएँ",
+        "trySentencePlaceholder": "सैंडबॉक्स के नियमों से गुज़ारने के लिए एक वाक्य",
+        "apply": "लागू करें",
+        "output": "आउटपुट",
+        "capture": "कैप्चर रीप्ले",
+        "captureHint": "हर स्नैपशॉट एक संपादन चरण के बाद का फ़ील्ड है। सुधारा हुआ टेक्स्ट संपादित करें, फिर स्नैपशॉट जोड़ें।",
+        "addSnapshot": "स्नैपशॉट जोड़ें",
+        "clearSnapshots": "साफ़ करें",
+        "snapshotCount": "स्नैपशॉट: {{count}}",
+        "closeReason": "एंकर बंद होता है",
+        "closeReasons": {
+          "next_dictation": "अगले डिक्टेशन पर",
+          "focus_change": "फ़ोकस बदलने पर",
+          "idle": "निष्क्रियता (5 सेकंड)"
+        },
+        "replay": "रीप्ले",
+        "captureOutcomes": {
+          "learned": "एंकर बंद होने पर सीखा गया",
+          "nothing_waiting": "सीखने के लिए कुछ प्रतीक्षा में नहीं था",
+          "dropped": "एंकर छोड़ा गया"
+        },
+        "observations": {
+          "unchanged": "अपरिवर्तित",
+          "edited": "संपादित",
+          "cleared": "साफ़ किया गया",
+          "unresolved": "संरेखित नहीं",
+          "unavailable": "उपलब्ध नहीं"
+        },
+        "error": "विफल: {{error}}"
       }
     },
     "about": {

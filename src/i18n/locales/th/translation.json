@@ -930,6 +930,115 @@
         "verdictOk": "เหตุการณ์จากคีย์บอร์ดส่งมาถึง Handy ตามปกติ",
         "verdictNoEvents": "ไม่พบเหตุการณ์ใดๆ — คุณได้กดปุ่มระหว่างการทดสอบหรือไม่",
         "failed": "ตรวจสอบไม่สำเร็จ: {{error}}"
+      },
+      "correctionLab": {
+        "title": "ห้องทดลองการแก้ไข",
+        "description": "ลองแก้ไขบนสำเนาแซนด์บ็อกซ์ของตัวเรียนรู้ พจนานุกรมและการตั้งค่าของคุณจะไม่เปลี่ยนแปลง",
+        "handyWrote": "Handy เขียนว่า",
+        "youCorrected": "คุณแก้เป็น",
+        "source": "แหล่งที่มา",
+        "sources": {
+          "history": "ประวัติ",
+          "capture": "การจับข้อมูล",
+          "fuzzy": "จับคู่แบบคลุมเครือ"
+        },
+        "language": "ภาษา",
+        "languagePlaceholder": "อัตโนมัติ",
+        "newDictation": "การบอกให้พิมพ์ใหม่",
+        "newDictationHint": "การสังเกตครั้งถัดไปจะนับเป็นการบอกให้พิมพ์อีกครั้งหนึ่ง",
+        "dictationId": "การบอกให้พิมพ์ {{id}}",
+        "observe": "สังเกต",
+        "presets": "ค่าที่ตั้งไว้ล่วงหน้า",
+        "presetNames": {
+          "name": "แก้ชื่อ",
+          "truncation": "ตัดกลางคันระหว่างแก้ไข",
+          "rewording": "เรียบเรียงใหม่",
+          "commonWord": "คำสามัญภาษาสเปน",
+          "casing": "เฉพาะตัวพิมพ์เล็กใหญ่"
+        },
+        "result": "ผลลัพธ์",
+        "noRuns": "ไม่มีคำใดเปลี่ยน",
+        "learningOff": "ฟีเจอร์ทดลองปิดอยู่ในแซนด์บ็อกซ์นี้ จึงไม่มีการเรียนรู้ใด ๆ รีเซ็ตโดยไม่ใช้การตั้งค่าของคุณเพื่อเปิด",
+        "verdicts": {
+          "act": "ทำเลย",
+          "ask": "ถามก่อน",
+          "term_only": "เฉพาะคำ"
+        },
+        "states": {
+          "dropped": "ทิ้ง",
+          "noted": "จดบันทึกแล้ว",
+          "proposed": "เสนอแล้ว",
+          "ask": "ถามก่อน",
+          "active": "ใช้งานอยู่",
+          "rejected": "ปฏิเสธแล้ว"
+        },
+        "gateNames": {
+          "diff": "ความต่าง",
+          "shape": "รูปร่าง",
+          "charset": "อักขระ",
+          "truncation": "คำที่ถูกตัด",
+          "common_words": "คำสามัญ",
+          "contraction": "คำย่อ",
+          "punctuation": "เฉพาะเครื่องหมายวรรคตอน",
+          "added_words": "คำที่เพิ่ม",
+          "fold": "ตัวพิมพ์เล็กใหญ่และเครื่องหมายกำกับเสียง",
+          "edit_distance": "การสะกด",
+          "sound": "เสียง",
+          "verdict": "คำตัดสิน",
+          "dedupe": "ซ้ำ"
+        },
+        "noticeLabel": "การแจ้งเตือน",
+        "noNotice": "ไม่มีการแจ้งเตือน",
+        "wordAdded": "เพิ่มใน คำศัพท์กำหนดเอง แล้ว: {{word}}",
+        "seen": "พบ {{count}} ครั้ง",
+        "dictations": "การบอกให้พิมพ์: {{list}}",
+        "reverted": "เปลี่ยนกลับแล้ว: {{output}} → {{heard}}",
+        "rulesAdded": "กฎที่เพิ่ม",
+        "rulesRemoved": "กฎที่ลบ",
+        "wordsAdded": "คำที่เพิ่ม",
+        "wordsRemoved": "คำที่ลบ",
+        "sandbox": "แซนด์บ็อกซ์",
+        "emptySandbox": "ยังไม่ได้เรียนรู้อะไร",
+        "rules": "การแทนที่",
+        "words": "คำศัพท์กำหนดเอง",
+        "none": "ไม่มี",
+        "actions": {
+          "accept": "ยอมรับ",
+          "reject": "ปฏิเสธ",
+          "undo": "เลิกทำ",
+          "acceptInLanguage": "ยอมรับใน{{language}}"
+        },
+        "reset": "รีเซ็ต",
+        "resetFromSettings": "รีเซ็ตจากการตั้งค่าของฉัน",
+        "trySentence": "ลองประโยค",
+        "trySentencePlaceholder": "ประโยคสำหรับทดสอบกับกฎของแซนด์บ็อกซ์",
+        "apply": "นำไปใช้",
+        "output": "เอาต์พุต",
+        "capture": "เล่นซ้ำการจับข้อมูล",
+        "captureHint": "สแนปชอตแต่ละภาพคือช่องข้อความหลังการแก้ไขหนึ่งขั้น แก้ไขข้อความที่แก้แล้ว จากนั้นเพิ่มสแนปชอต",
+        "addSnapshot": "เพิ่มสแนปชอต",
+        "clearSnapshots": "ล้าง",
+        "snapshotCount": "สแนปชอต: {{count}}",
+        "closeReason": "จุดยึดปิดเมื่อ",
+        "closeReasons": {
+          "next_dictation": "การบอกให้พิมพ์ครั้งถัดไป",
+          "focus_change": "เปลี่ยนโฟกัส",
+          "idle": "ไม่มีการใช้งาน (5 วินาที)"
+        },
+        "replay": "เล่นซ้ำ",
+        "captureOutcomes": {
+          "learned": "เรียนรู้เมื่อจุดยึดปิด",
+          "nothing_waiting": "ไม่มีอะไรรอเรียนรู้",
+          "dropped": "ทิ้งจุดยึดแล้ว"
+        },
+        "observations": {
+          "unchanged": "ไม่เปลี่ยนแปลง",
+          "edited": "แก้ไขแล้ว",
+          "cleared": "ล้างแล้ว",
+          "unresolved": "ไม่ตรงแนว",
+          "unavailable": "ไม่พร้อมใช้งาน"
+        },
+        "error": "ล้มเหลว: {{error}}"
       }
     },
     "about": {

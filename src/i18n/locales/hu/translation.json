@@ -930,6 +930,115 @@
         "verdictOk": "A billentyűesemények rendesen eljutnak a Handyhez.",
         "verdictNoEvents": "Nem érkezett esemény. Nyomtál meg billentyűket a teszt alatt?",
         "failed": "A diagnosztika sikertelen: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Javítási labor",
+        "description": "Próbálj ki javításokat a tanulás elkülönített másolatán. A szótárad és a beállításaid soha nem változnak.",
+        "handyWrote": "A Handy ezt írta",
+        "youCorrected": "Ezt javítottad rá",
+        "source": "Forrás",
+        "sources": {
+          "history": "Előzmények",
+          "capture": "Rögzítés",
+          "fuzzy": "Hozzávetőleges"
+        },
+        "language": "Nyelv",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Új diktálás",
+        "newDictationHint": "A következő megfigyelés másik diktálásnak számít",
+        "dictationId": "Diktálás {{id}}",
+        "observe": "Megfigyelés",
+        "presets": "Előbeállítások",
+        "presetNames": {
+          "name": "Névjavítás",
+          "truncation": "Szerkesztés közbeni levágás",
+          "rewording": "Átfogalmazás",
+          "commonWord": "Gyakori spanyol szó",
+          "casing": "Csak kis- és nagybetű"
+        },
+        "result": "Eredmény",
+        "noRuns": "Egyetlen szó sem változott",
+        "learningOff": "A Kísérleti ki van kapcsolva ebben a homokozóban, ezért semmi nem tanulódik meg. Állítsd vissza a beállításaid nélkül a bekapcsolásához.",
+        "verdicts": {
+          "act": "Cselekszik",
+          "ask": "Rákérdez",
+          "term_only": "Csak a szó"
+        },
+        "states": {
+          "dropped": "Elvetve",
+          "noted": "Feljegyezve",
+          "proposed": "Javasolva",
+          "ask": "Rákérdez",
+          "active": "Aktív",
+          "rejected": "Elutasítva"
+        },
+        "gateNames": {
+          "diff": "Különbség",
+          "shape": "Alak",
+          "charset": "Karakterek",
+          "truncation": "Levágott szó",
+          "common_words": "Gyakori szavak",
+          "contraction": "Összevonás",
+          "punctuation": "Csak írásjelek",
+          "added_words": "Hozzáadott szavak",
+          "fold": "Kis-/nagybetű és ékezetek",
+          "edit_distance": "Helyesírás",
+          "sound": "Hangzás",
+          "verdict": "Ítélet",
+          "dedupe": "Duplikátum"
+        },
+        "noticeLabel": "Értesítés",
+        "noNotice": "Nincs értesítés",
+        "wordAdded": "Hozzáadva az Egyéni szavakhoz: {{word}}",
+        "seen": "{{count}}× látva",
+        "dictations": "Diktálások: {{list}}",
+        "reverted": "Visszaállítva: {{output}} → {{heard}}",
+        "rulesAdded": "Hozzáadott szabályok",
+        "rulesRemoved": "Eltávolított szabályok",
+        "wordsAdded": "Hozzáadott szavak",
+        "wordsRemoved": "Eltávolított szavak",
+        "sandbox": "Homokozó",
+        "emptySandbox": "Még semmi nem tanulódott meg",
+        "rules": "Szócserék",
+        "words": "Egyéni szavak",
+        "none": "Nincs",
+        "actions": {
+          "accept": "Elfogadás",
+          "reject": "Elutasítás",
+          "undo": "Visszavonás",
+          "acceptInLanguage": "Elfogadás ({{language}})"
+        },
+        "reset": "Visszaállítás",
+        "resetFromSettings": "Visszaállítás a saját beállításaimból",
+        "trySentence": "Mondat kipróbálása",
+        "trySentencePlaceholder": "Egy mondat, amelyet átfuttathatsz a homokozó szabályain",
+        "apply": "Alkalmaz",
+        "output": "Kimenet",
+        "capture": "Rögzítés lejátszása",
+        "captureHint": "Minden pillanatkép a mező állapota egy szerkesztési lépés után. Szerkeszd a javított szöveget, majd adj hozzá egy pillanatképet.",
+        "addSnapshot": "Pillanatkép hozzáadása",
+        "clearSnapshots": "Törlés",
+        "snapshotCount": "Pillanatképek: {{count}}",
+        "closeReason": "A horgony zárásának oka",
+        "closeReasons": {
+          "next_dictation": "Következő diktálás",
+          "focus_change": "Fókuszváltás",
+          "idle": "Tétlenség (5 mp)"
+        },
+        "replay": "Lejátszás",
+        "captureOutcomes": {
+          "learned": "Megtanulva a horgony zárásakor",
+          "nothing_waiting": "Semmi sem várt megtanulásra",
+          "dropped": "Horgony elvetve"
+        },
+        "observations": {
+          "unchanged": "Változatlan",
+          "edited": "Szerkesztve",
+          "cleared": "Törölve",
+          "unresolved": "Nem illesztett",
+          "unavailable": "Nem elérhető"
+        },
+        "error": "Sikertelen: {{error}}"
       }
     },
     "about": {

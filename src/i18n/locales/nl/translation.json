@@ -930,6 +930,115 @@
         "verdictOk": "Toetsgebeurtenissen bereiken Handy normaal.",
         "verdictNoEvents": "Geen gebeurtenissen vastgelegd — heb je tijdens de test toetsen ingedrukt?",
         "failed": "Diagnose mislukt: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Correctielab",
+        "description": "Probeer correcties op een geïsoleerde kopie van de leerfunctie. Je woordenboek en instellingen veranderen nooit.",
+        "handyWrote": "Handy schreef",
+        "youCorrected": "Jij corrigeerde het naar",
+        "source": "Bron",
+        "sources": {
+          "history": "Geschiedenis",
+          "capture": "Opname",
+          "fuzzy": "Vaag"
+        },
+        "language": "Taal",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Nieuw dictaat",
+        "newDictationHint": "De volgende observatie telt als een ander dictaat",
+        "dictationId": "Dictaat {{id}}",
+        "observe": "Observeren",
+        "presets": "Voorinstellingen",
+        "presetNames": {
+          "name": "Naamcorrectie",
+          "truncation": "Afgebroken tijdens bewerken",
+          "rewording": "Herformulering",
+          "commonWord": "Gewoon Spaans woord",
+          "casing": "Alleen hoofdletters"
+        },
+        "result": "Resultaat",
+        "noRuns": "Geen woord gewijzigd",
+        "learningOff": "Experimenteel staat uit in deze sandbox, dus er wordt niets geleerd. Reset zonder je instellingen om het aan te zetten.",
+        "verdicts": {
+          "act": "Handelt",
+          "ask": "Vraagt",
+          "term_only": "Alleen woord"
+        },
+        "states": {
+          "dropped": "Verworpen",
+          "noted": "Genoteerd",
+          "proposed": "Voorgesteld",
+          "ask": "Vraagt",
+          "active": "Actief",
+          "rejected": "Afgewezen"
+        },
+        "gateNames": {
+          "diff": "Verschil",
+          "shape": "Vorm",
+          "charset": "Tekens",
+          "truncation": "Afgebroken woord",
+          "common_words": "Gewone woorden",
+          "contraction": "Samentrekking",
+          "punctuation": "Alleen leestekens",
+          "added_words": "Toegevoegde woorden",
+          "fold": "Hoofdletters en accenten",
+          "edit_distance": "Spelling",
+          "sound": "Klank",
+          "verdict": "Oordeel",
+          "dedupe": "Dubbel"
+        },
+        "noticeLabel": "Melding",
+        "noNotice": "Geen melding",
+        "wordAdded": "Toegevoegd aan Eigen woordenlijst: {{word}}",
+        "seen": "{{count}}× gezien",
+        "dictations": "Dictaten: {{list}}",
+        "reverted": "Teruggezet: {{output}} → {{heard}}",
+        "rulesAdded": "Regels toegevoegd",
+        "rulesRemoved": "Regels verwijderd",
+        "wordsAdded": "Woorden toegevoegd",
+        "wordsRemoved": "Woorden verwijderd",
+        "sandbox": "Sandbox",
+        "emptySandbox": "Nog niets geleerd",
+        "rules": "Vervangingen",
+        "words": "Eigen woordenlijst",
+        "none": "Geen",
+        "actions": {
+          "accept": "Accepteren",
+          "reject": "Afwijzen",
+          "undo": "Ongedaan maken",
+          "acceptInLanguage": "Accepteren in {{language}}"
+        },
+        "reset": "Resetten",
+        "resetFromSettings": "Resetten vanuit mijn instellingen",
+        "trySentence": "Probeer een zin",
+        "trySentencePlaceholder": "Een zin om door de sandbox-regels te halen",
+        "apply": "Toepassen",
+        "output": "Uitvoer",
+        "capture": "Opname afspelen",
+        "captureHint": "Elke momentopname is het veld na één bewerkingsstap. Bewerk de gecorrigeerde tekst en voeg dan een momentopname toe.",
+        "addSnapshot": "Momentopname toevoegen",
+        "clearSnapshots": "Wissen",
+        "snapshotCount": "Momentopnamen: {{count}}",
+        "closeReason": "Anker sluit door",
+        "closeReasons": {
+          "next_dictation": "Volgend dictaat",
+          "focus_change": "Focuswissel",
+          "idle": "Inactiviteit (5 s)"
+        },
+        "replay": "Afspelen",
+        "captureOutcomes": {
+          "learned": "Geleerd toen het anker sloot",
+          "nothing_waiting": "Er wachtte niets om geleerd te worden",
+          "dropped": "Anker verworpen"
+        },
+        "observations": {
+          "unchanged": "Ongewijzigd",
+          "edited": "Bewerkt",
+          "cleared": "Gewist",
+          "unresolved": "Niet uitgelijnd",
+          "unavailable": "Niet beschikbaar"
+        },
+        "error": "Mislukt: {{error}}"
       }
     },
     "about": {

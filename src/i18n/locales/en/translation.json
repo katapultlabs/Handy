@@ -930,6 +930,115 @@
         "verdictOk": "Key events are reaching Handy normally.",
         "verdictNoEvents": "No events captured — did you press any keys during the test?",
         "failed": "Diagnostic failed: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Correction Lab",
+        "description": "Try corrections on a sandbox copy of the learner. Your Dictionary and settings never change.",
+        "handyWrote": "Handy wrote",
+        "youCorrected": "You corrected it to",
+        "source": "Source",
+        "sources": {
+          "history": "History",
+          "capture": "Capture",
+          "fuzzy": "Fuzzy"
+        },
+        "language": "Language",
+        "languagePlaceholder": "Auto",
+        "newDictation": "New dictation",
+        "newDictationHint": "The next Observe counts as a different dictation",
+        "dictationId": "Dictation {{id}}",
+        "observe": "Observe",
+        "presets": "Presets",
+        "presetNames": {
+          "name": "Name fix",
+          "truncation": "Mid-edit cut",
+          "rewording": "Rewording",
+          "commonWord": "Spanish common word",
+          "casing": "Casing only"
+        },
+        "result": "Result",
+        "noRuns": "No word changed",
+        "learningOff": "Experimental is off in this sandbox, so nothing is learned. Reset without your settings to turn it on.",
+        "verdicts": {
+          "act": "Acts",
+          "ask": "Asks",
+          "term_only": "Word only"
+        },
+        "states": {
+          "dropped": "Dropped",
+          "noted": "Noted",
+          "proposed": "Proposed",
+          "ask": "Asks",
+          "active": "Active",
+          "rejected": "Rejected"
+        },
+        "gateNames": {
+          "diff": "Diff",
+          "shape": "Shape",
+          "charset": "Characters",
+          "truncation": "Cut-off word",
+          "common_words": "Common words",
+          "contraction": "Contraction",
+          "punctuation": "Punctuation only",
+          "added_words": "Added words",
+          "fold": "Case and accents",
+          "edit_distance": "Spelling",
+          "sound": "Sound",
+          "verdict": "Verdict",
+          "dedupe": "Duplicate"
+        },
+        "noticeLabel": "Notice",
+        "noNotice": "No notice",
+        "wordAdded": "Added to Custom Words: {{word}}",
+        "seen": "Seen {{count}}×",
+        "dictations": "Dictations: {{list}}",
+        "reverted": "Put back: {{output}} → {{heard}}",
+        "rulesAdded": "Rules added",
+        "rulesRemoved": "Rules removed",
+        "wordsAdded": "Words added",
+        "wordsRemoved": "Words removed",
+        "sandbox": "Sandbox",
+        "emptySandbox": "Nothing learned yet",
+        "rules": "Rules",
+        "words": "Custom Words",
+        "none": "None",
+        "actions": {
+          "accept": "Accept",
+          "reject": "Reject",
+          "undo": "Undo",
+          "acceptInLanguage": "Accept in {{language}}"
+        },
+        "reset": "Reset",
+        "resetFromSettings": "Reset from my settings",
+        "trySentence": "Try a sentence",
+        "trySentencePlaceholder": "A sentence to run through the sandbox rules",
+        "apply": "Apply",
+        "output": "Output",
+        "capture": "Capture replay",
+        "captureHint": "Each snapshot is the field after one edit step. Edit the corrected text, then add a snapshot.",
+        "addSnapshot": "Add snapshot",
+        "clearSnapshots": "Clear",
+        "snapshotCount": "Snapshots: {{count}}",
+        "closeReason": "Anchor closes by",
+        "closeReasons": {
+          "next_dictation": "Next dictation",
+          "focus_change": "Focus change",
+          "idle": "Idle (5 s)"
+        },
+        "replay": "Replay",
+        "captureOutcomes": {
+          "learned": "Learned when the anchor closed",
+          "nothing_waiting": "Nothing waited to be learned",
+          "dropped": "Anchor dropped"
+        },
+        "observations": {
+          "unchanged": "Unchanged",
+          "edited": "Edited",
+          "cleared": "Cleared",
+          "unresolved": "Not aligned",
+          "unavailable": "Unavailable"
+        },
+        "error": "Failed: {{error}}"
       }
     },
     "about": {

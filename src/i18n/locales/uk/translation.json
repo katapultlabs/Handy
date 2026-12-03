@@ -930,6 +930,115 @@
         "verdictOk": "Події клавіш надходять до Handy нормально.",
         "verdictNoEvents": "Подій не зафіксовано — ви натискали клавіші під час тесту?",
         "failed": "Не вдалося виконати діагностику: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Лабораторія виправлень",
+        "description": "Пробуйте виправлення на ізольованій копії навчання. Ваш словник і налаштування ніколи не змінюються.",
+        "handyWrote": "Handy написав",
+        "youCorrected": "Ви виправили на",
+        "source": "Джерело",
+        "sources": {
+          "history": "Історія",
+          "capture": "Захоплення",
+          "fuzzy": "Нечіткий"
+        },
+        "language": "Мова",
+        "languagePlaceholder": "Авто",
+        "newDictation": "Нове диктування",
+        "newDictationHint": "Наступне спостереження вважається іншим диктуванням",
+        "dictationId": "Диктування {{id}}",
+        "observe": "Спостерігати",
+        "presets": "Пресети",
+        "presetNames": {
+          "name": "Виправлення імені",
+          "truncation": "Обрив посеред редагування",
+          "rewording": "Перефразування",
+          "commonWord": "Поширене іспанське слово",
+          "casing": "Лише регістр"
+        },
+        "result": "Результат",
+        "noRuns": "Жодне слово не змінилося",
+        "learningOff": "У цій пісочниці «Експериментальне» вимкнено, тому нічого не запам'ятовується. Скиньте без своїх налаштувань, щоб увімкнути.",
+        "verdicts": {
+          "act": "Діє",
+          "ask": "Питає",
+          "term_only": "Лише слово"
+        },
+        "states": {
+          "dropped": "Відкинуто",
+          "noted": "Занотовано",
+          "proposed": "Запропоновано",
+          "ask": "Питає",
+          "active": "Активно",
+          "rejected": "Відхилено"
+        },
+        "gateNames": {
+          "diff": "Відмінності",
+          "shape": "Форма",
+          "charset": "Символи",
+          "truncation": "Обірване слово",
+          "common_words": "Поширені слова",
+          "contraction": "Скорочення",
+          "punctuation": "Лише пунктуація",
+          "added_words": "Додані слова",
+          "fold": "Регістр і діакритика",
+          "edit_distance": "Орфографія",
+          "sound": "Звучання",
+          "verdict": "Вердикт",
+          "dedupe": "Дублікат"
+        },
+        "noticeLabel": "Сповіщення",
+        "noNotice": "Немає сповіщення",
+        "wordAdded": "Додано до Власних слів: {{word}}",
+        "seen": "Траплялося {{count}}×",
+        "dictations": "Диктування: {{list}}",
+        "reverted": "Повернено: {{output}} → {{heard}}",
+        "rulesAdded": "Правила додано",
+        "rulesRemoved": "Правила видалено",
+        "wordsAdded": "Слова додано",
+        "wordsRemoved": "Слова видалено",
+        "sandbox": "Пісочниця",
+        "emptySandbox": "Ще нічого не вивчено",
+        "rules": "Заміни",
+        "words": "Власні слова",
+        "none": "Немає",
+        "actions": {
+          "accept": "Прийняти",
+          "reject": "Відхилити",
+          "undo": "Скасувати",
+          "acceptInLanguage": "Прийняти для мови {{language}}"
+        },
+        "reset": "Скинути",
+        "resetFromSettings": "Скинути за моїми налаштуваннями",
+        "trySentence": "Спробувати речення",
+        "trySentencePlaceholder": "Речення для прогону через правила пісочниці",
+        "apply": "Застосувати",
+        "output": "Вивід",
+        "capture": "Повтор захоплення",
+        "captureHint": "Кожен знімок — це поле після одного кроку редагування. Відредагуйте виправлений текст і додайте знімок.",
+        "addSnapshot": "Додати знімок",
+        "clearSnapshots": "Очистити",
+        "snapshotCount": "Знімків: {{count}}",
+        "closeReason": "Якір закривається за",
+        "closeReasons": {
+          "next_dictation": "Наступне диктування",
+          "focus_change": "Зміна фокуса",
+          "idle": "Простій (5 с)"
+        },
+        "replay": "Відтворити",
+        "captureOutcomes": {
+          "learned": "Вивчено при закритті якоря",
+          "nothing_waiting": "Нічого було вивчати",
+          "dropped": "Якір відкинуто"
+        },
+        "observations": {
+          "unchanged": "Без змін",
+          "edited": "Змінено",
+          "cleared": "Очищено",
+          "unresolved": "Не зіставлено",
+          "unavailable": "Недоступно"
+        },
+        "error": "Помилка: {{error}}"
       }
     },
     "about": {

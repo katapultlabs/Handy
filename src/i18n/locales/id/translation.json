@@ -930,6 +930,115 @@
         "verdictOk": "Peristiwa tombol mencapai Handy secara normal.",
         "verdictNoEvents": "Tidak ada peristiwa yang tertangkap — apakah Anda menekan tombol selama pengujian?",
         "failed": "Diagnostik gagal: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Lab Koreksi",
+        "description": "Coba koreksi pada salinan terisolasi dari pembelajaran. Kamus dan pengaturan Anda tidak pernah berubah.",
+        "handyWrote": "Handy menulis",
+        "youCorrected": "Anda mengoreksi menjadi",
+        "source": "Sumber",
+        "sources": {
+          "history": "Riwayat",
+          "capture": "Tangkapan",
+          "fuzzy": "Samar"
+        },
+        "language": "Bahasa",
+        "languagePlaceholder": "Otomatis",
+        "newDictation": "Dikte baru",
+        "newDictationHint": "Pengamatan berikutnya dihitung sebagai dikte yang berbeda",
+        "dictationId": "Dikte {{id}}",
+        "observe": "Amati",
+        "presets": "Preset",
+        "presetNames": {
+          "name": "Perbaikan nama",
+          "truncation": "Terpotong di tengah pengeditan",
+          "rewording": "Penyusunan ulang kalimat",
+          "commonWord": "Kata umum bahasa Spanyol",
+          "casing": "Hanya huruf besar/kecil"
+        },
+        "result": "Hasil",
+        "noRuns": "Tidak ada kata yang berubah",
+        "learningOff": "Eksperimental nonaktif di sandbox ini, jadi tidak ada yang dipelajari. Reset tanpa pengaturan Anda untuk mengaktifkannya.",
+        "verdicts": {
+          "act": "Bertindak",
+          "ask": "Bertanya",
+          "term_only": "Hanya kata"
+        },
+        "states": {
+          "dropped": "Dibuang",
+          "noted": "Dicatat",
+          "proposed": "Diusulkan",
+          "ask": "Bertanya",
+          "active": "Aktif",
+          "rejected": "Ditolak"
+        },
+        "gateNames": {
+          "diff": "Perbedaan",
+          "shape": "Bentuk",
+          "charset": "Karakter",
+          "truncation": "Kata terpotong",
+          "common_words": "Kata umum",
+          "contraction": "Kontraksi",
+          "punctuation": "Hanya tanda baca",
+          "added_words": "Kata ditambahkan",
+          "fold": "Huruf besar/kecil dan aksen",
+          "edit_distance": "Ejaan",
+          "sound": "Bunyi",
+          "verdict": "Putusan",
+          "dedupe": "Duplikat"
+        },
+        "noticeLabel": "Pemberitahuan",
+        "noNotice": "Tidak ada pemberitahuan",
+        "wordAdded": "Ditambahkan ke Kata Khusus: {{word}}",
+        "seen": "Terlihat {{count}}×",
+        "dictations": "Dikte: {{list}}",
+        "reverted": "Dikembalikan: {{output}} → {{heard}}",
+        "rulesAdded": "Aturan ditambahkan",
+        "rulesRemoved": "Aturan dihapus",
+        "wordsAdded": "Kata ditambahkan",
+        "wordsRemoved": "Kata dihapus",
+        "sandbox": "Sandbox",
+        "emptySandbox": "Belum ada yang dipelajari",
+        "rules": "Penggantian",
+        "words": "Kata Khusus",
+        "none": "Tidak ada",
+        "actions": {
+          "accept": "Terima",
+          "reject": "Tolak",
+          "undo": "Urungkan",
+          "acceptInLanguage": "Terima dalam {{language}}"
+        },
+        "reset": "Reset",
+        "resetFromSettings": "Reset dari pengaturan saya",
+        "trySentence": "Coba sebuah kalimat",
+        "trySentencePlaceholder": "Sebuah kalimat untuk dijalankan melalui aturan sandbox",
+        "apply": "Terapkan",
+        "output": "Keluaran",
+        "capture": "Putar ulang tangkapan",
+        "captureHint": "Setiap cuplikan adalah isi kolom setelah satu langkah pengeditan. Edit teks yang dikoreksi, lalu tambahkan cuplikan.",
+        "addSnapshot": "Tambah cuplikan",
+        "clearSnapshots": "Bersihkan",
+        "snapshotCount": "Cuplikan: {{count}}",
+        "closeReason": "Jangkar ditutup oleh",
+        "closeReasons": {
+          "next_dictation": "Dikte berikutnya",
+          "focus_change": "Perubahan fokus",
+          "idle": "Tidak aktif (5 dtk)"
+        },
+        "replay": "Putar ulang",
+        "captureOutcomes": {
+          "learned": "Dipelajari saat jangkar ditutup",
+          "nothing_waiting": "Tidak ada yang menunggu untuk dipelajari",
+          "dropped": "Jangkar dibuang"
+        },
+        "observations": {
+          "unchanged": "Tidak berubah",
+          "edited": "Diedit",
+          "cleared": "Dikosongkan",
+          "unresolved": "Tidak selaras",
+          "unavailable": "Tidak tersedia"
+        },
+        "error": "Gagal: {{error}}"
       }
     },
     "about": {

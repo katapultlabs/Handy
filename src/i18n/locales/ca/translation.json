@@ -930,6 +930,115 @@
         "verdictOk": "Els esdeveniments de tecla arriben al Handy amb normalitat.",
         "verdictNoEvents": "No s'ha capturat cap esdeveniment. Heu premut alguna tecla durant la prova?",
         "failed": "El diagnòstic ha fallat: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Laboratori de correccions",
+        "description": "Prova correccions en una còpia aïllada de l'aprenentatge. El teu diccionari i els teus ajustos no canvien mai.",
+        "handyWrote": "Handy ha escrit",
+        "youCorrected": "Ho has corregit a",
+        "source": "Font",
+        "sources": {
+          "history": "Historial",
+          "capture": "Captura",
+          "fuzzy": "Aproximada"
+        },
+        "language": "Llengua",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Nou dictat",
+        "newDictationHint": "La propera observació compta com un dictat diferent",
+        "dictationId": "Dictat {{id}}",
+        "observe": "Observa",
+        "presets": "Valors predefinits",
+        "presetNames": {
+          "name": "Correcció de nom",
+          "truncation": "Tall a mig editar",
+          "rewording": "Reformulació",
+          "commonWord": "Paraula comuna en castellà",
+          "casing": "Només majúscules i minúscules"
+        },
+        "result": "Resultat",
+        "noRuns": "Cap paraula ha canviat",
+        "learningOff": "Experimental està desactivat en aquest entorn aïllat, així que no s'aprèn res. Reinicia sense els teus ajustos per activar-lo.",
+        "verdicts": {
+          "act": "Actua",
+          "ask": "Pregunta",
+          "term_only": "Només la paraula"
+        },
+        "states": {
+          "dropped": "Descartada",
+          "noted": "Anotada",
+          "proposed": "Proposada",
+          "ask": "Pregunta",
+          "active": "Activa",
+          "rejected": "Rebutjada"
+        },
+        "gateNames": {
+          "diff": "Diferència",
+          "shape": "Forma",
+          "charset": "Caràcters",
+          "truncation": "Paraula tallada",
+          "common_words": "Paraules comunes",
+          "contraction": "Contracció",
+          "punctuation": "Només puntuació",
+          "added_words": "Paraules afegides",
+          "fold": "Majúscules i accents",
+          "edit_distance": "Ortografia",
+          "sound": "So",
+          "verdict": "Veredicte",
+          "dedupe": "Duplicat"
+        },
+        "noticeLabel": "Avís",
+        "noNotice": "Sense avís",
+        "wordAdded": "Afegida a Paraules personalitzades: {{word}}",
+        "seen": "Vista {{count}}×",
+        "dictations": "Dictats: {{list}}",
+        "reverted": "Revertit: {{output}} → {{heard}}",
+        "rulesAdded": "Regles afegides",
+        "rulesRemoved": "Regles eliminades",
+        "wordsAdded": "Paraules afegides",
+        "wordsRemoved": "Paraules eliminades",
+        "sandbox": "Entorn aïllat",
+        "emptySandbox": "Encara no s'ha après res",
+        "rules": "Reemplaçaments",
+        "words": "Paraules personalitzades",
+        "none": "Cap",
+        "actions": {
+          "accept": "Accepta",
+          "reject": "Rebutja",
+          "undo": "Desfés",
+          "acceptInLanguage": "Accepta en {{language}}"
+        },
+        "reset": "Reinicia",
+        "resetFromSettings": "Reinicia des dels meus ajustos",
+        "trySentence": "Prova una frase",
+        "trySentencePlaceholder": "Una frase per passar per les regles de l'entorn aïllat",
+        "apply": "Aplica",
+        "output": "Sortida",
+        "capture": "Reproducció de captura",
+        "captureHint": "Cada instantània és el camp després d'un pas d'edició. Edita el text corregit i després afegeix una instantània.",
+        "addSnapshot": "Afegeix una instantània",
+        "clearSnapshots": "Esborra",
+        "snapshotCount": "Instantànies: {{count}}",
+        "closeReason": "L'àncora es tanca per",
+        "closeReasons": {
+          "next_dictation": "Proper dictat",
+          "focus_change": "Canvi de focus",
+          "idle": "Inactivitat (5 s)"
+        },
+        "replay": "Reprodueix",
+        "captureOutcomes": {
+          "learned": "Apresa en tancar-se l'àncora",
+          "nothing_waiting": "Res esperava ser après",
+          "dropped": "Àncora descartada"
+        },
+        "observations": {
+          "unchanged": "Sense canvis",
+          "edited": "Editat",
+          "cleared": "Esborrat",
+          "unresolved": "Sense alinear",
+          "unavailable": "No disponible"
+        },
+        "error": "Error: {{error}}"
       }
     },
     "about": {

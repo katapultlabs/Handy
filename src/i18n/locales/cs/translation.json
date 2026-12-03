@@ -930,6 +930,115 @@
         "verdictOk": "Události kláves dorazí do Handy normálně.",
         "verdictNoEvents": "Nebyly zachyceny žádné události — stiskli jste během testu nějaké klávesy?",
         "failed": "Diagnostika selhala: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Laboratoř oprav",
+        "description": "Vyzkoušejte opravy na izolované kopii učení. Váš slovník a nastavení se nikdy nezmění.",
+        "handyWrote": "Handy napsal",
+        "youCorrected": "Opravili jste na",
+        "source": "Zdroj",
+        "sources": {
+          "history": "Historie",
+          "capture": "Zachycení",
+          "fuzzy": "Přibližné"
+        },
+        "language": "Jazyk",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Nové diktování",
+        "newDictationHint": "Další pozorování se počítá jako jiné diktování",
+        "dictationId": "Diktování {{id}}",
+        "observe": "Pozorovat",
+        "presets": "Předvolby",
+        "presetNames": {
+          "name": "Oprava jména",
+          "truncation": "Useknutí uprostřed úpravy",
+          "rewording": "Přeformulování",
+          "commonWord": "Běžné španělské slovo",
+          "casing": "Jen velikost písmen"
+        },
+        "result": "Výsledek",
+        "noRuns": "Žádné slovo se nezměnilo",
+        "learningOff": "Experimentální je v tomto izolovaném prostředí vypnuté, takže se nic nenaučí. Pro zapnutí resetujte bez svého nastavení.",
+        "verdicts": {
+          "act": "Jedná",
+          "ask": "Ptá se",
+          "term_only": "Jen slovo"
+        },
+        "states": {
+          "dropped": "Zahozeno",
+          "noted": "Poznamenáno",
+          "proposed": "Navrženo",
+          "ask": "Ptá se",
+          "active": "Aktivní",
+          "rejected": "Zamítnuto"
+        },
+        "gateNames": {
+          "diff": "Rozdíl",
+          "shape": "Tvar",
+          "charset": "Znaky",
+          "truncation": "Useknuté slovo",
+          "common_words": "Běžná slova",
+          "contraction": "Zkrácený tvar",
+          "punctuation": "Jen interpunkce",
+          "added_words": "Přidaná slova",
+          "fold": "Velikost písmen a diakritika",
+          "edit_distance": "Pravopis",
+          "sound": "Zvuk",
+          "verdict": "Verdikt",
+          "dedupe": "Duplicita"
+        },
+        "noticeLabel": "Oznámení",
+        "noNotice": "Žádné oznámení",
+        "wordAdded": "Přidáno do Vlastních slov: {{word}}",
+        "seen": "Viděno {{count}}×",
+        "dictations": "Diktování: {{list}}",
+        "reverted": "Vráceno: {{output}} → {{heard}}",
+        "rulesAdded": "Přidaná pravidla",
+        "rulesRemoved": "Odebraná pravidla",
+        "wordsAdded": "Přidaná slova",
+        "wordsRemoved": "Odebraná slova",
+        "sandbox": "Izolované prostředí",
+        "emptySandbox": "Zatím se nic nenaučilo",
+        "rules": "Náhrady",
+        "words": "Vlastní slova",
+        "none": "Žádné",
+        "actions": {
+          "accept": "Přijmout",
+          "reject": "Zamítnout",
+          "undo": "Vrátit zpět",
+          "acceptInLanguage": "Přijmout v jazyce {{language}}"
+        },
+        "reset": "Resetovat",
+        "resetFromSettings": "Resetovat z mého nastavení",
+        "trySentence": "Vyzkoušet větu",
+        "trySentencePlaceholder": "Věta k otestování pravidly izolovaného prostředí",
+        "apply": "Použít",
+        "output": "Výstup",
+        "capture": "Přehrání zachycení",
+        "captureHint": "Každý snímek je pole po jednom kroku úprav. Upravte opravený text a pak přidejte snímek.",
+        "addSnapshot": "Přidat snímek",
+        "clearSnapshots": "Vymazat",
+        "snapshotCount": "Snímky: {{count}}",
+        "closeReason": "Kotva se zavře při",
+        "closeReasons": {
+          "next_dictation": "Příštím diktování",
+          "focus_change": "Změně fokusu",
+          "idle": "Nečinnosti (5 s)"
+        },
+        "replay": "Přehrát",
+        "captureOutcomes": {
+          "learned": "Naučeno při zavření kotvy",
+          "nothing_waiting": "Nic nečekalo na naučení",
+          "dropped": "Kotva zahozena"
+        },
+        "observations": {
+          "unchanged": "Beze změny",
+          "edited": "Upraveno",
+          "cleared": "Vymazáno",
+          "unresolved": "Nezarovnáno",
+          "unavailable": "Nedostupné"
+        },
+        "error": "Selhalo: {{error}}"
       }
     },
     "about": {

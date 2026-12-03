@@ -930,6 +930,115 @@
         "verdictOk": "Tastenereignisse erreichen Handy normal.",
         "verdictNoEvents": "Keine Ereignisse erfasst — hast du während des Tests Tasten gedrückt?",
         "failed": "Diagnose fehlgeschlagen: {{error}}"
+      },
+      "correctionLab": {
+        "title": "Korrekturlabor",
+        "description": "Probiere Korrekturen an einer isolierten Kopie des Lernmoduls aus. Dein Wörterbuch und deine Einstellungen ändern sich nie.",
+        "handyWrote": "Handy schrieb",
+        "youCorrected": "Du hast korrigiert zu",
+        "source": "Quelle",
+        "sources": {
+          "history": "Verlauf",
+          "capture": "Erfassung",
+          "fuzzy": "Unscharf"
+        },
+        "language": "Sprache",
+        "languagePlaceholder": "Auto",
+        "newDictation": "Neues Diktat",
+        "newDictationHint": "Das nächste Beobachten zählt als anderes Diktat",
+        "dictationId": "Diktat {{id}}",
+        "observe": "Beobachten",
+        "presets": "Vorlagen",
+        "presetNames": {
+          "name": "Namenskorrektur",
+          "truncation": "Abbruch mitten im Wort",
+          "rewording": "Umformulierung",
+          "commonWord": "Häufiges spanisches Wort",
+          "casing": "Nur Groß-/Kleinschreibung"
+        },
+        "result": "Ergebnis",
+        "noRuns": "Kein Wort geändert",
+        "learningOff": "Experimentell ist in dieser Sandbox aus, daher wird nichts gelernt. Setze ohne deine Einstellungen zurück, um es einzuschalten.",
+        "verdicts": {
+          "act": "Handelt",
+          "ask": "Fragt nach",
+          "term_only": "Nur Wort"
+        },
+        "states": {
+          "dropped": "Verworfen",
+          "noted": "Notiert",
+          "proposed": "Vorgeschlagen",
+          "ask": "Fragt nach",
+          "active": "Aktiv",
+          "rejected": "Abgelehnt"
+        },
+        "gateNames": {
+          "diff": "Diff",
+          "shape": "Form",
+          "charset": "Zeichen",
+          "truncation": "Abgeschnittenes Wort",
+          "common_words": "Häufige Wörter",
+          "contraction": "Kontraktion",
+          "punctuation": "Nur Interpunktion",
+          "added_words": "Hinzugefügte Wörter",
+          "fold": "Groß-/Kleinschreibung und Akzente",
+          "edit_distance": "Schreibweise",
+          "sound": "Klang",
+          "verdict": "Urteil",
+          "dedupe": "Duplikat"
+        },
+        "noticeLabel": "Hinweis",
+        "noNotice": "Kein Hinweis",
+        "wordAdded": "Zu Benutzerdefinierte Wörter hinzugefügt: {{word}}",
+        "seen": "{{count}}× gesehen",
+        "dictations": "Diktate: {{list}}",
+        "reverted": "Zurückgesetzt: {{output}} → {{heard}}",
+        "rulesAdded": "Regeln hinzugefügt",
+        "rulesRemoved": "Regeln entfernt",
+        "wordsAdded": "Wörter hinzugefügt",
+        "wordsRemoved": "Wörter entfernt",
+        "sandbox": "Sandbox",
+        "emptySandbox": "Noch nichts gelernt",
+        "rules": "Ersetzungen",
+        "words": "Benutzerdefinierte Wörter",
+        "none": "Keine",
+        "actions": {
+          "accept": "Annehmen",
+          "reject": "Ablehnen",
+          "undo": "Rückgängig",
+          "acceptInLanguage": "In {{language}} annehmen"
+        },
+        "reset": "Zurücksetzen",
+        "resetFromSettings": "Mit meinen Einstellungen zurücksetzen",
+        "trySentence": "Satz ausprobieren",
+        "trySentencePlaceholder": "Ein Satz, der durch die Sandbox-Regeln läuft",
+        "apply": "Anwenden",
+        "output": "Ausgabe",
+        "capture": "Erfassungs-Wiedergabe",
+        "captureHint": "Jeder Schnappschuss ist das Feld nach einem Bearbeitungsschritt. Bearbeite den korrigierten Text und füge dann einen Schnappschuss hinzu.",
+        "addSnapshot": "Schnappschuss hinzufügen",
+        "clearSnapshots": "Leeren",
+        "snapshotCount": "Schnappschüsse: {{count}}",
+        "closeReason": "Anker schließt durch",
+        "closeReasons": {
+          "next_dictation": "Nächstes Diktat",
+          "focus_change": "Fokuswechsel",
+          "idle": "Leerlauf (5 s)"
+        },
+        "replay": "Wiedergeben",
+        "captureOutcomes": {
+          "learned": "Gelernt beim Schließen des Ankers",
+          "nothing_waiting": "Nichts wartete aufs Lernen",
+          "dropped": "Anker verworfen"
+        },
+        "observations": {
+          "unchanged": "Unverändert",
+          "edited": "Bearbeitet",
+          "cleared": "Gelöscht",
+          "unresolved": "Nicht zugeordnet",
+          "unavailable": "Nicht verfügbar"
+        },
+        "error": "Fehlgeschlagen: {{error}}"
       }
     },
     "about": {

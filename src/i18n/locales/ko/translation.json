@@ -930,6 +930,115 @@
         "verdictOk": "키 이벤트가 Handy에 정상적으로 도달하고 있습니다.",
         "verdictNoEvents": "이벤트가 감지되지 않았습니다. 테스트 중에 키를 누르셨나요?",
         "failed": "진단 실패: {{error}}"
+      },
+      "correctionLab": {
+        "title": "수정 실험실",
+        "description": "학습기의 샌드박스 사본에서 수정을 시험해 보세요. 사전과 설정은 절대 바뀌지 않습니다.",
+        "handyWrote": "Handy가 쓴 내용",
+        "youCorrected": "수정한 내용",
+        "source": "소스",
+        "sources": {
+          "history": "히스토리",
+          "capture": "캡처",
+          "fuzzy": "유사 일치"
+        },
+        "language": "언어",
+        "languagePlaceholder": "자동",
+        "newDictation": "새 받아쓰기",
+        "newDictationHint": "다음 관찰은 다른 받아쓰기로 계산됩니다",
+        "dictationId": "받아쓰기 {{id}}",
+        "observe": "관찰",
+        "presets": "프리셋",
+        "presetNames": {
+          "name": "이름 수정",
+          "truncation": "편집 중간에 잘림",
+          "rewording": "표현 바꾸기",
+          "commonWord": "스페인어 일반 단어",
+          "casing": "대소문자만"
+        },
+        "result": "결과",
+        "noRuns": "바뀐 단어 없음",
+        "learningOff": "이 샌드박스에서는 실험적 기능이 꺼져 있어 아무것도 학습되지 않습니다. 켜려면 내 설정 없이 초기화하세요.",
+        "verdicts": {
+          "act": "자동 적용",
+          "ask": "확인 요청",
+          "term_only": "단어만"
+        },
+        "states": {
+          "dropped": "버려짐",
+          "noted": "기록됨",
+          "proposed": "제안됨",
+          "ask": "확인 요청",
+          "active": "활성",
+          "rejected": "거부됨"
+        },
+        "gateNames": {
+          "diff": "차이",
+          "shape": "형태",
+          "charset": "문자",
+          "truncation": "잘린 단어",
+          "common_words": "일반 단어",
+          "contraction": "축약형",
+          "punctuation": "구두점만",
+          "added_words": "추가된 단어",
+          "fold": "대소문자 및 악센트",
+          "edit_distance": "철자",
+          "sound": "발음",
+          "verdict": "판정",
+          "dedupe": "중복"
+        },
+        "noticeLabel": "알림",
+        "noNotice": "알림 없음",
+        "wordAdded": "사용자 정의 단어에 추가됨: {{word}}",
+        "seen": "{{count}}회 확인됨",
+        "dictations": "받아쓰기: {{list}}",
+        "reverted": "되돌림: {{output}} → {{heard}}",
+        "rulesAdded": "추가된 규칙",
+        "rulesRemoved": "제거된 규칙",
+        "wordsAdded": "추가된 단어",
+        "wordsRemoved": "제거된 단어",
+        "sandbox": "샌드박스",
+        "emptySandbox": "아직 학습된 내용 없음",
+        "rules": "대체",
+        "words": "사용자 정의 단어",
+        "none": "없음",
+        "actions": {
+          "accept": "수락",
+          "reject": "거부",
+          "undo": "실행 취소",
+          "acceptInLanguage": "{{language}}에서 수락"
+        },
+        "reset": "초기화",
+        "resetFromSettings": "내 설정으로 초기화",
+        "trySentence": "문장 시험하기",
+        "trySentencePlaceholder": "샌드박스 규칙에 통과시킬 문장",
+        "apply": "적용",
+        "output": "출력",
+        "capture": "캡처 재생",
+        "captureHint": "각 스냅샷은 한 번의 편집 단계 후 입력란의 내용입니다. 수정된 텍스트를 편집한 다음 스냅샷을 추가하세요.",
+        "addSnapshot": "스냅샷 추가",
+        "clearSnapshots": "지우기",
+        "snapshotCount": "스냅샷: {{count}}",
+        "closeReason": "앵커가 닫히는 시점",
+        "closeReasons": {
+          "next_dictation": "다음 받아쓰기",
+          "focus_change": "포커스 변경",
+          "idle": "유휴(5초)"
+        },
+        "replay": "재생",
+        "captureOutcomes": {
+          "learned": "앵커가 닫힐 때 학습됨",
+          "nothing_waiting": "학습 대기 중인 내용 없음",
+          "dropped": "앵커 버려짐"
+        },
+        "observations": {
+          "unchanged": "변경 없음",
+          "edited": "편집됨",
+          "cleared": "지워짐",
+          "unresolved": "정렬되지 않음",
+          "unavailable": "사용할 수 없음"
+        },
+        "error": "실패: {{error}}"
       }
     },
     "about": {
