@@ -2345,3 +2345,7 @@ mod tests {
         assert_eq!(capture_notices[0].entry.right, "Omarchy");
     }
 }
+
+#[cfg(test)]
+#[path = "dictionary_fixture_bars.rs"]
+mod fixture_bars;

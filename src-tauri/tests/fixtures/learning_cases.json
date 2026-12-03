@@ -1,0 +1,951 @@
+{
+  "about": "Invented edits for the learner's fixture bars (learning review 4.3, 4.4). Names and places are invented. expect: the decision per source, without a lexicon; capture_final is read at the next dictation, capture_unsure maybe mid-edit; drop when no pair survives.",
+  "cases": [
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "we deploy on Versell every day",
+      "corrected": "we deploy on Vercel every day",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "ask Timo Brenner about it",
+      "corrected": "ask Thimo Brener about it",
+      "expect": {
+        "history": "act",
+        "capture_final": "act",
+        "capture_unsure": "hold"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "the cortex team shipped it",
+      "corrected": "the Kortyx team shipped it",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "open the super base console",
+      "corrected": "open the Supabase console",
+      "expect": {
+        "history": "act",
+        "capture_final": "act",
+        "capture_unsure": "hold"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "I use cube control daily",
+      "corrected": "I use kubectl daily",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "push it to Maine now",
+      "corrected": "push it to main now",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "we met Randy the app",
+      "corrected": "we met Handy the app",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "talk to Jon Doe today",
+      "corrected": "talk to John Dough today",
+      "expect": {
+        "history": "act",
+        "capture_final": "act",
+        "capture_unsure": "hold"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "the lang chain agent failed",
+      "corrected": "the LangChain agent failed",
+      "expect": {
+        "history": "term",
+        "capture_final": "term",
+        "capture_unsure": "term"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "en",
+      "original": "run it with pie test first",
+      "corrected": "run it with pytest first",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "es",
+      "original": "vamos a Veraken el sábado",
+      "corrected": "vamos a Veraquén el sábado",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "es",
+      "original": "hablé con Tobias ayer",
+      "corrected": "hablé con Tobías ayer",
+      "expect": {
+        "history": "term",
+        "capture_final": "term",
+        "capture_unsure": "term"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "es",
+      "original": "la reunión con Yeimar fue buena",
+      "corrected": "la reunión con Jeimar fue buena",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "es",
+      "original": "subimos a valderrat mañana",
+      "corrected": "subimos a Valderrate mañana",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "es",
+      "original": "el equipo de catapulta lo hizo",
+      "corrected": "el equipo de Katapulta lo hizo",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "es",
+      "original": "usa el asa don para eso",
+      "corrected": "usa el asadón para eso",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "es",
+      "original": "lo desplegamos en bersel hoy",
+      "corrected": "lo desplegamos en Vercel hoy",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "T",
+      "language": "es",
+      "original": "pregúntale a varillen por favor",
+      "corrected": "pregúntale a Varillén por favor",
+      "expect": {
+        "history": "term",
+        "capture_final": "term",
+        "capture_unsure": "term"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "Something broke in the build",
+      "corrected": "omething broke in the build",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "we shipped the controller",
+      "corrected": "we shipped the controler",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "ask about the deploy",
+      "corrected": "ask about the depl",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "open the Vercel console",
+      "corrected": "open the Verc console",
+      "expect": {
+        "history": "act",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "the meeting is tomorrow",
+      "corrected": "the meetin is tomorrow",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "send it to Jonathan",
+      "corrected": "send it to Jonath",
+      "expect": {
+        "history": "act",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "we use catapult daily",
+      "corrected": "we use Katap daily",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "we use catapult daily",
+      "corrected": "we use K daily",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "es",
+      "original": "vamos a confirma mañana",
+      "corrected": "vamos a confirmar´ mañana",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "es",
+      "original": "los dueños slash socios",
+      "corrected": "los dueñossocios",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "es",
+      "original": "la reunion es hoy",
+      "corrected": "la reuni es hoy",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "es",
+      "original": "hablé con Tobias ayer",
+      "corrected": "hablé con Tobí ayer",
+      "expect": {
+        "history": "act",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "we deploy on Versell every day",
+      "corrected": "we deploy on Verc every day",
+      "expect": {
+        "history": "act",
+        "capture_final": "hold_ask",
+        "capture_unsure": "hold_ask"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "ask Timo Brenner about it",
+      "corrected": "ask Thimo Bre about it",
+      "expect": {
+        "history": "act",
+        "capture_final": "act",
+        "capture_unsure": "hold"
+      }
+    },
+    {
+      "kind": "M",
+      "language": "en",
+      "original": "open the super base console",
+      "corrected": "open the Supa console",
+      "expect": {
+        "history": "act",
+        "capture_final": "act",
+        "capture_unsure": "hold"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "en",
+      "original": "we deploy the service",
+      "corrected": "we deployed the service",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "en",
+      "original": "the user reported it",
+      "corrected": "the users reported it",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "en",
+      "original": "we ship on Friday",
+      "corrected": "we shipped on Friday",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "en",
+      "original": "the test failed twice",
+      "corrected": "the tests failed twice",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "en",
+      "original": "she manage the team",
+      "corrected": "she manages the team",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "en",
+      "original": "the customers data leaked",
+      "corrected": "the customer data leaked",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "en",
+      "original": "it was build yesterday",
+      "corrected": "it was built yesterday",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "en",
+      "original": "we are analyse the logs",
+      "corrected": "we are analysing the logs",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "es",
+      "original": "el informe está listo",
+      "corrected": "el informe está lista",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "es",
+      "original": "ayer tengo una reunión",
+      "corrected": "ayer tuve una reunión",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "es",
+      "original": "los cliente pagaron",
+      "corrected": "los clientes pagaron",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "es",
+      "original": "la propuesta fue enviado",
+      "corrected": "la propuesta fue enviada",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "es",
+      "original": "nosotros trabajamos mañana",
+      "corrected": "nosotros trabajaremos mañana",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "G",
+      "language": "es",
+      "original": "quiero que vienes temprano",
+      "corrected": "quiero que vengas temprano",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "en",
+      "original": "the launch was huge",
+      "corrected": "the launch was large",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "en",
+      "original": "send the report today",
+      "corrected": "send the summary today",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "en",
+      "original": "it is a quick fix",
+      "corrected": "it is a fast fix",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "en",
+      "original": "the plan looks solid",
+      "corrected": "the plan looks sound",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "en",
+      "original": "we should meet Monday",
+      "corrected": "we should meet Tuesday",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "en",
+      "original": "tell the client",
+      "corrected": "tell the customer",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "en",
+      "original": "it costs fifteen dollars",
+      "corrected": "it costs fifty dollars",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "es",
+      "original": "el proyecto va rápido",
+      "corrected": "el proyecto va veloz",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "es",
+      "original": "nos vemos el martes",
+      "corrected": "nos vemos el miércoles",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "es",
+      "original": "manda el contrato hoy",
+      "corrected": "manda el convenio hoy",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "W",
+      "language": "es",
+      "original": "el cliente está contento",
+      "corrected": "el cliente está conforme",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "en",
+      "original": "it will affect the launch",
+      "corrected": "it will effect the launch",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "en",
+      "original": "I accept the terms",
+      "corrected": "I except the terms",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "en",
+      "original": "the principal reason",
+      "corrected": "the principle reason",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "en",
+      "original": "we will breach the topic",
+      "corrected": "we will broach the topic",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "en",
+      "original": "a complement to the plan",
+      "corrected": "a compliment to the plan",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "en",
+      "original": "ensure the building",
+      "corrected": "insure the building",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "es",
+      "original": "voy a casar mañana",
+      "corrected": "voy a cazar mañana",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "es",
+      "original": "hay que rallar el queso",
+      "corrected": "hay que rayar el queso",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "es",
+      "original": "el basto campo",
+      "corrected": "el vasto campo",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "H",
+      "language": "es",
+      "original": "tuvo un echo raro",
+      "corrected": "tuvo un hecho raro",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "S",
+      "language": "es",
+      "original": "vamos a la reunion",
+      "corrected": "vamos a la reunión",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "S",
+      "language": "es",
+      "original": "el camion llegó",
+      "corrected": "el camión llegó",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "S",
+      "language": "es",
+      "original": "compré un telefono",
+      "corrected": "compré un teléfono",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "S",
+      "language": "es",
+      "original": "esta muy bien",
+      "corrected": "está muy bien",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "S",
+      "language": "en",
+      "original": "the color is wrong",
+      "corrected": "the colour is wrong",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "S",
+      "language": "en",
+      "original": "we will organize it",
+      "corrected": "we will organise it",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "S",
+      "language": "en",
+      "original": "cancel the ecommerce order",
+      "corrected": "cancel the e-commerce order",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "P",
+      "language": "en",
+      "original": "we ran the marathon today",
+      "corrected": "we ran the Marathon today",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "P",
+      "language": "en",
+      "original": "check the internet now",
+      "corrected": "check the Internet now",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "P",
+      "language": "en",
+      "original": "it costs twenty dollars",
+      "corrected": "it costs 20 dollars",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "P",
+      "language": "en",
+      "original": "about ten percent more",
+      "corrected": "about 10% more",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "P",
+      "language": "en",
+      "original": "see you at five pm",
+      "corrected": "see you at 5pm",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "P",
+      "language": "es",
+      "original": "nos vemos el lunes",
+      "corrected": "nos vemos el Lunes",
+      "expect": {
+        "history": "offer",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "P",
+      "language": "es",
+      "original": "son veinte mil pesos",
+      "corrected": "son 20000 pesos",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "C",
+      "language": "en",
+      "original": "send the report today",
+      "corrected": "send the final summary today",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "C",
+      "language": "en",
+      "original": "we met the client",
+      "corrected": "we finally met our client",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "C",
+      "language": "en",
+      "original": "fix the login bug",
+      "corrected": "fix the nasty login issue",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    },
+    {
+      "kind": "C",
+      "language": "es",
+      "original": "manda el contrato hoy",
+      "corrected": "manda el nuevo convenio hoy",
+      "expect": {
+        "history": "drop",
+        "capture_final": "drop",
+        "capture_unsure": "drop"
+      }
+    }
+  ]
+}
