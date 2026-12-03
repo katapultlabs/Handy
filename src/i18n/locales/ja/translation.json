@@ -1008,6 +1008,13 @@
           "caseOnly": "大文字小文字だけの変更なので、Handyは2回見るまで待ちます。",
           "cut": "途中で切れた単語のように、変更が未完了に見えました。",
           "wording": "Handyが学習するのは聞き間違えた単語で、新しい言い回しではありません。"
+        },
+        "view": {
+          "label": "表示",
+          "heard": "話した内容",
+          "wrote": "Handy が書いた内容",
+          "became": "Handy は「{{wrote}}」と書きました",
+          "removed": "Handy が削除しました"
         }
       },
       "correctionLab": {

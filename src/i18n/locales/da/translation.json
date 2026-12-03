@@ -1008,6 +1008,13 @@
           "caseOnly": "Kun store bogstaver blev ændret, så Handy venter på at se det to gange.",
           "cut": "Ændringen så halvfærdig ud, som et afbrudt ord.",
           "wording": "Handy lærer misforståede ord, ikke ny ordlyd."
+        },
+        "view": {
+          "label": "Vis",
+          "heard": "Det, jeg sagde",
+          "wrote": "Det, Handy skrev",
+          "became": "Handy skrev »{{wrote}}«",
+          "removed": "Handy fjernede dette"
         }
       },
       "correctionLab": {

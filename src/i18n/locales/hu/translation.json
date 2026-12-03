@@ -1008,6 +1008,13 @@
           "caseOnly": "Csak a nagybetűk változtak, ezért Handy megvárja, hogy kétszer lássa.",
           "cut": "A változtatás félkésznek tűnt, mint egy megszakadt szó.",
           "wording": "Handy a rosszul hallott szavakat tanulja, nem az új megfogalmazást."
+        },
+        "view": {
+          "label": "Megjelenítés",
+          "heard": "Amit mondtam",
+          "wrote": "Amit a Handy írt",
+          "became": "A Handy ezt írta: „{{wrote}}”",
+          "removed": "Ezt a Handy eltávolította"
         }
       },
       "correctionLab": {

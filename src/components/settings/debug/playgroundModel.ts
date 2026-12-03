@@ -28,6 +28,19 @@ export interface Segment {
   language: string | null;
   /** The text last sent to the learner, so the same edit is sent once. */
   observed: string | null;
+  /** What the model heard, before any correction. */
+  heard: string;
+  /** Where Handy changed `heard`, in UTF-16 offsets of `heard`. */
+  heardMarks: HeardMark[];
+}
+
+/** A word Handy changed, marked where it sits in what the model heard. */
+export interface HeardMark {
+  start: number;
+  end: number;
+  /** What Handy wrote instead; empty when it removed the words. */
+  wrote: string;
+  why: Why;
 }
 
 /** One text edit: `[from, oldEnd)` became `[from, newEnd)`. */
@@ -125,6 +138,9 @@ export const spaced = (value: string, at: number, text: string): string => {
   return `${lead}${text}${trail}`;
 };
 
+const asWhy = (why: string): Why =>
+  (["word", "form", "rule", "fuzzy", "ai"].includes(why) ? why : "rule") as Why;
+
 /** Marks for a dictation placed at `offset` in the text. */
 export const marksFor = (
   changes: TraceChange[],
@@ -137,11 +153,70 @@ export const marksFor = (
     end: change.end + offset,
     heard: change.heard,
     wrote: change.wrote,
-    why: (["word", "form", "rule", "fuzzy", "ai"].includes(change.why)
-      ? change.why
-      : "rule") as Why,
+    why: asWhy(change.why),
     fresh: true,
   }));
+
+/**
+ * Where each change sits in `heard`. Changes are spans of the written text,
+ * in order; each one's heard words are found in `heard` after the previous
+ * one, ignoring case. A change whose words can't be found (an AI rewrite
+ * can reorder them) is left unmarked; an insertion has nothing to mark.
+ */
+export const heardMarksFor = (
+  heard: string,
+  changes: TraceChange[],
+): HeardMark[] => {
+  const lower = heard.toLowerCase();
+  const out: HeardMark[] = [];
+  let from = 0;
+  for (const change of [...changes].sort((a, b) => a.start - b.start)) {
+    const needle = change.heard.trim().toLowerCase();
+    if (!needle) continue;
+    const at = lower.indexOf(needle, from);
+    if (at < 0) continue;
+    out.push({
+      start: at,
+      end: at + needle.length,
+      wrote: change.wrote,
+      why: asWhy(change.why),
+    });
+    from = at + needle.length;
+  }
+  return out;
+};
+
+/** A run of the "What I said" view. */
+export type RawPiece =
+  | { kind: "typed"; text: string }
+  | { kind: "heard"; id: string; text: string; marks: HeardMark[] };
+
+/**
+ * The box as the model heard it: each dictation still in the text shows
+ * its heard words; what the person typed between dictations stays as is.
+ * A dictation deleted from the text is gone here too.
+ */
+export const rawPieces = (value: string, segments: Segment[]): RawPiece[] => {
+  const out: RawPiece[] = [];
+  let at = 0;
+  const sorted = [...segments].sort((a, b) => a.start - b.start);
+  for (const segment of sorted) {
+    if (segment.start < at || segment.end <= segment.start) continue;
+    if (segment.end > value.length) continue;
+    if (segment.start > at) {
+      out.push({ kind: "typed", text: value.slice(at, segment.start) });
+    }
+    out.push({
+      kind: "heard",
+      id: segment.id,
+      text: segment.heard,
+      marks: segment.heardMarks,
+    });
+    at = segment.end;
+  }
+  if (at < value.length) out.push({ kind: "typed", text: value.slice(at) });
+  return out;
+};
 
 /** One line of the activity feed. */
 export type FeedKind =

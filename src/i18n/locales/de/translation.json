@@ -1008,6 +1008,13 @@
           "caseOnly": "Nur die Großschreibung hat sich geändert, deshalb wartet Handy, bis es das zweimal sieht.",
           "cut": "Die Änderung wirkte unfertig, wie ein abgebrochenes Wort.",
           "wording": "Handy lernt falsch verstandene Wörter, keine neuen Formulierungen."
+        },
+        "view": {
+          "label": "Anzeigen",
+          "heard": "Was ich gesagt habe",
+          "wrote": "Was Handy geschrieben hat",
+          "became": "Handy schrieb „{{wrote}}“",
+          "removed": "Handy hat das entfernt"
         }
       },
       "correctionLab": {

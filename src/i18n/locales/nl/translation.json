@@ -1008,6 +1008,13 @@
           "caseOnly": "Alleen de hoofdletters veranderden, dus Handy wacht tot het dit twee keer ziet.",
           "cut": "De wijziging leek half af, zoals een afgebroken woord.",
           "wording": "Handy leert verkeerd verstane woorden, geen nieuwe formuleringen."
+        },
+        "view": {
+          "label": "Tonen",
+          "heard": "Wat ik zei",
+          "wrote": "Wat Handy schreef",
+          "became": "Handy schreef ‘{{wrote}}’",
+          "removed": "Handy heeft dit verwijderd"
         }
       },
       "correctionLab": {

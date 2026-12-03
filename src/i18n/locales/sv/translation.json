@@ -1008,6 +1008,13 @@
           "caseOnly": "Bara versalerna ändrades, så Handy väntar tills det ser det två gånger.",
           "cut": "Ändringen såg halvfärdig ut, som ett avbrutet ord.",
           "wording": "Handy lär sig felhörda ord, inte ny formulering."
+        },
+        "view": {
+          "label": "Visa",
+          "heard": "Det jag sa",
+          "wrote": "Det Handy skrev",
+          "became": "Handy skrev ”{{wrote}}”",
+          "removed": "Handy tog bort det här"
         }
       },
       "correctionLab": {

@@ -269,3 +269,79 @@ test("a question shows the overlay's choices inline", async ({ page }) => {
   });
   await expect(feed).toContainText("OK. Handy will leave con alone.");
 });
+
+test("the view switch shows what I said, marks what changed, and keeps edits", async ({
+  page,
+}) => {
+  const box = page.getByLabel("Dictation playground");
+  const said = page.getByRole("button", { name: "What I said" });
+  const wrote = page.getByRole("button", { name: "What Handy wrote" });
+  // Nothing dictated yet: nothing to switch.
+  await expect(said).toHaveCount(0);
+
+  await box.focus();
+  await dictate(page, "the catapult build has a verselle bug");
+  await expect(box).toHaveValue("the Katapult build has a verselle bug");
+  await expect(wrote).toHaveAttribute("aria-pressed", "true");
+
+  // An edit of the person's own, then the raw view.
+  await select(page, "bug");
+  await page.keyboard.type("fix");
+  await said.click();
+  await expect(said).toHaveAttribute("aria-pressed", "true");
+  const heard = page.getByTestId("playground-heard");
+  await expect(heard).toBeVisible();
+  await expect(heard).toContainText("the catapult build has a verselle bug");
+  // The changed word is marked on the heard side; the missed one is not.
+  const marked = heard.locator("mark");
+  await expect(marked).toHaveCount(1);
+  await expect(marked).toHaveText("catapult");
+  await expect(marked).toHaveAttribute("title", "Handy wrote “Katapult”");
+  // Read-only: the editable text is out of reach.
+  await expect(box).toHaveAttribute("readonly", "");
+  await page.keyboard.type("zzz");
+  await expect(box).toHaveValue("the Katapult build has a verselle fix");
+  await page.waitForTimeout(260);
+  await expect(box).toHaveCSS("opacity", "0");
+  await page.screenshot({
+    path: "test-results/playground-heard.png",
+    animations: "disabled",
+  });
+
+  // Back to the written text, edits intact and editable again.
+  await wrote.click();
+  await expect(box).toHaveValue("the Katapult build has a verselle fix");
+  await expect(box).not.toHaveAttribute("readonly", "");
+  await expect(heard).toBeHidden();
+  await expect(page.locator("[data-mark]")).toHaveText("Katapult");
+  await page.waitForTimeout(260);
+  await page.screenshot({
+    path: "test-results/playground-wrote.png",
+    animations: "disabled",
+  });
+
+  // A new dictation while the raw view shows lands in the written text.
+  await said.click();
+  await box.evaluate((el) => {
+    const input = el as HTMLTextAreaElement;
+    input.setSelectionRange(input.value.length, input.value.length);
+  });
+  await dictate(page, "and more");
+  await expect(wrote).toHaveAttribute("aria-pressed", "true");
+  await expect(box).toHaveValue(
+    "the Katapult build has a verselle fix and more",
+  );
+});
+
+test("the view switch respects reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/tests/fixtures/playground.html");
+  const box = page.getByLabel("Dictation playground");
+  await box.focus();
+  await dictate(page, "the catapult build");
+  await page.getByRole("button", { name: "What I said" }).click();
+  const duration = await page
+    .getByTestId("playground-heard")
+    .evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(duration.split(",").every((d) => parseFloat(d) === 0)).toBe(true);
+});

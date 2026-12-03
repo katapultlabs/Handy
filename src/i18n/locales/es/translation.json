@@ -1008,6 +1008,13 @@
           "caseOnly": "Solo cambiaron las mayúsculas, así que Handy espera a verlo dos veces.",
           "cut": "El cambio parecía a medias, como una palabra cortada.",
           "wording": "Handy aprende palabras mal entendidas, no redacciones nuevas."
+        },
+        "view": {
+          "label": "Mostrar",
+          "heard": "Lo que dije",
+          "wrote": "Lo que escribió Handy",
+          "became": "Handy escribió «{{wrote}}»",
+          "removed": "Handy quitó esto"
         }
       },
       "correctionLab": {

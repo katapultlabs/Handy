@@ -1008,6 +1008,13 @@
           "caseOnly": "Zmieniła się tylko wielkość liter, więc Handy czeka, aż zobaczy to dwa razy.",
           "cut": "Zmiana wyglądała na niedokończoną, jak ucięte słowo.",
           "wording": "Handy uczy się źle usłyszanych słów, a nie nowych sformułowań."
+        },
+        "view": {
+          "label": "Pokaż",
+          "heard": "Co powiedziałem",
+          "wrote": "Co napisał Handy",
+          "became": "Handy napisał „{{wrote}}”",
+          "removed": "Handy usunął to"
         }
       },
       "correctionLab": {

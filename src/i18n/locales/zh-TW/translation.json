@@ -1008,6 +1008,13 @@
           "caseOnly": "只有大小寫變了，所以 Handy 會等到看見兩次。",
           "cut": "這個改動看起來沒改完，像是一個被截斷的詞。",
           "wording": "Handy 學的是聽錯的詞，而不是新的措辭。"
+        },
+        "view": {
+          "label": "顯示",
+          "heard": "我說的",
+          "wrote": "Handy 寫的",
+          "became": "Handy 寫成了「{{wrote}}」",
+          "removed": "Handy 刪除了這裡"
         }
       },
       "correctionLab": {

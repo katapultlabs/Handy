@@ -1008,6 +1008,13 @@
           "caseOnly": "Yalnızca büyük harfler değişti, o yüzden Handy bunu iki kez görmeyi bekler.",
           "cut": "Değişiklik yarım kalmış gibi görünüyordu, kesik bir kelime gibi.",
           "wording": "Handy yanlış duyulan kelimeleri öğrenir, yeni ifadeleri değil."
+        },
+        "view": {
+          "label": "Göster",
+          "heard": "Söylediğim",
+          "wrote": "Handy'nin yazdığı",
+          "became": "Handy “{{wrote}}” yazdı",
+          "removed": "Handy bunu kaldırdı"
         }
       },
       "correctionLab": {

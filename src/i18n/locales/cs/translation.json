@@ -1008,6 +1008,13 @@
           "caseOnly": "Změnila se jen velká písmena, takže Handy čeká, až to uvidí dvakrát.",
           "cut": "Změna vypadala nedokončeně, jako useknuté slovo.",
           "wording": "Handy se učí špatně slyšená slova, ne nové formulace."
+        },
+        "view": {
+          "label": "Zobrazit",
+          "heard": "Co jsem řekl",
+          "wrote": "Co napsal Handy",
+          "became": "Handy napsal „{{wrote}}“",
+          "removed": "Handy toto odstranil"
         }
       },
       "correctionLab": {

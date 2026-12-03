@@ -1008,6 +1008,13 @@
           "caseOnly": "Only the capitals changed, so Handy waits to see it twice.",
           "cut": "The change looked half-done, like a word cut short.",
           "wording": "Handy learns misheard words, not new wording."
+        },
+        "view": {
+          "label": "Show",
+          "heard": "What I said",
+          "wrote": "What Handy wrote",
+          "became": "Handy wrote “{{wrote}}”",
+          "removed": "Handy removed this"
         }
       },
       "correctionLab": {

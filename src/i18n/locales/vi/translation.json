@@ -1008,6 +1008,13 @@
           "caseOnly": "Chỉ chữ hoa thay đổi, nên Handy chờ thấy hai lần.",
           "cut": "Thay đổi trông như làm dở, giống một từ bị cắt cụt.",
           "wording": "Handy học các từ nghe nhầm, không học cách diễn đạt mới."
+        },
+        "view": {
+          "label": "Hiển thị",
+          "heard": "Những gì tôi nói",
+          "wrote": "Những gì Handy viết",
+          "became": "Handy đã viết “{{wrote}}”",
+          "removed": "Handy đã bỏ phần này"
         }
       },
       "correctionLab": {

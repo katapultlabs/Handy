@@ -1008,6 +1008,13 @@
           "caseOnly": "Hanya huruf kapital yang berubah, jadi Handy menunggu sampai melihatnya dua kali.",
           "cut": "Perubahan tampak setengah jadi, seperti kata yang terpotong.",
           "wording": "Handy mempelajari kata yang salah dengar, bukan susunan kalimat baru."
+        },
+        "view": {
+          "label": "Tampilkan",
+          "heard": "Yang saya ucapkan",
+          "wrote": "Yang ditulis Handy",
+          "became": "Handy menulis “{{wrote}}”",
+          "removed": "Handy menghapus ini"
         }
       },
       "correctionLab": {
