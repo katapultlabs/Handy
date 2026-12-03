@@ -37,7 +37,11 @@ gh release list -R cjpais/Handy -L 5      # was there a new upstream release?
 ```
 
 For each commit with a PR number, read `gh pr view <n> -R cjpais/Handy`
-when the title is not enough. Then do a dry-run merge that changes nothing:
+when the title is not enough. A transcribe-cpp bump has an empty PR; read
+the engine's own commits instead:
+`gh api repos/handy-computer/transcribe.cpp/compare/v<old>...v<new> -q '.commits[].commit.message | split("\n")[0]'`.
+New engine features (for example Parakeet phrase boosting in 0.5.0) can
+matter more than any Handy change. Then do a dry-run merge that changes nothing:
 
 ```bash
 git merge-tree --write-tree --name-only origin/main upstream/main   # conflicted files
@@ -92,6 +96,10 @@ Resolve in this order: mechanical first, the real work last.
    git diff --stat MERGE_HEAD -- src/i18n/locales/ | tail -1
    ```
    A new upstream locale needs every fork-only key (`bun run check:translations`).
+   Extract the missing English keys to one JSON file, give each language to a
+   translation subagent (Read/Write only; tell it to reuse that locale's own
+   terms), then check that keys and `{{placeholders}}` match before you apply.
+   Watch for a word that also means "recording" (Hungarian _rögzítés_).
 2. **Lockfiles**: take upstream's `bun.lock` and `Cargo.lock`
    (`git checkout --theirs`), then `bun install` and a cargo build put the fork's
    dependencies back. `postinstall` regenerates `.nix/bun-lock-hash` and `.nix/bun.nix`.
@@ -122,7 +130,8 @@ In addition to FORK.md §3:
 | Toasts / errors | The only toast is `notify()` in `stores/noticeStore.ts` (Error/Warning). Background failures use `notices::raise` (AGENTS.md). Success feedback goes inline. |
 | `HistorySettings.tsx` | Fork "Learn from History edits" sits next to upstream's controls. Watch hook order (a `useState` used by an effect must come before it). |
 | `src/components/ui/Button.tsx` | Upstream's classes inside the fork's `forwardRef` shape. |
-| `.gitattributes`, `AGENTS.md` | Keep both sides. |
+| `.gitattributes`, `AGENTS.md` | Keep both sides. In the CLI flag table, take upstream's wording and keep the fork's `--transcribe-file` row; run Prettier on the table. |
+| `src/components/onboarding/usePermissions.ts` | Keep `openAccessibilitySetup()` (the drag tile). Since v0.10.2, no `resetMacosPermission` call before it. |
 
 When a merge teaches you a new recurring answer, add a row here (see §8).
 
@@ -183,8 +192,9 @@ in memory.
 - After a test build, fork settings (the Dictionary, capture) have shown up
   turned off. Ask the user to check them; find the cause before release if a
   persisted setting really reset.
-- Upstream's `resetMacosPermission` runs `tccutil reset Accessibility com.pais.handy`,
-  which clears the grant for every build with that identifier.
+- `tccutil reset Accessibility com.pais.handy` clears the grant for every build
+  with that identifier. Upstream's `resetMacosPermission` did this until v0.10.2
+  reverted it (#2552); do not bring it back.
 - The single-instance socket `/tmp/com_pais_handy*_si.sock` means the user's
   Handy must quit before a second copy starts.
 
