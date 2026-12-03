@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import "./RecordingOverlay.css";
 import { commands, events } from "@/bindings";
 import type {
+  CorrectionNoticeAction,
   CorrectionNoticeSnapshot,
   Notice,
   StreamPhase,
@@ -19,6 +20,7 @@ import type {
 } from "@/bindings";
 import { NoticeBadgeIcon } from "@/components/icons/NoticeBadgeIcon";
 import i18n, { syncLanguageFromSettings } from "@/i18n";
+import { languageName } from "@/lib/constants/languages";
 import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
@@ -430,7 +432,7 @@ const RecordingOverlay: React.FC = () => {
 
   const runNoticeAction = async (
     token: number,
-    action: "accept" | "reject" | "dismiss",
+    action: CorrectionNoticeAction | "dismiss",
   ) => {
     setNoticeError(null);
     setActionPendingToken(token);
@@ -672,27 +674,133 @@ const RecordingOverlay: React.FC = () => {
   // and token validation; this window only presents the current snapshot.
   if (state === "learned") {
     if (!visibleNotice) return null;
-    const { entry, pending_count: pendingCount, token } = visibleNotice;
-    const automatic = entry.auto_learned;
-    const label = t(
-      automatic ? "overlay.autoLearned" : "overlay.correctionQuestion",
-      { wrong: entry.wrong, right: entry.right },
-    );
+    const {
+      entry,
+      kind,
+      guard_language: guardLanguage,
+      pending_count: pendingCount,
+      token,
+    } = visibleNotice;
     const error = noticeError?.token === token ? noticeError.message : null;
+    const act =
+      (action: CorrectionNoticeAction | "dismiss") =>
+      (event: React.MouseEvent) => {
+        // The learned pill undoes on click; its buttons must not also undo.
+        event.stopPropagation();
+        void runNoticeAction(token, action);
+      };
+    const pauseHandlers = {
+      onMouseEnter: () => setHoveringNotice(true),
+      onMouseLeave: () => setHoveringNotice(false),
+      onFocus: () => setFocusWithinNotice(true),
+      onBlur: (event: React.FocusEvent<HTMLDivElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setFocusWithinNotice(false);
+        }
+      },
+    };
+    const remaining =
+      pendingCount > 0 ? (
+        <span className="correction-remaining">
+          {t("overlay.correctionRemaining", { count: pendingCount })}
+        </span>
+      ) : null;
+    const nextOrDismiss =
+      pendingCount > 0 ? (
+        <button
+          className="correction-button next"
+          disabled={noticeBusy}
+          onClick={act("dismiss")}
+        >
+          {t("overlay.correctionNext")}
+        </button>
+      ) : (
+        <button
+          className="correction-button dismiss"
+          aria-label={t("secureInput.dismiss")}
+          disabled={noticeBusy}
+          onClick={act("dismiss")}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      );
+
+    // Learned: the rule is already on. The misheard word turns into the right
+    // one, then a check; a click anywhere on the pill takes it back.
+    if (kind === "learned") {
+      return (
+        <div dir={direction} className={`ov-stage ${position} ov-fade show`}>
+          <div
+            key={token}
+            role="group"
+            aria-label={t("overlay.autoLearned", {
+              wrong: entry.wrong,
+              right: entry.right,
+            })}
+            className={`learned-pill ${noticeBusy ? "busy" : ""}`}
+            onClick={() => {
+              if (!noticeBusy) void runNoticeAction(token, "undo");
+            }}
+            {...pauseHandlers}
+          >
+            <span className="lcheck" aria-hidden="true">
+              <svg viewBox="0 0 16 16">
+                <path
+                  d="M3.5 8.5 L6.5 11.5 L12.5 5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  pathLength={1}
+                />
+              </svg>
+            </span>
+            {error ? (
+              <span className="learned-error" role="alert">
+                {error}
+              </span>
+            ) : (
+              <span className="lmorph" aria-hidden="true">
+                <span className="lword lwrong">{entry.wrong}</span>
+                <span className="lword lright">{entry.right}</span>
+              </span>
+            )}
+            {remaining}
+            <button
+              className="correction-button learned-undo"
+              disabled={noticeBusy}
+              onClick={act("undo")}
+            >
+              {t("overlay.autoUndo")}
+            </button>
+            {nextOrDismiss}
+          </div>
+        </div>
+      );
+    }
+
+    // Ask: a risky pair waits for an answer. When the learner can limit the
+    // rule to one spoken language, that safer choice leads.
+    const label = t("overlay.correctionQuestion", {
+      wrong: entry.wrong,
+      right: entry.right,
+    });
+    const guardButton = guardLanguage ? (
+      <button
+        className="correction-button primary"
+        disabled={noticeBusy}
+        onClick={act("accept_in_language")}
+      >
+        {t("overlay.correctionInLanguage", {
+          language: languageName(guardLanguage, i18n.language),
+        })}
+      </button>
+    ) : null;
 
     return (
       <div dir={direction} className={`ov-stage ${position} ov-fade show`}>
-        <div
-          className="correction-card"
-          onMouseEnter={() => setHoveringNotice(true)}
-          onMouseLeave={() => setHoveringNotice(false)}
-          onFocus={() => setFocusWithinNotice(true)}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) {
-              setFocusWithinNotice(false);
-            }
-          }}
-        >
+        <div className="correction-card" {...pauseHandlers}>
           <div className="correction-copy" tabIndex={0}>
             <div className="correction-title-row">
               <span className="scheck" aria-hidden="true">
@@ -708,11 +816,7 @@ const RecordingOverlay: React.FC = () => {
                 </svg>
               </span>
               <span className="correction-label">{label}</span>
-              {pendingCount > 0 ? (
-                <span className="correction-remaining">
-                  {t("overlay.correctionRemaining", { count: pendingCount })}
-                </span>
-              ) : null}
+              {remaining}
             </div>
             {error ? (
               <div className="correction-error" role="alert">
@@ -721,50 +825,22 @@ const RecordingOverlay: React.FC = () => {
             ) : null}
           </div>
           <div className="correction-actions">
-            {automatic ? (
-              <button
-                className="correction-button primary"
-                disabled={noticeBusy}
-                onClick={() => void runNoticeAction(token, "reject")}
-              >
-                {t("overlay.autoUndo")}
-              </button>
-            ) : (
-              <>
-                <button
-                  className="correction-button primary"
-                  disabled={noticeBusy}
-                  onClick={() => void runNoticeAction(token, "accept")}
-                >
-                  {t("settings.dictionary.approve")}
-                </button>
-                <button
-                  className="correction-button"
-                  disabled={noticeBusy}
-                  onClick={() => void runNoticeAction(token, "reject")}
-                >
-                  {t("settings.dictionary.ignore")}
-                </button>
-              </>
-            )}
-            {pendingCount > 0 ? (
-              <button
-                className="correction-button next"
-                disabled={noticeBusy}
-                onClick={() => void runNoticeAction(token, "dismiss")}
-              >
-                {t("overlay.correctionNext")}
-              </button>
-            ) : (
-              <button
-                className="correction-button dismiss"
-                aria-label={t("secureInput.dismiss")}
-                disabled={noticeBusy}
-                onClick={() => void runNoticeAction(token, "dismiss")}
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
+            {guardButton}
+            <button
+              className={`correction-button ${guardButton ? "" : "primary"}`}
+              disabled={noticeBusy}
+              onClick={act("accept")}
+            >
+              {t("settings.dictionary.approve")}
+            </button>
+            <button
+              className="correction-button"
+              disabled={noticeBusy}
+              onClick={act("reject")}
+            >
+              {t("settings.dictionary.ignore")}
+            </button>
+            {nextOrDismiss}
           </div>
         </div>
       </div>

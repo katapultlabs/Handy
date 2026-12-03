@@ -583,3 +583,200 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Learned notice: the rule is already on, so it stays a quiet pill (same
+   surface, border and height as the recording pill) inside the 560x112 window.
+   Motion tells the story without words: the misheard word is struck through and
+   lifts away, the right word settles in its place, then a check draws. About
+   1.3s in all; a click anywhere on the pill sends "undo". */
+.learned-pill {
+  height: var(--ov-base-h);
+  max-width: calc(100vw - 8px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--s-border);
+  border-radius: 24px;
+  background: var(--s-surface);
+  font-family: var(--s-font);
+  cursor: pointer;
+  transform-origin: bottom center;
+  animation: scard-pop 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ov-stage.top .learned-pill {
+  transform-origin: top center;
+}
+.learned-pill.busy {
+  cursor: default;
+}
+.learned-pill .correction-button {
+  min-height: 26px;
+  border-radius: 13px;
+}
+.learned-pill .correction-button.dismiss {
+  width: 26px;
+}
+.learned-undo {
+  background: transparent;
+}
+/* The whole pill undoes, so hovering it lights up the Undo button. */
+.learned-pill:not(.busy):hover .learned-undo {
+  border-color: var(--s-accent);
+  background: var(--s-accent-soft);
+}
+
+/* Both words share one grid cell, so the pill is as wide as the longer word
+   and never jumps while they swap. */
+.lmorph {
+  display: grid;
+  min-width: 0;
+  max-width: 260px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.lword {
+  grid-area: 1 / 1;
+  justify-self: center;
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lwrong {
+  color: var(--s-muted);
+  animation: lword-out 320ms cubic-bezier(0.4, 0, 1, 1) 620ms both;
+}
+.lwrong::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--s-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: lstrike 240ms ease-out 300ms both;
+}
+[dir="rtl"] .lwrong::after {
+  transform-origin: right center;
+}
+.lright {
+  color: var(--color-text);
+  font-weight: 600;
+  animation: lword-in 380ms cubic-bezier(0.22, 1, 0.36, 1) 660ms both;
+}
+@keyframes lstrike {
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes lword-out {
+  to {
+    opacity: 0;
+    transform: translateY(-7px);
+    filter: blur(3px);
+  }
+}
+@keyframes lword-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* The check waits as a faint ring, then fills and draws once the word lands. */
+.lcheck {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* A deep shade of the accent reads on the accent fill in light and dark. */
+  color: color-mix(in srgb, var(--s-accent) 30%, #000);
+  background: var(--s-accent);
+  animation: lcheck-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 980ms both;
+}
+.lcheck svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+.lcheck path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: lcheck-draw 300ms ease-out 1040ms both;
+}
+@keyframes lcheck-pop {
+  from {
+    background: var(--s-accent-soft);
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lcheck-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.learned-error {
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-error);
+  font-size: 11px;
+}
+
+/* Reduced motion: no strike, lift, blur or pop. The words crossfade and the
+   check is simply there. */
+@media (prefers-reduced-motion: reduce) {
+  .learned-pill {
+    animation: lfade-in 200ms ease-out both;
+  }
+  .lwrong {
+    animation: lfade-out 240ms ease 500ms both;
+  }
+  .lwrong::after {
+    display: none;
+  }
+  .lright {
+    animation: lfade-in 240ms ease 500ms both;
+  }
+  .lcheck {
+    animation: lfade-in 240ms ease 500ms both;
+  }
+  .lcheck path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes lfade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes lfade-out {
+  to {
+    opacity: 0;
+  }
+}
