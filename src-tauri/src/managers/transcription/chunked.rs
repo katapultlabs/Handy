@@ -6,7 +6,7 @@ use std::time::Instant;
 use log::info;
 use transcribe_cpp::Transcript;
 
-use super::{RunSetup, TranscriptionManager};
+use super::{Decode, RunSetup, TranscriptionManager};
 use crate::audio_toolkit::chunking::Chunker;
 use crate::engine_supervisor::{CancelMark, EngineError, LoadedInfo};
 use crate::language_detection::Plan;
@@ -31,7 +31,13 @@ impl ChunkSetup {
     /// The setup, resolving a pending one with `audio`.
     fn resolve(&mut self, tm: &TranscriptionManager, audio: &[f32]) -> &RunSetup {
         if let Self::Pending(pending) = self {
-            let setup = tm.setup_for(&pending.info, &pending.settings, &pending.plan, audio);
+            let setup = tm.setup_for(
+                &pending.info,
+                &pending.settings,
+                &pending.plan,
+                audio,
+                Decode::Batch,
+            );
             *self = Self::Ready(Box::new(setup));
         }
         match self {

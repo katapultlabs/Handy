@@ -1092,7 +1092,7 @@ impl TranscriptionManager {
             .get_current_model()
             .unwrap_or_else(|| settings.selected_model.clone());
         let plan = self.language_plan(&settings, &active_model, &info);
-        let setup = self.setup_for(&info, &settings, &plan, audio);
+        let setup = self.setup_for(&info, &settings, &plan, audio, Decode::Batch);
         Ok(BatchContext {
             info,
             settings,
@@ -1114,13 +1114,15 @@ impl TranscriptionManager {
     }
 
     /// Resolves `plan` with the transcription's `audio` into the run setup
-    /// every run of it uses. Detection runs only for a detect plan.
+    /// every run of it uses, decoded as `decode` says. Detection runs only
+    /// for a detect plan.
     fn setup_for(
         &self,
         info: &LoadedInfo,
         settings: &AppSettings,
         plan: &Plan,
         audio: &[f32],
+        decode: Decode,
     ) -> RunSetup {
         // No VAD pass when the detector isn't there to use the speech.
         let speech = if !plan.detects() {
@@ -1144,7 +1146,7 @@ impl TranscriptionManager {
             language.intent(),
             language.source
         );
-        run_setup(info, settings, language)
+        run_setup(info, settings, language, decode)
     }
 
     /// The first window of speech in `audio`: silence is always cut out by
@@ -1326,10 +1328,24 @@ impl RunSetup {
     }
 }
 
+/// How a setup's runs reach the model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Decode {
+    /// `transcribe_run`: a whole clip, or one chunk of it.
+    Batch,
+    /// The streaming API, fed as audio arrives.
+    Stream,
+}
+
 /// The loaded model's live capabilities (cheap GGUF-metadata reads) are the
 /// source of truth, not the ModelManager copy; translate is gated on what the
 /// model advertises.
-fn run_setup(info: &LoadedInfo, settings: &AppSettings, language: LanguageDecision) -> RunSetup {
+fn run_setup(
+    info: &LoadedInfo,
+    settings: &AppSettings,
+    language: LanguageDecision,
+    decode: Decode,
+) -> RunSetup {
     let model_supports_translate = info.capabilities.supports_translate;
     let languages = info.capabilities.languages.clone();
     debug!(
@@ -1377,7 +1393,12 @@ fn run_setup(info: &LoadedInfo, settings: &AppSettings, language: LanguageDecisi
         task: run_plan.task,
         language: run_plan.language,
         target_language: run_plan.target_language,
-        vocabulary: vocabulary_for_model(info.supports_vocabulary, &settings.custom_words),
+        // The streaming API drops vocabulary terms (transcribe.cpp warns and
+        // ignores them), so a stream sends none and fuzzy correction runs.
+        vocabulary: vocabulary_for_model(
+            info.supports_vocabulary && decode == Decode::Batch,
+            &settings.custom_words,
+        ),
         ..Default::default()
     };
 
@@ -2463,6 +2484,72 @@ mod tests {
             &supported,
         );
         assert_eq!(corrected, "i use Handy every day");
+    }
+
+    /// A loaded model as the worker reports it, for run-setup tests.
+    fn loaded(arch: &str, supports_vocabulary: bool, supports_streaming: bool) -> LoadedInfo {
+        LoadedInfo {
+            arch: arch.to_string(),
+            variant: String::new(),
+            backend: "cpu".to_string(),
+            device: "cpu".to_string(),
+            on_gpu: false,
+            capabilities: transcribe_cpp::Capabilities {
+                native_sample_rate: 16_000,
+                languages: languages(&["en"]),
+                translate_target_languages: Vec::new(),
+                max_timestamp_kind: transcribe_cpp::TimestampKind::None,
+                supports_language_detect: false,
+                supports_translate: false,
+                supports_streaming,
+                supports_spec_decode: false,
+                max_audio_ms: 0,
+            },
+            supports_initial_prompt: false,
+            supports_long_form: false,
+            supports_vocabulary,
+        }
+    }
+
+    fn english() -> LanguageDecision {
+        LanguageDecision {
+            language: Some("en".to_string()),
+            source: LanguageSource::Selected,
+        }
+    }
+
+    /// The final text of a decode of `text` run with `setup`.
+    fn finished(setup: RunSetup, text: &str, settings: &AppSettings) -> String {
+        finish_text(
+            RunOutcome {
+                setup,
+                text: text.to_string(),
+                model_detected_language: None,
+            },
+            settings,
+        )
+    }
+
+    #[test]
+    fn a_stream_sends_no_vocabulary_so_fuzzy_correction_runs() {
+        let settings = AppSettings {
+            selected_language: "en".to_string(),
+            custom_words: vec!["Handy".to_string()],
+            ..Default::default()
+        };
+        // Streaming Parakeet reports Feature::Vocabulary, but its streaming
+        // API drops the terms with a warning.
+        let info = loaded("parakeet", true, true);
+        let setup = run_setup(&info, &settings, english(), Decode::Stream);
+        assert!(setup.run_options.vocabulary.is_empty());
+        assert_eq!(
+            finished(setup, "i use handy every day", &settings),
+            "i use Handy every day"
+        );
+
+        // A batch run of the same model still gets the terms.
+        let setup = run_setup(&info, &settings, english(), Decode::Batch);
+        assert_eq!(setup.run_options.vocabulary, ["Handy"]);
     }
 
     #[test]
