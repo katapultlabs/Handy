@@ -1,115 +1,107 @@
-//! Dictionary store: the SQLite table that owns every entry.
+//! The learner: evidence in `dictionary.db`, rules in settings.
 //!
-//! One table in `dictionary.db` (schema and migrations in `dictionary_db.rs`).
-//! Every producer writes through [`DictionaryManager`]. The consumer (the
-//! transcription pipeline) never touches the database: it reads
-//! [`active_entries`], an in-memory matcher that this module rebuilds after
-//! each write. That keeps the hot path at one `Arc` clone.
+//! `dictionary.db` keeps evidence only (tables in `dictionary_db.rs`). What
+//! applies lives in settings: `word_replacements` and `custom_words`. A pair
+//! becomes a rule only by writing it there, and only when its source earns
+//! it (plan section 3.4):
 //!
-//! Rules (design doc section 5):
-//! - `wrong` and `right` are stored as written. `wrong_key`/`right_key` are
-//!   lowercase copies used only for uniqueness.
-//! - A pair that exists again raises `seen_count`. It never makes a second row.
-//! - A new learned pair activates automatically only when the conservative
-//!   classifier supplies a context guard and no active rule already owns the
-//!   same wrong text. Other learned pairs start as `proposed`.
-//! - Re-observing a pair only raises `seen_count`; it never changes a prior
-//!   user decision or promotes a suggestion.
-//! - One active replacement per `wrong`: activating a pair for the same wrong
-//!   text demotes the old one to `proposed` in the same transaction.
-//! - Only `state = 'active'` and `enabled = 1` entries apply.
+//! | Source  | Trust                                                    |
+//! | ------- | -------------------------------------------------------- |
+//! | manual  | Applies at once. Settings writes these rules directly.   |
+//! | history | Applies at once when the gates say [`Verdict::Act`].     |
+//! | capture | Applies at the second sighting in a different dictation. |
+//! | fuzzy   | Proposes only.                                           |
+//!
+//! Two speeds: a namey target joins `custom_words` at its first sighting,
+//! silently, since a term only biases the decode; a replacement rewrites
+//! text, so it waits for its trust. An [`Verdict::Ask`] pair never applies by
+//! itself. A rejected pair stays rejected. A learned rule that the person
+//! puts back (capture or History sees its output changed back to what was
+//! heard) returns to `proposed`; a rule the person accepted is never
+//! demoted. A Custom Word the learner added leaves the bias list after 90
+//! days without use.
 
-use crate::dictionary::{CaseMode, DictionaryEntry};
-use crate::dictionary_learning::{classify_pairs, LearningCandidate};
-use crate::dictionary_matcher::{DictionaryMatcher, DictionaryRule};
+use crate::correction_notices::NoticeRequest;
+use crate::dictionary::{classify_edit, classify_pair, LearnContext, LearnedPair, Verdict};
+use crate::settings::{AppSettings, WordReplacement};
 use anyhow::{anyhow, Result};
 use log::{info, warn};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use tauri::{AppHandle, Emitter};
 
-/// Emitted after every change. Windows reload their copy of the list.
+/// Emitted after every change. Windows reload their copy of the list and of
+/// settings, which the learner may have written.
 pub const ENTRIES_CHANGED_EVENT: &str = "dictionary-entries-changed";
 
-/// One row of the `dictionary` table, as the frontend sees it.
+/// How many dictation ids a pair remembers. Two are enough to promote.
+const MAX_DICTATIONS: usize = 16;
+/// A learned Custom Word unused this long leaves the bias list.
+const ARCHIVE_AFTER_SECS: i64 = 90 * 24 * 60 * 60;
+/// Capture reads a noisy window: learn at most this many pairs per edit.
+const MAX_CAPTURE_PAIRS: usize = 3;
+
+/// One learned pair, as the frontend sees it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
 pub struct DictionaryRow {
     pub id: i64,
+    /// What was heard (the rule's `from`).
     pub wrong: String,
+    /// What it should be (the rule's `to`).
     pub right: String,
-    pub case_mode: CaseMode,
-    /// "manual", "history", or "capture".
+    /// The first producer: "history", "capture", "fuzzy", or the source an
+    /// older build stored.
     pub source: String,
-    /// "active", "proposed", or "rejected".
+    /// "proposed", "active", or "rejected".
     pub state: String,
-    pub enabled: bool,
-    /// True only while this row is governed by automatic-learning safeguards.
-    pub auto_learned: bool,
-    /// Local context guard for an automatically active row.
-    pub context_words: Vec<String>,
+    /// The rule matches `wrong` with its exact casing only.
+    pub match_case: bool,
     pub seen_count: i64,
-    /// Primary language subtag the entry applies to ("en", "es"); `None`
-    /// for every language.
+    /// The language of the dictation the pair was first seen in; `None` when
+    /// unknown. A rule is scoped to it only on request (or by D5).
     pub language: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
 
 /// Result of learning from one edit.
-#[derive(Serialize, Deserialize, Debug, Clone, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, Type)]
 pub struct LearnReport {
-    /// Rows this edit created.
+    /// Pairs this edit created or made active.
     pub added: Vec<DictionaryRow>,
-    /// Rows that already existed; their `seen_count` went up.
+    /// Pairs that already existed and did not change state.
     pub known: Vec<DictionaryRow>,
 }
 
-// ---------------------------------------------------------------------------
-// Hot-path snapshot
-// ---------------------------------------------------------------------------
-
-static ACTIVE: OnceLock<RwLock<Arc<DictionaryMatcher>>> = OnceLock::new();
-
-fn active_cell() -> &'static RwLock<Arc<DictionaryMatcher>> {
-    ACTIVE.get_or_init(|| RwLock::new(Arc::new(DictionaryMatcher::default())))
-}
-
-/// Matcher that applies now. One `Arc` clone; safe to call on the paste path.
-// The paste path no longer reads this snapshot; the learner rewrite (plan
-// step 2.2) removes it.
-#[allow(dead_code)]
-pub fn active_entries() -> Arc<DictionaryMatcher> {
-    match active_cell().read() {
-        Ok(guard) => guard.clone(),
-        Err(poisoned) => poisoned.into_inner().clone(),
-    }
-}
-
-fn set_active_entries(matcher: DictionaryMatcher) {
-    let next = Arc::new(matcher);
-    match active_cell().write() {
-        Ok(mut guard) => *guard = next,
-        Err(poisoned) => *poisoned.into_inner() = next,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Manager
-// ---------------------------------------------------------------------------
-
+/// Lowercase and trimmed: how pairs, rules, and Custom Words are compared
+/// (the same as the frontend's `sameTerm`).
 fn key(s: &str) -> String {
     s.trim().to_lowercase()
 }
 
-/// The language new entries from an edit apply to. The transcription's own
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+/// A stable id for the dictation an edit belongs to: FNV-1a over the text
+/// Handy pasted. Two edits of the same paste (History and capture) count as
+/// one dictation.
+pub fn dictation_id(pasted: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in pasted.trim().as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// The language learned pairs are tagged with: the transcription's own
 /// language when known; otherwise the language of the text, detected with
-/// high confidence among the person's spoken languages. Models that choose
-/// the language themselves often do not report it. Unsure: every language
-/// (`""`).
+/// high confidence among the person's spoken languages. Unsure: `""`.
 fn learned_language(language: Option<&str>, original: &str, spoken: &[String]) -> String {
     language
         .map(language_key)
@@ -121,57 +113,748 @@ fn learned_language(language: Option<&str>, original: &str, spoken: &[String]) -
         .unwrap_or_default()
 }
 
-/// A language code as the Dictionary stores and compares it: the primary
-/// subtag, lowercase ("en-US" and "EN" are both "en").
 pub use crate::audio_toolkit::replacements::language_key;
 
-fn case_mode_str(mode: CaseMode) -> &'static str {
-    match mode {
-        CaseMode::Smart => "smart",
-        CaseMode::Exact => "exact",
+/// Sources whose sightings are the person's own corrections.
+fn is_evidence(source: &str) -> bool {
+    matches!(source, "history" | "capture")
+}
+
+// ---------------------------------------------------------------------------
+// Settings: the rules that apply
+// ---------------------------------------------------------------------------
+
+/// Two rules for one sound in overlapping languages would fight.
+fn languages_overlap(a: Option<&str>, b: Option<&str>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => language_key(a) == language_key(b),
+        _ => true,
     }
 }
 
-fn parse_case_mode(s: &str) -> CaseMode {
-    if s == "exact" {
-        CaseMode::Exact
+fn has_rule(settings: &AppSettings, from: &str, to: &str) -> bool {
+    let (fk, tk) = (key(from), key(to));
+    settings
+        .word_replacements
+        .iter()
+        .any(|rule| key(&rule.from) == fk && key(&rule.to) == tk)
+}
+
+#[derive(Debug, PartialEq)]
+enum Activation {
+    Added,
+    AlreadyThere,
+    /// Another rule already writes something else for this sound.
+    Conflict,
+}
+
+fn add_rule(
+    settings: &mut AppSettings,
+    from: &str,
+    to: &str,
+    match_case: bool,
+    language: Option<String>,
+) -> Activation {
+    let (fk, tk) = (key(from), key(to));
+    let mut same = false;
+    for rule in &settings.word_replacements {
+        if key(&rule.from) != fk {
+            continue;
+        }
+        if key(&rule.to) == tk {
+            same = true;
+        } else if languages_overlap(rule.language.as_deref(), language.as_deref()) {
+            return Activation::Conflict;
+        }
+    }
+    if same {
+        return Activation::AlreadyThere;
+    }
+    settings.word_replacements.push(WordReplacement {
+        from: from.trim().to_string(),
+        to: to.trim().to_string(),
+        language,
+        match_case,
+    });
+    Activation::Added
+}
+
+/// Lets the rule for `from` → `to` match any casing. True when it changed.
+fn relax_match_case(settings: &mut AppSettings, from: &str, to: &str) -> bool {
+    let (fk, tk) = (key(from), key(to));
+    let mut changed = false;
+    for rule in &mut settings.word_replacements {
+        if rule.match_case && key(&rule.from) == fk && key(&rule.to) == tk {
+            rule.match_case = false;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Removes every rule for `from` → `to`. True when one was there.
+fn remove_rule(settings: &mut AppSettings, from: &str, to: &str) -> bool {
+    let (fk, tk) = (key(from), key(to));
+    let before = settings.word_replacements.len();
+    settings
+        .word_replacements
+        .retain(|rule| !(key(&rule.from) == fk && key(&rule.to) == tk));
+    settings.word_replacements.len() != before
+}
+
+/// Adds `term` to the Custom Words and records that the learner added it.
+/// True when settings changed. A word the person already has stays theirs.
+fn add_learned_term(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    term: &str,
+    now: i64,
+) -> Result<bool> {
+    let term = term.trim();
+    let k = key(term);
+    if k.is_empty() || settings.custom_words.iter().any(|word| key(word) == k) {
+        return Ok(false);
+    }
+    settings.custom_words.push(term.to_string());
+    conn.execute(
+        "INSERT INTO usage (kind, key, label, learned, added_at)
+         VALUES ('term', ?1, ?2, 1, ?3)
+         ON CONFLICT(kind, key) DO UPDATE SET learned = 1, label = excluded.label,
+             added_at = excluded.added_at",
+        params![k, term, now],
+    )?;
+    Ok(true)
+}
+
+/// Undoing a learned pair also takes back the Custom Word the learner
+/// added for it, unless another rule still writes that word.
+fn remove_learned_term(conn: &Connection, settings: &mut AppSettings, term: &str) -> Result<bool> {
+    let k = key(term);
+    let learned = conn
+        .query_row(
+            "SELECT learned FROM usage WHERE kind = 'term' AND key = ?1",
+            params![k],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()?
+        .is_some_and(|learned| learned != 0);
+    if !learned || settings.word_replacements.iter().any(|r| key(&r.to) == k) {
+        return Ok(false);
+    }
+    conn.execute(
+        "DELETE FROM usage WHERE kind = 'term' AND key = ?1",
+        params![k],
+    )?;
+    let before = settings.custom_words.len();
+    settings.custom_words.retain(|word| key(word) != k);
+    Ok(settings.custom_words.len() != before)
+}
+
+// ---------------------------------------------------------------------------
+// The learning table
+// ---------------------------------------------------------------------------
+
+const SELECT: &str = "SELECT id, from_text, to_text, source, state, match_case, seen_count, \
+     language, first_seen, updated_at FROM learning";
+
+fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DictionaryRow> {
+    Ok(DictionaryRow {
+        id: row.get(0)?,
+        wrong: row.get(1)?,
+        right: row.get(2)?,
+        source: row.get(3)?,
+        state: row.get(4)?,
+        match_case: row.get::<_, i64>(5)? != 0,
+        seen_count: row.get(6)?,
+        language: Some(row.get::<_, String>(7)?).filter(|code| !code.is_empty()),
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+    })
+}
+
+fn get_by_id(conn: &Connection, id: i64) -> Result<Option<DictionaryRow>> {
+    Ok(conn
+        .query_row(&format!("{SELECT} WHERE id = ?1"), params![id], map_row)
+        .optional()?)
+}
+
+fn get_by_keys(conn: &Connection, from: &str, to: &str) -> Result<Option<DictionaryRow>> {
+    Ok(conn
+        .query_row(
+            &format!("{SELECT} WHERE from_key = ?1 AND to_key = ?2"),
+            params![key(from), key(to)],
+            map_row,
+        )
+        .optional()?)
+}
+
+fn user_owned(conn: &Connection, id: i64) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT user_owned FROM learning WHERE id = ?1",
+        params![id],
+        |row| row.get::<_, i64>(0),
+    )? != 0)
+}
+
+fn set_state(conn: &Connection, id: i64, state: &str, user_owned: bool, now: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE learning SET state = ?2, user_owned = ?3, updated_at = ?4 WHERE id = ?1",
+        params![id, state, user_owned, now],
+    )?;
+    Ok(())
+}
+
+fn require(conn: &Connection, id: i64) -> Result<DictionaryRow> {
+    get_by_id(conn, id)?.ok_or_else(|| anyhow!("entry {id} not found"))
+}
+
+fn stored_dictations(conn: &Connection, id: i64) -> Result<Vec<String>> {
+    let stored: String = conn.query_row(
+        "SELECT dictations FROM learning WHERE id = ?1",
+        params![id],
+        |row| row.get(0),
+    )?;
+    Ok(serde_json::from_str(&stored).unwrap_or_default())
+}
+
+/// Records one sighting. Returns the row and whether it is new. Only the
+/// person's own corrections (History, capture) count as dictations.
+fn record_sighting(
+    conn: &Connection,
+    pair: &LearnedPair,
+    source: &str,
+    dictation: &str,
+    language: &str,
+    now: i64,
+) -> Result<(DictionaryRow, bool)> {
+    let evidence: Vec<String> = if is_evidence(source) {
+        vec![dictation.to_string()]
     } else {
-        CaseMode::Smart
+        Vec::new()
+    };
+    if let Some(existing) = get_by_keys(conn, &pair.from, &pair.to)? {
+        let mut ids = stored_dictations(conn, existing.id)?;
+        for id in evidence {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if ids.len() > MAX_DICTATIONS {
+            ids.drain(..ids.len() - MAX_DICTATIONS);
+        }
+        // A sighting with the heard form in another casing ("catapult" after
+        // "Catapult") shows the rule must match either: drop `match_case`.
+        let match_case = existing.match_case && pair.match_case && existing.wrong == pair.from;
+        conn.execute(
+            "UPDATE learning SET seen_count = seen_count + 1, dictations = ?2,
+                 match_case = ?4, last_seen = ?3, updated_at = ?3
+             WHERE id = ?1",
+            params![existing.id, serde_json::to_string(&ids)?, now, match_case],
+        )?;
+        return Ok((require(conn, existing.id)?, false));
+    }
+    conn.execute(
+        "INSERT INTO learning
+           (from_text, to_text, from_key, to_key, state, source, match_case, language,
+            user_owned, seen_count, dictations, first_seen, last_seen, updated_at)
+         VALUES (?1, ?2, ?3, ?4, 'proposed', ?5, ?6, ?7, 0, 1, ?8, ?9, ?9, ?9)",
+        params![
+            pair.from,
+            pair.to,
+            key(&pair.from),
+            key(&pair.to),
+            source,
+            pair.match_case,
+            language,
+            serde_json::to_string(&evidence)?,
+            now,
+        ],
+    )?;
+    let row = get_by_keys(conn, &pair.from, &pair.to)?
+        .ok_or_else(|| anyhow!("row missing after insert"))?;
+    Ok((row, true))
+}
+
+// ---------------------------------------------------------------------------
+// The learner, without I/O beyond the connection and a settings value
+// ---------------------------------------------------------------------------
+
+/// What one call changed, for the caller to publish.
+#[derive(Debug, Default)]
+pub(crate) struct Outcome {
+    pub report: LearnReport,
+    pub notices: Vec<NoticeRequest>,
+    /// Settings were changed and must be written.
+    pub settings_changed: bool,
+}
+
+/// How a confirmation scopes its rule.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Scope {
+    /// Every language ("Always replace").
+    Everywhere,
+    /// One language ("Always in <language>").
+    Language(String),
+    /// D5: the pair's language when its `from` is a common word in another
+    /// spoken language, otherwise every language. Used by Settings, which
+    /// shows the pair's language on the suggestion.
+    Default,
+}
+
+/// Learns from one edit: demotes learned rules the edit put back, then
+/// records and judges each classified pair by its source's trust.
+pub(crate) fn observe_edit(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    original: &str,
+    corrected: &str,
+    source: &str,
+    language: Option<&str>,
+    now: i64,
+) -> Result<Outcome> {
+    let mut outcome = Outcome::default();
+    let spoken = settings.spoken_languages.clone();
+    let language = learned_language(language, original, &spoken);
+    let ctx = LearnContext {
+        spoken: &spoken,
+        language: Some(language.as_str()).filter(|code| !code.is_empty()),
+    };
+
+    // A rule's output changed back to what was heard is evidence against
+    // the rule, never a new pair to learn the other way round.
+    let reverted = if is_evidence(source) {
+        demote_reverted(conn, settings, original, corrected, now, &mut outcome)?
+    } else {
+        Vec::new()
+    };
+
+    let mut pairs = classify_edit(original, corrected, &ctx);
+    pairs.retain(|pair| {
+        let (from, to) = (key(&pair.from), key(&pair.to));
+        let undoes_a_rule = settings
+            .word_replacements
+            .iter()
+            .any(|rule| key(&rule.to) == from && key(&rule.from) == to);
+        let undoes_a_demoted_rule = reverted
+            .iter()
+            .any(|(before, after)| key(before) == from && key(after) == to);
+        !undoes_a_rule && !undoes_a_demoted_rule
+    });
+    if source == "capture" {
+        pairs.truncate(MAX_CAPTURE_PAIRS);
+    }
+    #[cfg(debug_assertions)]
+    log::debug!(
+        "dictionary: learn ({source}, language {language:?}) pairs={:?}",
+        pairs
+            .iter()
+            .map(|p| format!("{} -> {} {:?}", p.from, p.to, p.verdict))
+            .collect::<Vec<_>>()
+    );
+
+    let dictation = dictation_id(original);
+    for pair in &pairs {
+        observe_pair(
+            conn,
+            settings,
+            pair,
+            source,
+            &dictation,
+            &language,
+            now,
+            &mut outcome,
+        )?;
+    }
+    Ok(outcome)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn observe_pair(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    pair: &LearnedPair,
+    source: &str,
+    dictation: &str,
+    language: &str,
+    now: i64,
+    outcome: &mut Outcome,
+) -> Result<()> {
+    // Fuzzy only ever proposes: its target is already a Custom Word.
+    let learns_terms = source != "fuzzy";
+    if pair.verdict == Verdict::TermOnly {
+        if learns_terms && add_learned_term(conn, settings, &pair.to, now)? {
+            outcome.settings_changed = true;
+        }
+        return Ok(());
+    }
+
+    let (row, is_new) = record_sighting(conn, pair, source, dictation, language, now)?;
+    if row.state == "rejected" {
+        outcome.report.known.push(row);
+        return Ok(());
+    }
+    if row.state == "active" {
+        if !has_rule(settings, &row.wrong, &row.right) {
+            // The person deleted the rule in Settings: that is an answer.
+            set_state(conn, row.id, "rejected", true, now)?;
+        } else if !row.match_case && relax_match_case(settings, &row.wrong, &row.right) {
+            outcome.settings_changed = true;
+        }
+        outcome.report.known.push(require(conn, row.id)?);
+        return Ok(());
+    }
+
+    // Proposed. A namey target joins the bias list at once, silently.
+    if learns_terms && pair.namey && add_learned_term(conn, settings, &pair.to, now)? {
+        outcome.settings_changed = true;
+    }
+    let ask = |row: DictionaryRow| {
+        let guard = match &pair.verdict {
+            Verdict::Ask { guard_language } => guard_language.clone(),
+            _ => None,
+        };
+        NoticeRequest::ask(row, guard)
+    };
+    let ready = pair.verdict == Verdict::Act
+        && match source {
+            "history" | "manual" => true,
+            "capture" => stored_dictations(conn, row.id)?.len() >= 2,
+            _ => false,
+        };
+    if !ready {
+        // Ask pairs from a person's edit ask once, when first seen. A first
+        // capture of an Act pair waits silently for its second sighting.
+        let asks = matches!(pair.verdict, Verdict::Ask { .. });
+        if is_new && asks && is_evidence(source) {
+            outcome.notices.push(ask(row.clone()));
+        }
+        if is_new {
+            outcome.report.added.push(row);
+        } else {
+            outcome.report.known.push(row);
+        }
+        return Ok(());
+    }
+
+    // Act, with its trust earned. The rule is language-free: an Act pair's
+    // `from` is no common word in any spoken language, so D5 scopes nothing.
+    match add_rule(settings, &row.wrong, &row.right, row.match_case, None) {
+        Activation::Conflict => {
+            // Another rule owns this sound. Only the person may replace it.
+            if is_new {
+                outcome.notices.push(ask(row.clone()));
+                outcome.report.added.push(row);
+            } else {
+                outcome.report.known.push(row);
+            }
+        }
+        activation => {
+            if activation == Activation::Added {
+                outcome.settings_changed = true;
+            }
+            set_state(conn, row.id, "active", false, now)?;
+            let row = require(conn, row.id)?;
+            outcome.notices.push(NoticeRequest::learned(row.clone()));
+            outcome.report.added.push(row);
+        }
+    }
+    Ok(())
+}
+
+/// Demotes each active learned rule whose output the edit changed back to
+/// what was heard: the rule leaves settings and the pair returns to
+/// `proposed`, with an Ask notice. A rule the person accepted, or typed in
+/// Settings, stays. Returns every reverted `(rule output, heard form)`.
+fn demote_reverted(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    original: &str,
+    corrected: &str,
+    now: i64,
+    outcome: &mut Outcome,
+) -> Result<Vec<(String, String)>> {
+    let mut reverted = Vec::new();
+    for (before, after) in crate::dictionary::changed_pairs(original, corrected) {
+        let rule = settings
+            .word_replacements
+            .iter()
+            .find(|rule| key(&rule.to) == key(&before) && key(&rule.from) == key(&after))
+            .cloned();
+        let Some(rule) = rule else {
+            continue;
+        };
+        reverted.push((before.clone(), after.clone()));
+        let Some(row) = get_by_keys(conn, &rule.from, &rule.to)? else {
+            continue; // typed in Settings by the person
+        };
+        if row.state != "active" || user_owned(conn, row.id)? {
+            continue;
+        }
+        if remove_rule(settings, &rule.from, &rule.to) {
+            outcome.settings_changed = true;
+        }
+        set_state(conn, row.id, "proposed", false, now)?;
+        let row = require(conn, row.id)?;
+        info!("dictionary: a learned rule was put back by the person; it waits for an answer");
+        outcome.notices.push(NoticeRequest::ask(row, None));
+    }
+    Ok(reverted)
+}
+
+/// Accepts a pair: its rule goes into settings with `scope`, replacing any
+/// rule that wrote something else for the same sound, and the pair becomes
+/// the person's, never demoted.
+pub(crate) fn confirm(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    id: i64,
+    scope: Scope,
+    now: i64,
+) -> Result<Outcome> {
+    let row = require(conn, id)?;
+    let language = match scope {
+        Scope::Everywhere => None,
+        Scope::Language(code) => Some(language_key(&code)).filter(|code| !code.is_empty()),
+        Scope::Default => crate::dictionary::scope_language(
+            &row.wrong,
+            &settings.spoken_languages,
+            row.language.as_deref(),
+        ),
+    };
+    let mut outcome = Outcome::default();
+    if add_rule(
+        settings,
+        &row.wrong,
+        &row.right,
+        row.match_case,
+        language.clone(),
+    ) == Activation::Conflict
+    {
+        let fk = key(&row.wrong);
+        let replaced: Vec<WordReplacement> = settings
+            .word_replacements
+            .iter()
+            .filter(|rule| {
+                key(&rule.from) == fk
+                    && languages_overlap(rule.language.as_deref(), language.as_deref())
+            })
+            .cloned()
+            .collect();
+        for rule in &replaced {
+            remove_rule(settings, &rule.from, &rule.to);
+            if let Some(other) = get_by_keys(conn, &rule.from, &rule.to)? {
+                if other.state == "active" {
+                    set_state(conn, other.id, "proposed", false, now)?;
+                }
+            }
+        }
+        add_rule(settings, &row.wrong, &row.right, row.match_case, language);
+    }
+    if crate::dictionary::is_namey(&row.right, false) {
+        add_learned_term(conn, settings, &row.right, now)?;
+    }
+    outcome.settings_changed = true;
+    set_state(conn, id, "active", true, now)?;
+    outcome.report.added.push(require(conn, id)?);
+    Ok(outcome)
+}
+
+/// Rejects a pair for good. An active pair's rule leaves settings, with the
+/// Custom Word the learner added for it (Undo).
+pub(crate) fn reject(
+    conn: &Connection,
+    settings: &mut AppSettings,
+    id: i64,
+    now: i64,
+) -> Result<Outcome> {
+    let row = require(conn, id)?;
+    let mut outcome = Outcome::default();
+    if row.state == "active" {
+        outcome.settings_changed |= remove_rule(settings, &row.wrong, &row.right);
+        outcome.settings_changed |= remove_learned_term(conn, settings, &row.right)?;
+    }
+    set_state(conn, id, "rejected", true, now)?;
+    outcome.report.known.push(require(conn, id)?);
+    Ok(outcome)
+}
+
+/// One row of the old `dictionary` table.
+type OldRow = (String, String, String, String, bool, i64, String, i64);
+
+/// Carries the rows of the old `dictionary` table into `learning`, once.
+/// Active rows (already copied into settings by `dictionary_import`) become
+/// the person's pairs; disabled and rejected rows stay rejected; proposed
+/// rows pass the gates again, and the noise among them is dropped. The old
+/// table is only read.
+pub(crate) fn carry_over_old_rows(conn: &Connection, spoken: &[String], now: i64) -> Result<usize> {
+    let has_old: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dictionary')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_old {
+        return Ok(0);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT wrong, right, source, state, enabled, seen_count, language, created_at
+         FROM dictionary WHERE app_id = '' ORDER BY id",
+    )?;
+    let old = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get::<_, i64>(4)? != 0,
+                row.get(5)?,
+                row.get(6)?,
+                row.get(7)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<OldRow>>>()?;
+    let mut carried = 0;
+    for (wrong, right, source, state, enabled, seen, language, created) in old {
+        let (wrong, right) = (wrong.trim(), right.trim());
+        if wrong.is_empty() || right.is_empty() {
+            continue;
+        }
+        let (state, user_owned, match_case) = match (state.as_str(), enabled) {
+            ("active", true) => ("active", true, false),
+            ("proposed", _) => {
+                let ctx = LearnContext {
+                    spoken,
+                    language: Some(language.as_str()).filter(|code| !code.is_empty()),
+                };
+                match classify_pair(wrong, right, &ctx) {
+                    Some(pair) if pair.verdict != Verdict::TermOnly => {
+                        ("proposed", false, pair.match_case)
+                    }
+                    _ => continue,
+                }
+            }
+            _ => ("rejected", true, false),
+        };
+        carried += conn.execute(
+            "INSERT OR IGNORE INTO learning
+               (from_text, to_text, from_key, to_key, state, source, match_case, language,
+                user_owned, seen_count, dictations, first_seen, last_seen, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, '[]', ?11, ?11, ?12)",
+            params![
+                wrong,
+                right,
+                key(wrong),
+                key(right),
+                state,
+                source,
+                match_case,
+                language,
+                user_owned,
+                seen,
+                created,
+                now,
+            ],
+        )?;
+    }
+    Ok(carried)
+}
+
+// ---------------------------------------------------------------------------
+// Usage snapshot: read on the transcription path
+// ---------------------------------------------------------------------------
+
+/// What the transcription path needs to know about term use, read without
+/// touching the database.
+#[derive(Debug, Default)]
+pub struct UsageSnapshot {
+    /// Last time each term was seen in pasted text, by [`key`].
+    last_seen: HashMap<String, i64>,
+    /// Learned terms unused for 90 days: they leave the bias list.
+    archived: HashSet<String>,
+}
+
+impl UsageSnapshot {
+    pub fn last_seen(&self, term: &str) -> Option<i64> {
+        self.last_seen.get(&key(term)).copied()
+    }
+
+    pub fn is_archived(&self, term: &str) -> bool {
+        self.archived.contains(&key(term))
     }
 }
 
-fn now() -> i64 {
-    chrono::Utc::now().timestamp()
+static USAGE: OnceLock<RwLock<Arc<UsageSnapshot>>> = OnceLock::new();
+
+fn usage_cell() -> &'static RwLock<Arc<UsageSnapshot>> {
+    USAGE.get_or_init(|| RwLock::new(Arc::new(UsageSnapshot::default())))
 }
+
+/// The current usage snapshot. One `Arc` clone.
+pub fn usage_snapshot() -> Arc<UsageSnapshot> {
+    match usage_cell().read() {
+        Ok(guard) => guard.clone(),
+        Err(poisoned) => poisoned.into_inner().clone(),
+    }
+}
+
+fn load_usage_snapshot(conn: &Connection, now: i64) -> Result<UsageSnapshot> {
+    let mut stmt =
+        conn.prepare("SELECT key, last_seen, learned, added_at FROM usage WHERE kind = 'term'")?;
+    let mut snapshot = UsageSnapshot::default();
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, Option<i64>>(1)?,
+            row.get::<_, i64>(2)? != 0,
+            row.get::<_, i64>(3)?,
+        ))
+    })?;
+    for row in rows {
+        let (term, last_seen, learned, added_at) = row?;
+        if let Some(seen) = last_seen {
+            snapshot.last_seen.insert(term.clone(), seen);
+        }
+        if learned && last_seen.unwrap_or(0).max(added_at) < now - ARCHIVE_AFTER_SECS {
+            snapshot.archived.insert(term);
+        }
+    }
+    Ok(snapshot)
+}
+
+// ---------------------------------------------------------------------------
+// Manager
+// ---------------------------------------------------------------------------
 
 pub struct DictionaryManager {
     app_handle: AppHandle,
     db_path: PathBuf,
-    /// Keep the committed table and the hot-path snapshot in the same order
-    /// when capture and UI commands write at the same time.
+    /// Keeps a read-modify-write of the store and of settings in one order
+    /// when capture, History, and the overlay act at once.
     mutation_lock: Mutex<()>,
 }
 
 impl DictionaryManager {
-    /// Opens the store and applies its migrations. `HistoryManager::new` must
-    /// have run first: it moves entries out of `history.db` from older builds.
-    /// Imports entries left in settings by earlier test builds, then builds
-    /// the hot-path snapshot.
+    /// Opens the store. `HistoryManager::new` must have run first: it moves
+    /// entries out of `history.db` from older builds.
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         let app_data_dir = crate::portable::app_data_dir(app_handle)?;
         let db_path = app_data_dir.join(crate::dictionary_db::FILE_NAME);
-        drop(crate::dictionary_db::open(&db_path)?);
+        let conn = crate::dictionary_db::open(&db_path)?;
+        // The paste path reads settings; copy the old active rows there once.
+        crate::dictionary_import::run_once(app_handle, &db_path);
+        if crate::dictionary_db::ensure_learning_tables(&conn)? {
+            let spoken = crate::settings::get_settings(app_handle).spoken_languages;
+            match carry_over_old_rows(&conn, &spoken, now()) {
+                Ok(count) => info!("dictionary: carried {count} pairs into the evidence store"),
+                Err(err) => warn!("dictionary: could not carry pairs over: {err}"),
+            }
+        }
         let manager = Self {
             app_handle: app_handle.clone(),
             db_path,
             mutation_lock: Mutex::new(()),
         };
-        if let Err(err) = manager.import_from_settings() {
-            warn!("dictionary: import from settings failed: {err}");
-        }
-        // The paste path reads settings now; copy the active rows there once.
-        crate::dictionary_import::run_once(app_handle, &manager.db_path);
-        manager.refresh_cache()?;
+        manager.refresh_usage(&conn);
         Ok(manager)
     }
 
@@ -179,243 +862,58 @@ impl DictionaryManager {
         Ok(Connection::open(&self.db_path)?)
     }
 
-    fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DictionaryRow> {
-        let case_mode: String = row.get("case_mode")?;
-        Ok(DictionaryRow {
-            id: row.get("id")?,
-            wrong: row.get("wrong")?,
-            right: row.get("right")?,
-            case_mode: parse_case_mode(&case_mode),
-            source: row.get("source")?,
-            state: row.get("state")?,
-            enabled: row.get::<_, i64>("enabled")? != 0,
-            auto_learned: row.get::<_, i64>("auto_learned")? != 0,
-            context_words: serde_json::from_str(&row.get::<_, String>("context_words")?)
-                .unwrap_or_default(),
-            seen_count: row.get("seen_count")?,
-            language: Some(row.get::<_, String>("language")?).filter(|code| !code.is_empty()),
-            created_at: row.get("created_at")?,
-            updated_at: row.get("updated_at")?,
-        })
+    fn refresh_usage(&self, conn: &Connection) {
+        match load_usage_snapshot(conn, now()) {
+            Ok(snapshot) => {
+                let next = Arc::new(snapshot);
+                match usage_cell().write() {
+                    Ok(mut guard) => *guard = next,
+                    Err(poisoned) => *poisoned.into_inner() = next,
+                }
+            }
+            Err(err) => warn!("dictionary: usage snapshot failed: {err}"),
+        }
     }
 
-    const SELECT: &'static str = "SELECT id, wrong, right, case_mode, source, state, enabled, \
-         auto_learned, context_words, seen_count, language, created_at, updated_at \
-         FROM dictionary";
+    /// Runs `change` on the store and settings under the mutation lock, in
+    /// one transaction, then writes settings, publishes notices, and tells
+    /// the windows.
+    fn mutate(
+        &self,
+        change: impl FnOnce(&Connection, &mut AppSettings) -> Result<Outcome>,
+    ) -> Result<LearnReport> {
+        let _guard = self
+            .mutation_lock
+            .lock()
+            .map_err(|_| anyhow!("dictionary mutation lock poisoned"))?;
+        let mut conn = self.conn()?;
+        let mut settings = crate::settings::get_settings(&self.app_handle);
+        let tx = conn.transaction()?;
+        let outcome = change(&tx, &mut settings)?;
+        tx.commit()?;
+        if outcome.settings_changed {
+            crate::settings::write_settings(&self.app_handle, settings);
+        }
+        self.refresh_usage(&conn);
+        let _ = self.app_handle.emit(ENTRIES_CHANGED_EVENT, ());
+        crate::correction_notices::enqueue(&self.app_handle, outcome.notices);
+        Ok(outcome.report)
+    }
 
-    /// Every row, newest change first.
+    /// Every pair, newest change first.
     pub fn list(&self) -> Result<Vec<DictionaryRow>> {
         let conn = self.conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "{} ORDER BY updated_at DESC, id DESC",
-            Self::SELECT
-        ))?;
+        let mut stmt = conn.prepare(&format!("{SELECT} ORDER BY updated_at DESC, id DESC"))?;
         let rows = stmt
-            .query_map([], Self::map_row)?
+            .query_map([], map_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
 
-    fn get_by_keys(
-        conn: &Connection,
-        wrong_key: &str,
-        right_key: &str,
-    ) -> Result<Option<DictionaryRow>> {
-        Ok(conn
-            .query_row(
-                &format!(
-                    "{} WHERE wrong_key = ?1 AND right_key = ?2 AND app_id = ''",
-                    Self::SELECT
-                ),
-                params![wrong_key, right_key],
-                Self::map_row,
-            )
-            .optional()?)
-    }
-
-    fn get_by_id(conn: &Connection, id: i64) -> Result<Option<DictionaryRow>> {
-        Ok(conn
-            .query_row(
-                &format!("{} WHERE id = ?1", Self::SELECT),
-                params![id],
-                Self::map_row,
-            )
-            .optional()?)
-    }
-
-    /// One active replacement per wrong text. Demote any other active row
-    /// for `wrong_key` before a new one becomes active.
-    fn demote_other_active(conn: &Connection, wrong_key: &str, keep_right_key: &str) -> Result<()> {
-        if wrong_key.is_empty() {
-            return Ok(());
-        }
-        conn.execute(
-            "UPDATE dictionary SET state = 'proposed', updated_at = ?3
-             WHERE wrong_key = ?1 AND app_id = '' AND state = 'active' AND right_key != ?2",
-            params![wrong_key, keep_right_key, now()],
-        )?;
-        Ok(())
-    }
-
-    /// Insert or bump one explicit pair inside an open transaction. This is
-    /// used by manual adds and the one-time settings import.
-    fn upsert(
-        conn: &Connection,
-        entry: &DictionaryEntry,
-        source: &str,
-        activate: bool,
-    ) -> Result<(DictionaryRow, bool)> {
-        let wrong = entry.wrong.trim();
-        let right = entry.right.trim();
-        if right.is_empty() {
-            return Err(anyhow!("right text is empty"));
-        }
-        let (wk, rk) = (key(wrong), key(right));
-        let ts = now();
-        let is_new = Self::get_by_keys(conn, &wk, &rk)?.is_none();
-        if activate {
-            Self::demote_other_active(conn, &wk, &rk)?;
-        }
-        conn.execute(
-            "INSERT INTO dictionary
-               (wrong, right, match_mode, case_mode, source, state, enabled, seen_count,
-                applied_count, app_id, wrong_key, right_key, created_at, updated_at,
-                auto_learned, context_words)
-             VALUES (?1, ?2, 'word', ?3, ?4, ?5, 1, 1, 0, '', ?6, ?7, ?8, ?8,
-                     0, '[]')
-             ON CONFLICT(wrong_key, right_key, app_id) DO UPDATE SET
-               seen_count = seen_count + 1,
-               state = CASE WHEN ?9 THEN 'active' ELSE state END,
-               enabled = CASE WHEN ?9 THEN 1 ELSE enabled END,
-               auto_learned = CASE WHEN ?9 THEN 0 ELSE auto_learned END,
-               context_words = CASE WHEN ?9 THEN '[]' ELSE context_words END,
-               updated_at = excluded.updated_at",
-            params![
-                wrong,
-                right,
-                case_mode_str(entry.case_mode),
-                source,
-                if activate { "active" } else { "proposed" },
-                wk,
-                rk,
-                ts,
-                activate,
-            ],
-        )?;
-        let row = Self::get_by_keys(conn, &wk, &rk)?
-            .ok_or_else(|| anyhow!("row missing after upsert"))?;
-        Ok((row, is_new))
-    }
-
-    fn has_active_wrong(conn: &Connection, wrong_key: &str) -> Result<bool> {
-        Ok(conn.query_row(
-            "SELECT EXISTS(
-                 SELECT 1 FROM dictionary
-                 WHERE wrong_key = ?1 AND app_id = '' AND state = 'active'
-             )",
-            params![wrong_key],
-            |row| row.get(0),
-        )?)
-    }
-
-    /// Store classifier output. Automatic activation is decided only when a
-    /// pair is first inserted. Existing proposed, rejected, disabled, or
-    /// explicitly approved rows retain their complete lifecycle state.
-    fn learn_candidates(
-        conn: &Connection,
-        candidates: &[LearningCandidate],
-        source: &str,
-        language: &str,
-    ) -> Result<LearnReport> {
-        let mut report = LearnReport {
-            added: Vec::new(),
-            known: Vec::new(),
-        };
-        for candidate in candidates {
-            let entry = &candidate.entry;
-            let wrong = entry.wrong.trim();
-            let right = entry.right.trim();
-            if right.is_empty() {
-                continue;
-            }
-            let (wk, rk) = (key(wrong), key(right));
-            if let Some(existing) = Self::get_by_keys(conn, &wk, &rk)? {
-                conn.execute(
-                    "UPDATE dictionary
-                     SET seen_count = seen_count + 1, updated_at = ?2
-                     WHERE id = ?1",
-                    params![existing.id, now()],
-                )?;
-                report.known.push(
-                    Self::get_by_id(conn, existing.id)?
-                        .ok_or_else(|| anyhow!("row missing after observation"))?,
-                );
-                continue;
-            }
-
-            // A fuzzy match is a machine guess: it only ever proposes.
-            let activate = source != "fuzzy"
-                && !candidate.context_words.is_empty()
-                && !Self::has_active_wrong(conn, &wk)?;
-            // Suggestions deliberately carry no guard. A later repeat cannot
-            // promote them, and explicit confirmation makes them user-owned.
-            let context_words = if activate {
-                serde_json::to_string(&candidate.context_words)?
-            } else {
-                "[]".to_string()
-            };
-            let ts = now();
-            conn.execute(
-                "INSERT INTO dictionary
-                   (wrong, right, match_mode, case_mode, source, state, enabled,
-                    seen_count, applied_count, app_id, wrong_key, right_key,
-                    created_at, updated_at, auto_learned, context_words, language)
-                 VALUES (?1, ?2, 'word', ?3, ?4, ?5, 1, 1, 0, '', ?6, ?7,
-                         ?8, ?8, ?10, ?9, ?11)",
-                params![
-                    wrong,
-                    right,
-                    case_mode_str(entry.case_mode),
-                    source,
-                    if activate { "active" } else { "proposed" },
-                    wk,
-                    rk,
-                    ts,
-                    context_words,
-                    activate,
-                    language,
-                ],
-            )?;
-            report.added.push(
-                Self::get_by_keys(conn, &key(wrong), &key(right))?
-                    .ok_or_else(|| anyhow!("row missing after learning"))?,
-            );
-        }
-        Ok(report)
-    }
-
-    fn explicit_trusted_terms(conn: &Connection) -> Result<HashSet<String>> {
-        let mut stmt = conn.prepare(
-            "SELECT right FROM dictionary
-             WHERE state = 'active' AND enabled = 1 AND auto_learned = 0",
-        )?;
-        let mut terms = HashSet::new();
-        for right in stmt.query_map([], |row| row.get::<_, String>(0))? {
-            let term = key(&right?);
-            if !term.is_empty() {
-                terms.insert(term);
-            }
-        }
-        Ok(terms)
-    }
-
-    /// Classify an observed edit and store its candidates. This work is never
-    /// called from the paste path. The lock keeps the trusted-vocabulary read,
-    /// classification decision, and database write in one mutation order.
+    /// Learns from an edit to pasted text. Never called from the paste path.
     ///
-    /// `language` is the language of the transcription that was edited. New
-    /// entries apply only to it; `None` makes them apply to every language.
-    /// A pair that already exists keeps its language.
+    /// `source` is "history", "capture", or "fuzzy". `language` is the
+    /// language of the transcription that was edited, when known.
     pub fn learn_from_edit(
         &self,
         original: &str,
@@ -423,846 +921,516 @@ impl DictionaryManager {
         source: &str,
         language: Option<&str>,
     ) -> Result<LearnReport> {
-        let _guard = self
-            .mutation_lock
-            .lock()
-            .map_err(|_| anyhow!("dictionary mutation lock poisoned"))?;
-        let mut conn = self.conn()?;
-        let settings = crate::settings::get_settings(&self.app_handle);
-        let language = learned_language(language, original, &settings.spoken_languages);
-        let mut trusted_terms: HashSet<String> = settings
-            .custom_words
-            .into_iter()
-            .filter_map(|word| {
-                let word = key(&word);
-                (!word.is_empty()).then_some(word)
-            })
-            .collect();
-        trusted_terms.extend(Self::explicit_trusted_terms(&conn)?);
-
-        let ctx = crate::dictionary::LearnContext {
-            spoken: &settings.spoken_languages,
-            language: Some(language.as_str()).filter(|code| !code.is_empty()),
-        };
-        let mut candidates = classify_pairs(original, corrected, &trusted_terms, &ctx);
-        // Debug builds only: the texts are dictation content. Release builds
-        // never log them.
-        #[cfg(debug_assertions)]
-        log::debug!(
-            "dictionary: learn ({source}, language {language:?}) original={original:?} \
-             corrected={corrected:?} candidates={:?}",
-            candidates
-                .iter()
-                .map(|c| format!("{} -> {}", c.entry.wrong, c.entry.right))
-                .collect::<Vec<_>>()
-        );
-        if source == "capture" {
-            candidates.truncate(3);
-        }
-        if candidates.is_empty() {
-            return Ok(LearnReport {
-                added: Vec::new(),
-                known: Vec::new(),
-            });
-        }
-        let tx = conn.transaction()?;
-        let report = Self::learn_candidates(&tx, &candidates, source, &language)?;
-        tx.commit()?;
-        self.notify();
-        // Fuzzy proposals stay in Settings: one per dictation would nag.
-        if source != "fuzzy" {
-            use crate::correction_notices::NoticeRequest;
-            let requests = report
-                .added
-                .iter()
-                .map(|row| {
-                    if row.state == "active" {
-                        NoticeRequest::learned(row.clone())
-                    } else {
-                        NoticeRequest::ask(row.clone(), None)
-                    }
-                })
-                .collect();
-            crate::correction_notices::enqueue(&self.app_handle, requests);
-        }
-        Ok(report)
+        self.mutate(|conn, settings| {
+            observe_edit(conn, settings, original, corrected, source, language, now())
+        })
     }
 
-    /// Manual add from the Dictionary screen. Exact case: it is what the user
-    /// typed. A pair that already exists is an error the screen reports.
-    pub fn add_manual(&self, wrong: &str, right: &str) -> Result<DictionaryRow> {
-        let (wrong, right) = (wrong.trim(), right.trim());
-        if wrong.is_empty() || right.is_empty() {
-            return Err(anyhow!("both texts are required"));
-        }
-        let _guard = self
-            .mutation_lock
-            .lock()
-            .map_err(|_| anyhow!("dictionary mutation lock poisoned"))?;
-        let mut conn = self.conn()?;
-        let tx = conn.transaction()?;
-        if Self::get_by_keys(&tx, &key(wrong), &key(right))?.is_some() {
-            return Err(anyhow!("duplicate"));
-        }
-        let entry = DictionaryEntry {
-            wrong: wrong.to_string(),
-            right: right.to_string(),
-            case_mode: CaseMode::Exact,
-            source: "manual".to_string(),
-        };
-        let (row, _) = Self::upsert(&tx, &entry, "manual", true)?;
-        tx.commit()?;
-        self.notify();
-        Ok(row)
-    }
-
-    /// Edit a row in place and set whether it is enabled. This does not confirm
-    /// a proposal or revive a rejected row; those state transitions use the
-    /// explicit confirmation command.
-    pub fn update(
-        &self,
-        id: i64,
-        wrong: &str,
-        right: &str,
-        case_mode: CaseMode,
-        enabled: bool,
-    ) -> Result<DictionaryRow> {
-        let (wrong, right) = (wrong.trim(), right.trim());
-        if wrong.is_empty() || right.is_empty() {
-            return Err(anyhow!("both texts are required"));
-        }
-        let _guard = self
-            .mutation_lock
-            .lock()
-            .map_err(|_| anyhow!("dictionary mutation lock poisoned"))?;
-        let mut conn = self.conn()?;
-        let tx = conn.transaction()?;
-        let row = Self::update_row(&tx, id, wrong, right, case_mode, enabled)?;
-        tx.commit()?;
-        self.notify();
-        crate::correction_notices::remove_entry(&self.app_handle, id);
-        Ok(row)
-    }
-
-    fn update_row(
-        conn: &Connection,
-        id: i64,
-        wrong: &str,
-        right: &str,
-        case_mode: CaseMode,
-        enabled: bool,
-    ) -> Result<DictionaryRow> {
-        let (wk, rk) = (key(wrong), key(right));
-        let existing = Self::get_by_id(conn, id)?.ok_or_else(|| anyhow!("entry {id} not found"))?;
-        if let Some(other) = Self::get_by_keys(conn, &wk, &rk)? {
-            if other.id != id {
-                return Err(anyhow!("duplicate"));
-            }
-        }
-        if existing.state == "active" && enabled {
-            Self::demote_other_active(conn, &wk, &rk)?;
-        }
-        let text_changed = wrong != existing.wrong || right != existing.right;
-        let clear_automatic_guard = existing.state == "active" && text_changed;
-        let changed = conn.execute(
-            "UPDATE dictionary SET wrong = ?2, right = ?3, case_mode = ?4,
-                wrong_key = ?5, right_key = ?6,
-                enabled = ?7, updated_at = ?8,
-                auto_learned = CASE WHEN ?9 THEN 0 ELSE auto_learned END,
-                context_words = CASE WHEN ?9 THEN '[]' ELSE context_words END
-             WHERE id = ?1",
-            params![
-                id,
-                wrong,
-                right,
-                case_mode_str(case_mode),
-                wk,
-                rk,
-                enabled,
-                now(),
-                clear_automatic_guard,
-            ],
-        )?;
-        debug_assert_eq!(changed, 1);
-        Self::get_by_keys(conn, &wk, &rk)?.ok_or_else(|| anyhow!("row missing"))
-    }
-
-    /// Set the language an entry applies to; `None` for every language.
-    pub fn set_language(&self, id: i64, language: Option<&str>) -> Result<DictionaryRow> {
-        let _guard = self
-            .mutation_lock
-            .lock()
-            .map_err(|_| anyhow!("dictionary mutation lock poisoned"))?;
-        let conn = self.conn()?;
-        let changed = conn.execute(
-            "UPDATE dictionary SET language = ?2, updated_at = ?3 WHERE id = ?1",
-            params![id, language.map(language_key).unwrap_or_default(), now()],
-        )?;
-        if changed == 0 {
-            return Err(anyhow!("entry {id} not found"));
-        }
-        let row = Self::get_by_id(&conn, id)?.ok_or_else(|| anyhow!("row missing"))?;
-        self.notify();
-        Ok(row)
-    }
-
-    /// Accept a learned proposal. This is the only learned-entry path that can
-    /// replace an already approved correction for the same wrong text.
+    /// Accepts a pair from Settings or History (scope: D5 default).
     pub fn confirm_dictionary_entry(&self, id: i64) -> Result<DictionaryRow> {
-        let _guard = self
-            .mutation_lock
-            .lock()
-            .map_err(|_| anyhow!("dictionary mutation lock poisoned"))?;
-        let mut conn = self.conn()?;
-        let tx = conn.transaction()?;
-        let row = Self::confirm(&tx, id)?;
-        tx.commit()?;
-        self.notify();
+        self.confirm_with(id, Scope::Default)
+    }
+
+    /// Accepts a pair with an explicit scope (the overlay's buttons).
+    pub fn confirm_with(&self, id: i64, scope: Scope) -> Result<DictionaryRow> {
+        let report = self.mutate(|conn, settings| confirm(conn, settings, id, scope, now()))?;
         crate::correction_notices::remove_entry(&self.app_handle, id);
-        Ok(row)
+        report
+            .added
+            .into_iter()
+            .next()
+            .ok_or_else(|| anyhow!("entry {id} not confirmed"))
     }
 
-    fn confirm(conn: &Connection, id: i64) -> Result<DictionaryRow> {
-        let row = Self::get_by_id(conn, id)?.ok_or_else(|| anyhow!("entry {id} not found"))?;
-        let (wk, rk) = (key(&row.wrong), key(&row.right));
-        Self::demote_other_active(conn, &wk, &rk)?;
-        conn.execute(
-            "UPDATE dictionary
-             SET state = 'active', enabled = 1, auto_learned = 0,
-                 context_words = '[]', updated_at = ?2
-             WHERE id = ?1",
-            params![id, now()],
-        )?;
-        Self::get_by_id(conn, id)?.ok_or_else(|| anyhow!("row missing after confirmation"))
-    }
-
-    /// Dismiss a learned proposal. Future observations still increase its
-    /// count, but learning never changes it out of the rejected state.
+    /// Rejects a pair for good; for an active pair this is Undo.
     pub fn reject_dictionary_entry(&self, id: i64) -> Result<DictionaryRow> {
-        let _guard = self
-            .mutation_lock
-            .lock()
-            .map_err(|_| anyhow!("dictionary mutation lock poisoned"))?;
-        let conn = self.conn()?;
-        let row = Self::reject(&conn, id)?;
-        self.notify();
+        let report = self.mutate(|conn, settings| reject(conn, settings, id, now()))?;
         crate::correction_notices::remove_entry(&self.app_handle, id);
-        Ok(row)
-    }
-
-    fn reject(conn: &Connection, id: i64) -> Result<DictionaryRow> {
-        let changed = conn.execute(
-            "UPDATE dictionary SET state = 'rejected', updated_at = ?2 WHERE id = ?1",
-            params![id, now()],
-        )?;
-        if changed == 0 {
-            return Err(anyhow!("entry {id} not found"));
-        }
-        Self::get_by_id(conn, id)?.ok_or_else(|| anyhow!("row missing after rejection"))
-    }
-
-    pub fn delete(&self, id: i64) -> Result<bool> {
-        let _guard = self
-            .mutation_lock
-            .lock()
-            .map_err(|_| anyhow!("dictionary mutation lock poisoned"))?;
-        let conn = self.conn()?;
-        let changed = conn.execute("DELETE FROM dictionary WHERE id = ?1", params![id])?;
-        if changed > 0 {
-            self.notify();
-            crate::correction_notices::remove_entry(&self.app_handle, id);
-        }
-        Ok(changed > 0)
-    }
-
-    /// Rebuild the hot-path snapshot from the table.
-    pub fn refresh_cache(&self) -> Result<()> {
-        let conn = self.conn()?;
-        // Build the automaton before taking the global write lock. Readers see
-        // either the complete old matcher or the complete new matcher.
-        let matcher = DictionaryMatcher::new(Self::load_active_rules(&conn)?)?;
-        set_active_entries(matcher);
-        Ok(())
-    }
-
-    /// Legacy entry-only loader retained for focused lifecycle tests.
-    #[cfg(test)]
-    fn load_active_entries(conn: &Connection) -> Result<Vec<DictionaryEntry>> {
-        let mut stmt = conn.prepare(
-            "SELECT wrong, right, case_mode, source FROM dictionary
-             WHERE state = 'active' AND enabled = 1 ORDER BY id",
-        )?;
-        let entries = stmt
-            .query_map([], |row| {
-                let case_mode: String = row.get(2)?;
-                Ok(DictionaryEntry {
-                    wrong: row.get(0)?,
-                    right: row.get(1)?,
-                    case_mode: parse_case_mode(&case_mode),
-                    source: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(entries)
-    }
-
-    fn load_active_rules(conn: &Connection) -> Result<Vec<DictionaryRule>> {
-        let mut stmt = conn.prepare(
-            "SELECT wrong, right, case_mode, source, auto_learned, context_words, language
-             FROM dictionary
-             WHERE state = 'active' AND enabled = 1 ORDER BY id",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            let case_mode: String = row.get(2)?;
-            Ok((
-                DictionaryEntry {
-                    wrong: row.get(0)?,
-                    right: row.get(1)?,
-                    case_mode: parse_case_mode(&case_mode),
-                    source: row.get(3)?,
-                },
-                row.get::<_, i64>(4)? != 0,
-                row.get::<_, String>(5)?,
-                row.get::<_, String>(6)?,
-            ))
-        })?;
-
-        let mut rules = Vec::new();
-        for row in rows {
-            let (entry, auto_learned, encoded_context, language) = row?;
-            let context_words = if auto_learned {
-                // Automatic rules fail closed if their guard is absent or the
-                // persisted JSON is corrupt. Explicit rules need no guard.
-                let Ok(words) = serde_json::from_str::<Vec<String>>(&encoded_context) else {
-                    warn!("dictionary: skipping automatic row with invalid context guard");
-                    continue;
-                };
-                if words.is_empty() {
-                    warn!("dictionary: skipping automatic row with empty context guard");
-                    continue;
-                }
-                words
-            } else {
-                Vec::new()
-            };
-            rules.push(DictionaryRule {
-                entry,
-                context_words,
-                language,
-            });
-        }
-        Ok(rules)
-    }
-
-    fn notify(&self) {
-        if let Err(err) = self.refresh_cache() {
-            warn!("dictionary: cache refresh failed: {err}");
-            // The database mutation already committed. Keeping the previous
-            // matcher could continue applying a rule the user just rejected,
-            // disabled, edited, or deleted, so fail closed until a later
-            // successful rebuild.
-            set_active_entries(DictionaryMatcher::default());
-        }
-        let _ = self.app_handle.emit(ENTRIES_CHANGED_EVENT, ());
-    }
-
-    /// One-time move of entries that earlier test builds kept in settings.
-    /// After the import the settings list is emptied; the table owns them.
-    fn import_from_settings(&self) -> Result<()> {
-        let mut settings = crate::settings::get_settings(&self.app_handle);
-        if settings.dictionary_entries.is_empty() {
-            return Ok(());
-        }
-        let count = settings.dictionary_entries.len();
-        let mut conn = self.conn()?;
-        let tx = conn.transaction()?;
-        for entry in &settings.dictionary_entries {
-            let source = if entry.source.is_empty() {
-                "manual"
-            } else {
-                entry.source.as_str()
-            };
-            let activate = source == "manual";
-            if let Err(err) = Self::upsert(&tx, entry, source, activate) {
-                warn!("dictionary: skipped one settings entry on import: {err}");
-            }
-        }
-        tx.commit()?;
-        settings.dictionary_entries.clear();
-        crate::settings::write_settings(&self.app_handle, settings);
-        info!("dictionary: imported {count} entries from settings into SQLite");
-        Ok(())
+        report
+            .known
+            .into_iter()
+            .next()
+            .ok_or_else(|| anyhow!("entry {id} not rejected"))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::correction_notices::CorrectionNoticeKind::{Ask, Learned};
+    use crate::dictionary::tests::{fixture_edit, FIXTURE_H};
 
     fn fresh() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE dictionary (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                wrong TEXT NOT NULL DEFAULT '', right TEXT NOT NULL,
-                match_mode TEXT NOT NULL DEFAULT 'word', case_mode TEXT NOT NULL DEFAULT 'smart',
-                source TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'active',
-                enabled INTEGER NOT NULL DEFAULT 1, seen_count INTEGER NOT NULL DEFAULT 1,
-                applied_count INTEGER NOT NULL DEFAULT 0, app_id TEXT NOT NULL DEFAULT '',
-                wrong_key TEXT NOT NULL, right_key TEXT NOT NULL,
-                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-                auto_learned INTEGER NOT NULL DEFAULT 0,
-                context_words TEXT NOT NULL DEFAULT '[]',
-                language TEXT NOT NULL DEFAULT '');
-             CREATE UNIQUE INDEX dictionary_pair ON dictionary (wrong_key, right_key, app_id);
-             CREATE UNIQUE INDEX dictionary_active_wrong ON dictionary (wrong_key, app_id)
-                WHERE state = 'active' AND wrong_key != '';",
-        )
-        .unwrap();
+        crate::dictionary_db::ensure_learning_tables(&conn).unwrap();
         conn
     }
 
-    fn entry(wrong: &str, right: &str) -> DictionaryEntry {
-        DictionaryEntry {
-            wrong: wrong.into(),
-            right: right.into(),
-            case_mode: CaseMode::Smart,
-            source: "capture".into(),
-        }
+    fn settings() -> AppSettings {
+        let mut settings = crate::settings::get_default_settings();
+        settings.spoken_languages = vec!["en".into(), "es".into()];
+        settings
     }
 
-    fn candidate(wrong: &str, right: &str, context_words: &[&str]) -> LearningCandidate {
-        LearningCandidate {
-            entry: entry(wrong, right),
-            context_words: context_words
-                .iter()
-                .map(|word| (*word).to_string())
-                .collect(),
-        }
-    }
-
-    #[test]
-    fn upsert_bumps_seen_count_instead_of_duplicating() {
-        let conn = fresh();
-        let (a, new_a) =
-            DictionaryManager::upsert(&conn, &entry("Bededa", "Pereira"), "capture", false)
-                .unwrap();
-        let (b, new_b) =
-            DictionaryManager::upsert(&conn, &entry("bededa", "Pereira"), "history", false)
-                .unwrap();
-        assert!(new_a);
-        assert!(!new_b);
-        assert_eq!(a.id, b.id);
-        assert_eq!(b.seen_count, 2);
-        assert_eq!(b.state, "proposed");
-        assert_eq!(b.source, "capture", "the first producer's source stays");
-    }
-
-    #[test]
-    fn learned_conflict_does_not_demote_active_rule_until_confirmed() {
-        let conn = fresh();
-        let (old, _) =
-            DictionaryManager::upsert(&conn, &entry("Maine", "main"), "manual", true).unwrap();
-        let (new, _) =
-            DictionaryManager::upsert(&conn, &entry("Maine", "Mane"), "history", false).unwrap();
-        let old_now = conn
-            .query_row(
-                &format!("{} WHERE id = ?1", DictionaryManager::SELECT),
-                params![old.id],
-                DictionaryManager::map_row,
-            )
-            .unwrap();
-        assert_eq!(old_now.state, "active");
-        assert_eq!(new.state, "proposed");
-
-        let confirmed = DictionaryManager::confirm(&conn, new.id).unwrap();
-        let old_after = DictionaryManager::get_by_id(&conn, old.id)
-            .unwrap()
-            .unwrap();
-        assert_eq!(confirmed.state, "active");
-        assert!(confirmed.enabled);
-        assert_eq!(old_after.state, "proposed");
-    }
-
-    #[test]
-    fn rejected_rows_stay_rejected_on_repeat() {
-        let conn = fresh();
-        let (active, _) =
-            DictionaryManager::upsert(&conn, &entry("we are", "were"), "manual", true).unwrap();
-        let (row, _) =
-            DictionaryManager::upsert(&conn, &entry("we are", "we're"), "capture", false).unwrap();
-        DictionaryManager::reject(&conn, row.id).unwrap();
-        let (again, is_new) =
-            DictionaryManager::upsert(&conn, &entry("we are", "we're"), "capture", false).unwrap();
-        assert!(!is_new);
-        assert_eq!(again.state, "rejected");
-        assert_eq!(again.seen_count, 2);
-        assert_eq!(
-            DictionaryManager::get_by_id(&conn, active.id)
-                .unwrap()
-                .unwrap()
-                .state,
-            "active"
-        );
-    }
-
-    #[test]
-    fn repeat_of_active_pair_stays_active_without_becoming_new() {
-        let conn = fresh();
-        let (active, _) =
-            DictionaryManager::upsert(&conn, &entry("Handy", "handy"), "manual", true).unwrap();
-        let (again, is_new) =
-            DictionaryManager::upsert(&conn, &entry("Handy", "handy"), "capture", false).unwrap();
-        assert!(!is_new);
-        assert_eq!(again.id, active.id);
-        assert_eq!(again.state, "active");
-        assert_eq!(again.seen_count, 2);
-    }
-
-    #[test]
-    fn manual_rows_are_active_immediately() {
-        let conn = fresh();
-        let (row, is_new) =
-            DictionaryManager::upsert(&conn, &entry("handy", "Handy"), "manual", true).unwrap();
-        assert!(is_new);
-        assert_eq!(row.state, "active");
-        assert!(row.enabled);
-    }
-
-    #[test]
-    fn active_snapshot_excludes_proposed_rejected_and_disabled_rows() {
-        let conn = fresh();
-        let (active, _) =
-            DictionaryManager::upsert(&conn, &entry("one", "ONE"), "manual", true).unwrap();
-        let (proposed, _) =
-            DictionaryManager::upsert(&conn, &entry("two", "TWO"), "capture", false).unwrap();
-        let (rejected, _) =
-            DictionaryManager::upsert(&conn, &entry("three", "THREE"), "history", false).unwrap();
-        DictionaryManager::reject(&conn, rejected.id).unwrap();
-        let (disabled, _) =
-            DictionaryManager::upsert(&conn, &entry("four", "FOUR"), "manual", true).unwrap();
-        conn.execute(
-            "UPDATE dictionary SET enabled = 0 WHERE id = ?1",
-            params![disabled.id],
-        )
-        .unwrap();
-
-        let snapshot = DictionaryManager::load_active_entries(&conn).unwrap();
-        assert_eq!(snapshot.len(), 1);
-        assert_eq!(snapshot[0].wrong, active.wrong);
-        assert!(snapshot.iter().all(|entry| entry.wrong != proposed.wrong));
-    }
-
-    #[test]
-    fn learned_entries_keep_the_language_they_were_learned_in() {
-        let conn = fresh();
-        let report = DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("con", "Kahn", &["call"])],
-            "history",
-            "en",
-        )
-        .unwrap();
-        assert_eq!(report.added[0].language.as_deref(), Some("en"));
-        let rules = DictionaryManager::load_active_rules(&conn).unwrap();
-        assert_eq!(rules[0].language, "en");
-
-        // Seen again in another language: the pair keeps its language.
-        let again = DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("con", "Kahn", &["call"])],
-            "history",
-            "es",
-        )
-        .unwrap();
-        assert_eq!(again.known[0].language.as_deref(), Some("en"));
-
-        // Manual entries apply to every language.
-        let (manual, _) =
-            DictionaryManager::upsert(&conn, &entry("cloud code", "Claude Code"), "manual", true)
-                .unwrap();
-        assert_eq!(manual.language, None);
-    }
-
-    #[test]
-    fn unknown_language_is_detected_from_the_text() {
-        let spoken = vec!["en".to_string(), "es".to_string()];
-        // A reported language wins.
-        assert_eq!(learned_language(Some("es-CO"), "anything", &spoken), "es");
-        // Not reported: detect it from the dictation.
-        let english = "This is something that happens right now and I'm going \
-                       to test this and then I'm going to go grab the acylon.";
-        assert_eq!(learned_language(None, english, &spoken), "en");
-        let spanish = "Mañana vamos a almorzar gallina criolla con sancocho \
-                       en la casa de mi abuela, porque es domingo.";
-        assert_eq!(learned_language(None, spanish, &spoken), "es");
-        // Too little text to be sure: every language.
-        assert_eq!(learned_language(None, "ok", &spoken), "");
-    }
-
-    #[test]
-    fn language_key_keeps_the_primary_subtag() {
-        assert_eq!(language_key("en-US"), "en");
-        assert_eq!(language_key(" ES "), "es");
-        assert_eq!(language_key("zh_Hant"), "zh");
-        assert_eq!(language_key(""), "");
-    }
-
-    #[test]
-    fn strong_new_candidate_activates_with_context_guard() {
-        let conn = fresh();
-        let report = DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("Catapult", "Katapult", &["releases", "team"])],
-            "history",
-            "",
-        )
-        .unwrap();
-
-        assert_eq!(report.added.len(), 1);
-        let row = &report.added[0];
-        assert_eq!(row.state, "active");
-        assert!(row.auto_learned);
-        assert_eq!(row.context_words, ["releases", "team"]);
-        let rules = DictionaryManager::load_active_rules(&conn).unwrap();
-        assert_eq!(rules.len(), 1);
-        assert_eq!(rules[0].context_words, row.context_words);
-    }
-
-    #[test]
-    fn weak_candidate_is_a_guardless_suggestion() {
-        let conn = fresh();
-        let report = DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("Catapult", "Katapult", &[])],
-            "capture",
-            "",
-        )
-        .unwrap();
-
-        let row = &report.added[0];
-        assert_eq!(row.state, "proposed");
-        assert!(!row.auto_learned);
-        assert!(row.context_words.is_empty());
-        assert!(DictionaryManager::load_active_rules(&conn)
-            .unwrap()
-            .is_empty());
-    }
-
-    #[test]
-    fn automatic_active_rows_with_missing_or_corrupt_guards_fail_closed() {
-        let conn = fresh();
-        for (wrong, context_words) in [("missing", "[]"), ("corrupt", "not-json")] {
-            conn.execute(
-                "INSERT INTO dictionary
-                   (wrong, right, source, state, enabled, wrong_key, right_key,
-                    created_at, updated_at, auto_learned, context_words)
-                 VALUES (?1, ?2, 'history', 'active', 1, ?1, ?2, 1, 1, 1, ?3)",
-                params![wrong, format!("{wrong}-right"), context_words],
-            )
-            .unwrap();
-        }
-        assert!(DictionaryManager::load_active_rules(&conn)
-            .unwrap()
-            .is_empty());
-    }
-
-    #[test]
-    fn existing_active_wrong_blocks_automatic_activation_even_when_disabled() {
-        let conn = fresh();
-        let (explicit, _) =
-            DictionaryManager::upsert(&conn, &entry("Maine", "main"), "manual", true).unwrap();
-        conn.execute(
-            "UPDATE dictionary SET enabled = 0 WHERE id = ?1",
-            params![explicit.id],
-        )
-        .unwrap();
-
-        let report = DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("Maine", "Mane", &["branch"])],
-            "history",
-            "",
-        )
-        .unwrap();
-        assert_eq!(report.added[0].state, "proposed");
-        assert!(!report.added[0].auto_learned);
-        assert!(report.added[0].context_words.is_empty());
-        assert_eq!(
-            DictionaryManager::get_by_id(&conn, explicit.id)
-                .unwrap()
-                .unwrap()
-                .state,
-            "active"
-        );
-    }
-
-    #[test]
-    fn repeats_never_promote_suggestions_or_rejected_rows() {
-        let conn = fresh();
-        let weak = candidate("Catapult", "Katapult", &[]);
-        let proposed = DictionaryManager::learn_candidates(&conn, &[weak.clone()], "history", "")
-            .unwrap()
-            .added
-            .remove(0);
-        let strong = candidate("Catapult", "Katapult", &["releases"]);
-        let repeated = DictionaryManager::learn_candidates(&conn, &[strong], "capture", "")
-            .unwrap()
-            .known
-            .remove(0);
-        assert_eq!(repeated.id, proposed.id);
-        assert_eq!(repeated.state, "proposed");
-        assert!(!repeated.auto_learned);
-        assert!(repeated.context_words.is_empty());
-
-        DictionaryManager::reject(&conn, proposed.id).unwrap();
-        let ignored = DictionaryManager::learn_candidates(&conn, &[weak], "history", "")
-            .unwrap()
-            .known
-            .remove(0);
-        assert_eq!(ignored.state, "rejected");
-        assert_eq!(ignored.seen_count, 3);
-    }
-
-    #[test]
-    fn automatic_rows_do_not_seed_trusted_vocabulary() {
-        let conn = fresh();
-        DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("catapult", "Katapult", &["team"])],
-            "history",
-            "",
-        )
-        .unwrap();
-        DictionaryManager::upsert(&conn, &entry("github", "GitHub"), "manual", true).unwrap();
-
-        let trusted = DictionaryManager::explicit_trusted_terms(&conn).unwrap();
-        assert!(trusted.contains("github"));
-        assert!(!trusted.contains("katapult"));
-    }
-
-    #[test]
-    fn explicit_confirmation_and_active_text_edit_clear_automatic_guard() {
-        let conn = fresh();
-        let confirmed_auto = DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("Catapult", "Katapult", &["team"])],
-            "history",
-            "",
-        )
-        .unwrap()
-        .added
-        .remove(0);
-
-        let confirmed = DictionaryManager::confirm(&conn, confirmed_auto.id).unwrap();
-        assert!(!confirmed.auto_learned);
-        assert!(confirmed.context_words.is_empty());
-
-        let editable_auto = DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("Bededa", "Pereira", &["flight"])],
-            "capture",
-            "",
-        )
-        .unwrap()
-        .added
-        .remove(0);
-        let toggled = DictionaryManager::update_row(
-            &conn,
-            editable_auto.id,
-            &editable_auto.wrong,
-            &editable_auto.right,
-            editable_auto.case_mode,
-            false,
-        )
-        .unwrap();
-        assert!(
-            toggled.auto_learned,
-            "a toggle preserves automatic metadata"
-        );
-        assert_eq!(toggled.context_words, ["flight"]);
-
-        let edited = DictionaryManager::update_row(
-            &conn,
-            editable_auto.id,
-            &editable_auto.wrong,
-            "Pereira Airport",
-            editable_auto.case_mode,
-            true,
-        )
-        .unwrap();
-        assert!(!edited.auto_learned);
-        assert!(edited.context_words.is_empty());
-    }
-
-    #[test]
-    fn explicit_upsert_clears_existing_automatic_metadata() {
-        let conn = fresh();
-        let automatic = DictionaryManager::learn_candidates(
-            &conn,
-            &[candidate("Catapult", "Katapult", &["team"])],
-            "history",
-            "",
-        )
-        .unwrap()
-        .added
-        .remove(0);
-        assert!(automatic.auto_learned);
-
-        let (explicit, is_new) =
-            DictionaryManager::upsert(&conn, &entry("Catapult", "Katapult"), "manual", true)
-                .unwrap();
-        assert!(!is_new);
-        assert_eq!(explicit.state, "active");
-        assert!(!explicit.auto_learned);
-        assert!(explicit.context_words.is_empty());
-    }
-
-    #[test]
-    fn trusted_edit_applies_only_in_context_and_rejection_is_sticky() {
-        let conn = fresh();
-        DictionaryManager::upsert(&conn, &entry("Katapault", "Katapult"), "manual", true).unwrap();
-        let trusted = DictionaryManager::explicit_trusted_terms(&conn).unwrap();
-        assert!(trusted.contains("katapult"));
-
-        let original = "Catapult manages our releases daily";
-        let corrected = "Katapult manages our releases daily";
-        let candidates = classify_pairs(
+    fn edit(
+        conn: &Connection,
+        settings: &mut AppSettings,
+        original: &str,
+        corrected: &str,
+        source: &str,
+    ) -> Outcome {
+        observe_edit(
+            conn,
+            settings,
             original,
             corrected,
-            &trusted,
-            &crate::dictionary::LearnContext::default(),
-        );
-        assert_eq!(candidates.len(), 1);
-        assert!(!candidates[0].context_words.is_empty());
-        let learned = DictionaryManager::learn_candidates(&conn, &candidates, "history", "")
-            .unwrap()
-            .added
-            .remove(0);
-        assert_eq!(learned.state, "active");
-        assert!(learned.auto_learned);
+            source,
+            Some("en"),
+            1_000,
+        )
+        .unwrap()
+    }
 
-        let matcher =
-            DictionaryMatcher::new(DictionaryManager::load_active_rules(&conn).unwrap()).unwrap();
-        assert_eq!(matcher.apply(original), corrected);
+    fn rule<'a>(settings: &'a AppSettings, from: &str) -> Option<&'a WordReplacement> {
+        settings
+            .word_replacements
+            .iter()
+            .find(|r| key(&r.from) == key(from))
+    }
+
+    fn kinds(outcome: &Outcome) -> Vec<crate::correction_notices::CorrectionNoticeKind> {
+        outcome.notices.iter().map(|n| n.kind).collect()
+    }
+
+    #[test]
+    fn a_history_edit_applies_at_once_and_says_so() {
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(
+            &conn,
+            &mut s,
+            "we use Catapult",
+            "we use Katapult",
+            "history",
+        );
+        let r = rule(&s, "Catapult").expect("rule written to settings");
+        assert_eq!(r.to, "Katapult");
+        assert!(r.match_case, "a mid-sentence capital keeps its casing");
+        assert_eq!(r.language, None);
+        assert!(s.custom_words.contains(&"Katapult".to_string()));
+        assert!(out.settings_changed);
+        assert_eq!(kinds(&out), vec![Learned]);
+        assert_eq!(out.report.added[0].state, "active");
+    }
+
+    #[test]
+    fn capture_needs_two_different_dictations() {
+        let (conn, mut s) = (fresh(), settings());
+        let first = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        assert!(rule(&s, "Pereda").is_none());
+        assert!(first.notices.is_empty(), "a first capture waits silently");
+        assert_eq!(first.report.added[0].state, "proposed");
+        // The namey target joins the bias list at the first sighting.
+        assert!(s.custom_words.contains(&"Pereira".to_string()));
+
+        // The same dictation again (History and capture of one paste).
+        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        assert!(rule(&s, "Pereda").is_none());
+
+        let second = edit(
+            &conn,
+            &mut s,
+            "flying to Pereda tomorrow",
+            "flying to Pereira tomorrow",
+            "capture",
+        );
+        assert!(rule(&s, "Pereda").is_some());
+        assert_eq!(kinds(&second), vec![Learned]);
+    }
+
+    #[test]
+    fn fuzzy_only_proposes_and_never_counts_as_a_sighting() {
+        let (conn, mut s) = (fresh(), settings());
+        for text in ["we use Pereda", "we fly to Pereda", "Pereda again here"] {
+            let out = edit(
+                &conn,
+                &mut s,
+                text,
+                &text.replace("Pereda", "Pereira"),
+                "fuzzy",
+            );
+            assert!(out.notices.is_empty(), "fuzzy never pops a notice");
+        }
+        assert!(rule(&s, "Pereda").is_none());
+        assert!(s.custom_words.is_empty(), "fuzzy adds no terms");
+        // One capture after the fuzzy proposals is still a first sighting.
+        edit(&conn, &mut s, "go to Pereda", "go to Pereira", "capture");
+        assert!(rule(&s, "Pereda").is_none());
+    }
+
+    #[test]
+    fn ask_pairs_never_apply_by_themselves() {
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(
+            &conn,
+            &mut s,
+            "we shop at los today",
+            "we shop at Lowes today",
+            "history",
+        );
+        assert!(rule(&s, "los").is_none());
+        assert_eq!(kinds(&out), vec![Ask]);
+        assert_eq!(out.notices[0].guard_language.as_deref(), Some("en"));
+        // A second sighting asks no more and still does not act.
+        let again = edit(
+            &conn,
+            &mut s,
+            "back at los now",
+            "back at Lowes now",
+            "capture",
+        );
+        assert!(again.notices.is_empty());
+        assert!(rule(&s, "los").is_none());
+    }
+
+    #[test]
+    fn accepting_in_a_language_scopes_the_rule() {
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(
+            &conn,
+            &mut s,
+            "we shop at los today",
+            "we shop at Lowes today",
+            "history",
+        );
+        let id = out.report.added[0].id;
+        confirm(&conn, &mut s, id, Scope::Language("en".into()), 2_000).unwrap();
+        assert_eq!(rule(&s, "los").unwrap().language.as_deref(), Some("en"));
+    }
+
+    #[test]
+    fn settings_accept_uses_d5_and_overlay_accept_applies_everywhere() {
+        let learn_los = |conn: &Connection, s: &mut AppSettings| {
+            edit(
+                conn,
+                s,
+                "we shop at los today",
+                "we shop at Lowes today",
+                "history",
+            )
+            .report
+            .added[0]
+                .id
+        };
+        let (conn, mut s) = (fresh(), settings());
+        let id = learn_los(&conn, &mut s);
+        confirm(&conn, &mut s, id, Scope::Default, 2_000).unwrap();
         assert_eq!(
-            matcher.apply("A catapult launches rocks"),
-            "A catapult launches rocks"
+            rule(&s, "los").unwrap().language.as_deref(),
+            Some("en"),
+            "common in Spanish, learned in English: kept to English"
         );
 
-        DictionaryManager::reject(&conn, learned.id).unwrap();
-        let rejected_matcher =
-            DictionaryMatcher::new(DictionaryManager::load_active_rules(&conn).unwrap()).unwrap();
-        assert_eq!(rejected_matcher.apply(original), original);
+        let (conn, mut s) = (fresh(), settings());
+        let id = learn_los(&conn, &mut s);
+        confirm(&conn, &mut s, id, Scope::Everywhere, 2_000).unwrap();
+        assert_eq!(rule(&s, "los").unwrap().language, None);
 
-        let repeated = DictionaryManager::learn_candidates(&conn, &candidates, "capture", "")
+        // No collision: language-free even by default.
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        confirm(&conn, &mut s, out.report.added[0].id, Scope::Default, 2_000).unwrap();
+        assert_eq!(rule(&s, "Pereda").unwrap().language, None);
+    }
+
+    #[test]
+    fn undo_removes_the_rule_and_the_term_and_sticks() {
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(
+            &conn,
+            &mut s,
+            "we use Catapult",
+            "we use Katapult",
+            "history",
+        );
+        let id = out.report.added[0].id;
+        let undone = reject(&conn, &mut s, id, 2_000).unwrap();
+        assert!(undone.settings_changed);
+        assert!(rule(&s, "Catapult").is_none());
+        assert!(!s.custom_words.contains(&"Katapult".to_string()));
+        assert_eq!(undone.report.known[0].state, "rejected");
+        // Learning the same pair again changes nothing.
+        let again = edit(
+            &conn,
+            &mut s,
+            "ship Catapult now",
+            "ship Katapult now",
+            "history",
+        );
+        assert!(rule(&s, "Catapult").is_none());
+        assert_eq!(again.report.known[0].state, "rejected");
+    }
+
+    #[test]
+    fn undo_keeps_a_word_the_person_already_had() {
+        let (conn, mut s) = (fresh(), settings());
+        s.custom_words.push("Katapult".into());
+        let out = edit(
+            &conn,
+            &mut s,
+            "we use Catapult",
+            "we use Katapult",
+            "history",
+        );
+        reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
+        assert!(s.custom_words.contains(&"Katapult".to_string()));
+    }
+
+    #[test]
+    fn a_reverted_learned_rule_is_demoted_but_an_accepted_one_stays() {
+        let (conn, mut s) = (fresh(), settings());
+        edit(
+            &conn,
+            &mut s,
+            "we use Catapult",
+            "we use Katapult",
+            "history",
+        );
+        assert!(rule(&s, "Catapult").is_some());
+        // Capture sees the person change the rule's output back.
+        let out = edit(
+            &conn,
+            &mut s,
+            "the Katapult threw rocks",
+            "the Catapult threw rocks",
+            "capture",
+        );
+        assert!(rule(&s, "Catapult").is_none(), "demoted out of settings");
+        assert_eq!(kinds(&out), vec![Ask]);
+        let row = get_by_keys(&conn, "Catapult", "Katapult").unwrap().unwrap();
+        assert_eq!(row.state, "proposed");
+        assert!(
+            get_by_keys(&conn, "Katapult", "Catapult")
+                .unwrap()
+                .is_none(),
+            "the revert is not learned as a new pair"
+        );
+
+        // Accepted by the person: a revert leaves it alone.
+        confirm(&conn, &mut s, row.id, Scope::Everywhere, 3_000).unwrap();
+        edit(
+            &conn,
+            &mut s,
+            "the Katapult threw rocks",
+            "the Catapult threw rocks",
+            "capture",
+        );
+        assert!(rule(&s, "Catapult").is_some());
+        assert!(get_by_keys(&conn, "Katapult", "Catapult")
             .unwrap()
-            .known
-            .remove(0);
-        assert_eq!(repeated.state, "rejected");
-        assert_eq!(repeated.seen_count, 2);
-        let repeated_matcher =
-            DictionaryMatcher::new(DictionaryManager::load_active_rules(&conn).unwrap()).unwrap();
-        assert_eq!(repeated_matcher.apply(original), original);
+            .is_none());
+    }
+
+    #[test]
+    fn a_rule_typed_in_settings_is_never_demoted_or_overwritten() {
+        let (conn, mut s) = (fresh(), settings());
+        s.word_replacements.push(WordReplacement {
+            from: "Pereda".into(),
+            to: "Paredes".into(),
+            language: None,
+            match_case: false,
+        });
+        let out = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "history");
+        assert_eq!(rule(&s, "Pereda").unwrap().to, "Paredes");
+        assert_eq!(kinds(&out), vec![Ask], "a conflict asks instead");
+        edit(&conn, &mut s, "go to Paredes", "go to Pereda", "capture");
+        assert_eq!(rule(&s, "Pereda").unwrap().to, "Paredes");
+    }
+
+    #[test]
+    fn a_rule_deleted_in_settings_counts_as_rejected() {
+        let (conn, mut s) = (fresh(), settings());
+        edit(
+            &conn,
+            &mut s,
+            "we use Catapult",
+            "we use Katapult",
+            "history",
+        );
+        s.word_replacements.clear();
+        let out = edit(
+            &conn,
+            &mut s,
+            "ship Catapult now",
+            "ship Katapult now",
+            "history",
+        );
+        assert!(rule(&s, "Catapult").is_none());
+        assert_eq!(out.report.known[0].state, "rejected");
+    }
+
+    #[test]
+    fn term_only_pairs_add_a_word_and_no_pair() {
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(&conn, &mut s, "the UXUI team", "the UX/UI team", "capture");
+        assert!(s.custom_words.contains(&"UX/UI".to_string()));
+        assert!(s.word_replacements.is_empty());
+        assert!(out.report.added.is_empty() && out.report.known.is_empty());
+    }
+
+    #[test]
+    fn learned_terms_leave_the_bias_list_after_90_days() {
+        let (conn, mut s) = (fresh(), settings());
+        add_learned_term(&conn, &mut s, "Omarchy", 0).unwrap();
+        s.custom_words.push("Typed".into());
+        let day = 24 * 60 * 60;
+        let soon = load_usage_snapshot(&conn, 89 * day).unwrap();
+        assert!(!soon.is_archived("Omarchy"));
+        let later = load_usage_snapshot(&conn, 91 * day).unwrap();
+        assert!(later.is_archived("omarchy"));
+        assert!(
+            !later.is_archived("Typed"),
+            "a typed word is never archived"
+        );
+    }
+
+    #[test]
+    fn dictation_ids_are_stable() {
+        assert_eq!(dictation_id("hello"), dictation_id(" hello "));
+        assert_ne!(dictation_id("hello"), dictation_id("hullo"));
+        assert_eq!(dictation_id(""), "cbf29ce484222325");
+    }
+
+    #[test]
+    fn old_rows_carry_over_through_the_gates() {
+        let conn = fresh();
+        conn.execute_batch(
+            "CREATE TABLE dictionary (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, wrong TEXT NOT NULL DEFAULT '',
+                right TEXT NOT NULL, source TEXT NOT NULL, state TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1, seen_count INTEGER NOT NULL DEFAULT 1,
+                app_id TEXT NOT NULL DEFAULT '', language TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL DEFAULT 5);
+             INSERT INTO dictionary (wrong, right, source, state) VALUES
+                ('catapult', 'Katapult', 'history', 'active'),
+                ('Thomas', 'Tomás', 'capture', 'rejected'),
+                ('Something', 'omething', 'capture', 'proposed'),
+                ('marathon', 'Marathon', 'capture', 'proposed');
+             INSERT INTO dictionary (wrong, right, source, state, enabled) VALUES
+                ('Maine', 'Mane', 'manual', 'active', 0);",
+        )
+        .unwrap();
+        let spoken = vec!["en".to_string(), "es".to_string()];
+        assert_eq!(carry_over_old_rows(&conn, &spoken, 9).unwrap(), 4);
+        let state = |from: &str, to: &str| get_by_keys(&conn, from, to).unwrap().map(|r| r.state);
+        assert_eq!(state("catapult", "Katapult").as_deref(), Some("active"));
+        assert_eq!(state("Thomas", "Tomás").as_deref(), Some("rejected"));
+        assert_eq!(state("Something", "omething"), None, "noise dropped");
+        assert_eq!(state("marathon", "Marathon").as_deref(), Some("proposed"));
+        assert_eq!(state("Maine", "Mane").as_deref(), Some("rejected"));
+    }
+
+    /// Replay fixture H through the gates and the trust rules: each row
+    /// arrives from its source as many times as it was seen, each time in a
+    /// different dictation, and nobody clicks anything.
+    #[test]
+    fn fixture_h_replay() {
+        let (conn, mut s) = (fresh(), settings());
+        let mut notices = Vec::new();
+        for &(from, to, source, _, seen, language) in FIXTURE_H {
+            if source == "manual" {
+                // Typed in Settings: a rule at once, no learner involved.
+                s.word_replacements.push(WordReplacement {
+                    from: from.into(),
+                    to: to.into(),
+                    language: None,
+                    match_case: false,
+                });
+                continue;
+            }
+            for sighting in 0..seen {
+                let (original, corrected) = fixture_edit(from, to);
+                let original = format!("{original} {sighting}");
+                let corrected = format!("{corrected} {sighting}");
+                let language = (!language.is_empty()).then_some(language);
+                let out = observe_edit(
+                    &conn, &mut s, &original, &corrected, source, language, 1_000,
+                )
+                .unwrap();
+                notices.extend(out.notices);
+            }
+        }
+        let applies = |from: &str, to: &str| has_rule(&s, from, to);
+        let term = |word: &str| s.custom_words.iter().any(|w| w == word);
+
+        // 7 of the 10 accepted rows take effect with no click: the manual
+        // rule, the 5 History edits ("Catapult's" is the same pair as
+        // "catapult" once the possessive is set aside), and UX/UI as a word.
+        assert!(applies("Maine", "main"));
+        assert!(applies("Verselle", "Vercel"));
+        assert!(applies("claw design", "Claude Design"));
+        assert!(applies("catapult", "Katapult"));
+        assert!(applies("Bloomer", "Blumer"));
+        assert!(
+            rule(&s, "Bloomer").unwrap().match_case,
+            "late bloomer is safe"
+        );
+        assert!(term("UX/UI"));
+        // One rule for Katapult: "Catapult's" arrived first as "Catapult",
+        // and the lowercase sighting is the same pair, so the rule now
+        // matches either casing.
+        let katapult: Vec<_> = s
+            .word_replacements
+            .iter()
+            .filter(|r| key(&r.to) == "katapult")
+            .collect();
+        assert_eq!(katapult.len(), 1);
+        assert!(!katapult[0].match_case);
+
+        // The other 3 wait: Pereira and Omarchy for a second sighting (both
+        // already in the bias list), Cerritos for an answer.
+        assert!(!applies("Pereda", "Pereira") && term("Pereira"));
+        assert!(!applies("Omar key", "Omarchy") && term("Omarchy"));
+        assert!(!applies("cerritos", "Cerritos"));
+        let cerritos = get_by_keys(&conn, "cerritos", "Cerritos").unwrap().unwrap();
+        assert!(notices
+            .iter()
+            .any(|n| n.entry.id == cerritos.id && n.kind == Ask));
+
+        // No junk rule is active: every rule in settings is one of the
+        // accepted ones, and the two junk pairs seen twice never activate.
+        let accepted: HashSet<String> = ["maine", "verselle", "claw design", "catapult", "bloomer"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        for r in &s.word_replacements {
+            assert!(accepted.contains(&key(&r.from)), "junk rule {r:?}");
+        }
+        assert!(!applies("Something", "omething"));
+        assert!(!applies("Nice", "ice"));
+        assert_eq!(s.word_replacements.len(), 5);
+
+        // Of the 23 rows the user did not accept, 17 never become a pair or a
+        // word; 3 wait silently and 3 ask.
+        let proposed: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT from_text FROM learning WHERE state = 'proposed'")
+                .unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        for from in [
+            "Thomas",
+            "control",
+            "dueños slash socios",
+            "Work OS",
+            "marathon",
+            "neon",
+        ] {
+            assert!(proposed.iter().any(|p| p == from), "{from}: {proposed:?}");
+        }
+        // Plus Pereda, Omar key, and cerritos: the accepted rows that wait.
+        assert_eq!(proposed.len(), 9, "{proposed:?}");
     }
 }

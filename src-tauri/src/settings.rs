@@ -508,8 +508,6 @@ pub struct AppSettings {
     /// paste (macOS accessibility read-back). Off until the user opts in.
     #[serde(default)]
     pub dictionary_capture_enabled: bool,
-    #[serde(default)]
-    pub dictionary_entries: Vec<crate::dictionary::DictionaryEntry>,
     /// The active rows of `dictionary.db` were copied into `custom_words`
     /// and `word_replacements` once. Set so the copy never runs again.
     #[serde(default)]
@@ -1111,7 +1109,6 @@ pub fn get_default_settings() -> AppSettings {
         custom_words: Vec::new(),
         word_replacements: Vec::new(),
         dictionary_capture_enabled: false,
-        dictionary_entries: Vec::new(),
         dictionary_imported_to_settings: false,
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),

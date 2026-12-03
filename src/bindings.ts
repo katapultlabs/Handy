@@ -376,30 +376,11 @@ async listDictionaryEntries() : Promise<Result<DictionaryRow[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async addDictionaryEntry(wrong: string, right: string) : Promise<Result<DictionaryRow, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("add_dictionary_entry", { wrong, right }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-async updateDictionaryEntry(id: number, wrong: string, right: string, caseMode: CaseMode, active: boolean) : Promise<Result<DictionaryRow, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("update_dictionary_entry", { id, wrong, right, caseMode, active }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-async deleteDictionaryEntry(id: number) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("delete_dictionary_entry", { id }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
+/**
+ * Accept a pair: the backend writes its rule into settings, kept to the
+ * pair's language only when its heard form is a common word in another
+ * spoken language.
+ */
 async confirmDictionaryEntry(id: number) : Promise<Result<DictionaryRow, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("confirm_dictionary_entry", { id }) };
@@ -408,6 +389,9 @@ async confirmDictionaryEntry(id: number) : Promise<Result<DictionaryRow, string>
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Reject a pair for good. For an active pair this removes its rule.
+ */
 async rejectDictionaryEntry(id: number) : Promise<Result<DictionaryRow, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("reject_dictionary_entry", { id }) };
@@ -417,24 +401,12 @@ async rejectDictionaryEntry(id: number) : Promise<Result<DictionaryRow, string>>
 }
 },
 /**
- * Diff the text Handy pasted against the user's edit (History screen),
- * then store what the learn gates accept. `language` is the History
- * entry's language; new entries apply only to it.
+ * Diff the text Handy pasted against the user's edit (History screen) and
+ * learn from it. `language` is the History entry's language.
  */
 async learnDictionaryFromEdit(original: string, corrected: string, language: string | null) : Promise<Result<LearnReport, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("learn_dictionary_from_edit", { original, corrected, language }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Set the language an entry applies to; `None` for every language.
- */
-async setDictionaryEntryLanguage(id: number, language: string | null) : Promise<Result<DictionaryRow, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("set_dictionary_entry_language", { id, language }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1326,7 +1298,7 @@ word_replacements?: WordReplacement[];
  * Learn corrections from edits made in the target application after a
  * paste (macOS accessibility read-back). Off until the user opts in.
  */
-dictionary_capture_enabled?: boolean; dictionary_entries?: DictionaryEntry[]; 
+dictionary_capture_enabled?: boolean; 
 /**
  * The active rows of `dictionary.db` were copied into `custom_words`
  * and `word_replacements` once. Set so the copy never runs again.
@@ -1394,20 +1366,6 @@ export type AutoUnavailableReason =
 export type AvailableAccelerators = { transcribe: string[]; gpu_devices: GpuDeviceOption[] }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**
- * How the replacement text is cased when an entry matches.
- */
-export type CaseMode = 
-/**
- * Copy the case pattern of the matched text onto `right`
- * (matched `MAINE` -> `MAIN`, matched `Maine` -> `Main`).
- */
-"smart" | 
-/**
- * Insert `right` exactly as stored. If `right` is all lowercase and the
- * match sits at a sentence start, the first letter is capitalized.
- */
-"exact"
-/**
  * Script applied to Mandarin and Cantonese output. Traditional carries its region
  * (Taiwan vs Hong Kong forms, e.g. 裡/裏) rather than guessing it.
  */
@@ -1464,36 +1422,33 @@ export type CorrectionNoticeKind =
 export type CorrectionNoticeSnapshot = { revision: number; recording: boolean; notice: CorrectionNotice | null }
 export type CustomSounds = { start: boolean; stop: boolean }
 /**
- * One correction: replace `wrong` with `right`.
+ * One learned pair, as the frontend sees it.
  */
-export type DictionaryEntry = { wrong: string; right: string; case_mode: CaseMode; 
+export type DictionaryRow = { id: number; 
 /**
- * Where the entry came from: "manual" or "history".
+ * What was heard (the rule's `from`).
  */
-source: string }
+wrong: string; 
 /**
- * One row of the `dictionary` table, as the frontend sees it.
+ * What it should be (the rule's `to`).
  */
-export type DictionaryRow = { id: number; wrong: string; right: string; case_mode: CaseMode; 
+right: string; 
 /**
- * "manual", "history", or "capture".
+ * The first producer: "history", "capture", "fuzzy", or the source an
+ * older build stored.
  */
 source: string; 
 /**
- * "active", "proposed", or "rejected".
+ * "proposed", "active", or "rejected".
  */
-state: string; enabled: boolean; 
+state: string; 
 /**
- * True only while this row is governed by automatic-learning safeguards.
+ * The rule matches `wrong` with its exact casing only.
  */
-auto_learned: boolean; 
+match_case: boolean; seen_count: number; 
 /**
- * Local context guard for an automatically active row.
- */
-context_words: string[]; seen_count: number; 
-/**
- * Primary language subtag the entry applies to ("en", "es"); `None`
- * for every language.
+ * The language of the dictation the pair was first seen in; `None` when
+ * unknown. A rule is scoped to it only on request (or by D5).
  */
 language: string | null; created_at: number; updated_at: number }
 export type GpuDeviceOption = { id: string; name: string; total_vram_mb: number }
@@ -1595,11 +1550,11 @@ export type LanguageStatus =
  */
 export type LearnReport = { 
 /**
- * Rows this edit created.
+ * Pairs this edit created or made active.
  */
 added: DictionaryRow[]; 
 /**
- * Rows that already existed; their `seen_count` went up.
+ * Pairs that already existed and did not change state.
  */
 known: DictionaryRow[] }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"

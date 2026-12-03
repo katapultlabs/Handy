@@ -1,7 +1,7 @@
 //! One FIFO for correction decisions, independent of recording visibility.
 //! All native presentation changes are serialized on the main thread. A notice
 //! timer starts only after the frontend acknowledges rendering that token.
-use crate::dictionary_store::{DictionaryManager, DictionaryRow};
+use crate::dictionary_store::{DictionaryManager, DictionaryRow, Scope};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::VecDeque;
@@ -520,11 +520,11 @@ pub async fn act_on_correction_notice(
         .map(|m| Arc::clone(&m));
     let result = if let Some(manager) = manager {
         tauri::async_runtime::spawn_blocking(move || match action {
-            CorrectionNoticeAction::Accept => manager.confirm_dictionary_entry(id),
+            // "Always replace": the person chose every language.
+            CorrectionNoticeAction::Accept => manager.confirm_with(id, Scope::Everywhere),
             CorrectionNoticeAction::AcceptInLanguage => {
                 let language = guard.ok_or_else(|| anyhow::anyhow!("no language to keep to"))?;
-                manager.confirm_dictionary_entry(id)?;
-                manager.set_language(id, Some(&language))
+                manager.confirm_with(id, Scope::Language(language))
             }
             CorrectionNoticeAction::Reject | CorrectionNoticeAction::Undo => {
                 manager.reject_dictionary_entry(id)
@@ -552,19 +552,15 @@ pub async fn act_on_correction_notice(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dictionary::CaseMode;
 
     fn row(id: i64) -> DictionaryRow {
         DictionaryRow {
             id,
             wrong: format!("wrong{id}"),
             right: format!("right{id}"),
-            case_mode: CaseMode::Exact,
             source: "capture".into(),
             state: "proposed".into(),
-            enabled: true,
-            auto_learned: false,
-            context_words: vec![],
+            match_case: false,
             seen_count: 1,
             language: None,
             created_at: 0,

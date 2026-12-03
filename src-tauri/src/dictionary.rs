@@ -1,166 +1,12 @@
-//! Candidate extraction and matching primitives for Dictionary corrections.
+//! The learner's gates: from an edit to classified pairs.
 //!
 //! [`classify_edit`] uses a bounded word diff and the learning gates
 //! (truncation, charset, common words in every spoken language, fold-equal,
 //! spelling and sound) to find plausible corrections, and says for each
-//! whether it may act, must ask, or only adds a word.
-//! [`crate::dictionary_learning`] adds stricter trust and context checks for
-//! automatic activation; uncertain candidates remain inactive suggestions.
-//! [`crate::dictionary_matcher`] compiles the active snapshot off the paste
-//! path and reuses the Unicode/casing primitives here. The test-only original
-//! matcher remains a reference for longest-first, literal, non-cascading output.
+//! whether it may act, must ask, or only adds a word. It reads nothing and
+//! writes nothing; `dictionary_store` decides what a verdict does.
 
-#[cfg(test)]
-use crate::audio_toolkit::replacements::{at_sentence_start, boundaries_ok, FoldedText};
-use crate::audio_toolkit::replacements::{capitalize_first, fold_key, language_key};
-use serde::{Deserialize, Serialize};
-use specta::Type;
-
-/// How the replacement text is cased when an entry matches.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
-#[serde(rename_all = "snake_case")]
-pub enum CaseMode {
-    /// Copy the case pattern of the matched text onto `right`
-    /// (matched `MAINE` -> `MAIN`, matched `Maine` -> `Main`).
-    Smart,
-    /// Insert `right` exactly as stored. If `right` is all lowercase and the
-    /// match sits at a sentence start, the first letter is capitalized.
-    Exact,
-}
-
-/// One correction: replace `wrong` with `right`.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
-pub struct DictionaryEntry {
-    pub wrong: String,
-    pub right: String,
-    pub case_mode: CaseMode,
-    /// Where the entry came from: "manual" or "history".
-    pub source: String,
-}
-
-// ---------------------------------------------------------------------------
-// Tier 1 exact matcher
-// ---------------------------------------------------------------------------
-
-// The fold, boundary, and sentence helpers live in
-// `audio_toolkit::replacements`, the exact tier that replaces this matcher.
-
-/// Classify a run's case pattern for `learn_pairs` and smart casing.
-#[derive(PartialEq, Debug, Clone, Copy)]
-enum CasePattern {
-    AllLower,
-    FirstUpper,
-    AllUpper,
-    Mixed,
-}
-
-fn case_pattern(s: &str) -> CasePattern {
-    let letters: Vec<char> = s.chars().filter(|c| c.is_alphabetic()).collect();
-    if letters.is_empty() {
-        return CasePattern::AllLower;
-    }
-    let uppers = letters.iter().filter(|c| c.is_uppercase()).count();
-    if uppers == 0 {
-        CasePattern::AllLower
-    } else if uppers == letters.len() {
-        if letters.len() == 1 {
-            CasePattern::FirstUpper
-        } else {
-            CasePattern::AllUpper
-        }
-    } else if uppers == 1 && letters[0].is_uppercase() {
-        CasePattern::FirstUpper
-    } else {
-        CasePattern::Mixed
-    }
-}
-
-/// Render the replacement for one match.
-// Only the old DictionaryMatcher uses it; see dictionary_matcher.rs.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn render_replacement(
-    matched: &str,
-    entry: &DictionaryEntry,
-    sentence_start: bool,
-) -> String {
-    match entry.case_mode {
-        CaseMode::Exact => {
-            // Sentence-start capitalization applies only to an entirely
-            // lowercase `right` ("main" -> "Main"). Anything carrying its own
-            // casing (iPhone, eBay, macOS) is inserted verbatim.
-            let all_lowercase = !entry.right.chars().any(|c| c.is_uppercase());
-            if sentence_start && all_lowercase {
-                capitalize_first(&entry.right)
-            } else {
-                entry.right.clone()
-            }
-        }
-        CaseMode::Smart => match case_pattern(matched) {
-            CasePattern::AllUpper => entry.right.to_uppercase(),
-            CasePattern::FirstUpper => capitalize_first(&entry.right),
-            _ => entry.right.clone(),
-        },
-    }
-}
-
-/// Apply the dictionary to `text` in one pass.
-///
-/// The longest `wrong` wins on overlap. Spans that a replacement produced are
-/// never re-matched. Insertion is literal: no regex, no `$` expansion.
-/// Whitespace outside the matched spans is not changed.
-#[cfg(test)]
-pub fn apply_dictionary(text: &str, entries: &[DictionaryEntry]) -> String {
-    if text.is_empty() || entries.is_empty() {
-        return text.to_string();
-    }
-
-    let folded = FoldedText::new(text);
-
-    // Longest pattern first so "New Hampshire" beats "New".
-    let mut order: Vec<&DictionaryEntry> = entries
-        .iter()
-        .filter(|e| !e.wrong.trim().is_empty())
-        .collect();
-    order.sort_by_key(|e| std::cmp::Reverse(e.wrong.chars().count()));
-
-    // Claimed spans in original byte offsets, kept sorted and non-overlapping.
-    let mut claims: Vec<(usize, usize, String)> = Vec::new();
-
-    for entry in order {
-        let needle = entry.wrong.to_lowercase();
-        if needle.is_empty() {
-            continue;
-        }
-        for (pos, _) in folded.lower.match_indices(&needle) {
-            let start = folded.orig_start(pos);
-            let end = folded.orig_end(pos + needle.len(), text);
-            if !boundaries_ok(text, start, end, &entry.wrong) {
-                continue;
-            }
-            if claims.iter().any(|(s, e, _)| start < *e && *s < end) {
-                continue; // overlaps an earlier (longer or same-length) claim
-            }
-            let replacement =
-                render_replacement(&text[start..end], entry, at_sentence_start(text, start));
-            claims.push((start, end, replacement));
-        }
-    }
-
-    if claims.is_empty() {
-        return text.to_string();
-    }
-    claims.sort_by_key(|(s, _, _)| *s);
-
-    let mut out = String::with_capacity(text.len());
-    let mut cursor = 0;
-    for (start, end, replacement) in claims {
-        out.push_str(&text[cursor..start]);
-        out.push_str(&replacement);
-        cursor = end;
-    }
-    out.push_str(&text[cursor..]);
-    out
-}
+use crate::audio_toolkit::replacements::{fold_key, language_key};
 
 // ---------------------------------------------------------------------------
 // Learning: from an edit to classified pairs
@@ -649,204 +495,48 @@ pub fn classify_edit(original: &str, corrected: &str, ctx: &LearnContext) -> Vec
     out
 }
 
-/// Extract plausible dictionary candidates from an edit, for the older
-/// store. Every classified pair is a candidate there, since that store
-/// decides activation itself.
-pub fn learn_pairs(original: &str, corrected: &str, ctx: &LearnContext) -> Vec<DictionaryEntry> {
-    classify_edit(original, corrected, ctx)
+/// Classify one stored pair with no sentence around it, as if both sides
+/// sat mid-sentence. Used to re-check pairs that older builds stored.
+pub fn classify_pair(from: &str, to: &str, ctx: &LearnContext) -> Option<LearnedPair> {
+    evaluate_run(
+        &ChangedRun {
+            wrong: from.to_string(),
+            right: to.to_string(),
+            wrong_at_start: false,
+            right_at_start: false,
+        },
+        ctx,
+    )
+}
+
+/// The language a rule for `from` should keep to by default: the
+/// dictation's language when `from` is a common word in another spoken
+/// language (decision D5), otherwise none.
+pub fn scope_language(from: &str, spoken: &[String], language: Option<&str>) -> Option<String> {
+    guard_language(from, &LearnContext { spoken, language })
+}
+
+/// Every changed run of an edit as `(before, after)`, edge punctuation and
+/// a shared possessive removed, without any gate. Used to see whether an
+/// edit put a rule's output back to what was heard.
+pub fn changed_pairs(original: &str, corrected: &str) -> Vec<(String, String)> {
+    changed_runs(original, corrected)
         .into_iter()
-        .map(|pair| DictionaryEntry {
-            wrong: pair.from,
-            right: pair.to,
-            case_mode: CaseMode::Exact,
-            source: "history".to_string(),
+        .filter_map(|run| {
+            let mut wrong = trim_edges(&run.wrong).trim();
+            let mut right = trim_edges(&run.right).trim();
+            if let (Some(w), Some(r)) = (without_possessive(wrong), without_possessive(right)) {
+                (wrong, right) = (w, r);
+            }
+            (!wrong.is_empty() && !right.is_empty() && wrong != right)
+                .then(|| (wrong.to_string(), right.to_string()))
         })
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-
-    fn entry(wrong: &str, right: &str, case_mode: CaseMode) -> DictionaryEntry {
-        DictionaryEntry {
-            wrong: wrong.to_string(),
-            right: right.to_string(),
-            case_mode,
-            source: "manual".to_string(),
-        }
-    }
-
-    // ------------------------- apply_dictionary ---------------------------
-
-    #[test]
-    fn exact_replaces_case_insensitively() {
-        let e = [entry("Maine", "main", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("I pushed to maine yesterday", &e),
-            "I pushed to main yesterday"
-        );
-        assert_eq!(
-            apply_dictionary("I pushed to Maine yesterday", &e),
-            "I pushed to main yesterday"
-        );
-    }
-
-    #[test]
-    fn exact_preserves_brand_casing_at_sentence_start() {
-        let e = [entry("iphone", "iPhone", CaseMode::Exact)];
-        assert_eq!(apply_dictionary("iphone is great.", &e), "iPhone is great.");
-        assert_eq!(
-            apply_dictionary("I got an iphone today", &e),
-            "I got an iPhone today"
-        );
-        let e = [entry("mac os", "macOS", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("mac os updated itself.", &e),
-            "macOS updated itself."
-        );
-    }
-
-    #[test]
-    fn exact_capitalizes_at_sentence_start() {
-        let e = [entry("Maine", "main", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("Maine is the branch.", &e),
-            "Main is the branch."
-        );
-        assert_eq!(
-            apply_dictionary("Push it. Maine has the fix.", &e),
-            "Push it. Main has the fix."
-        );
-        assert_eq!(
-            apply_dictionary("first line\nMaine again", &e),
-            "first line\nMain again"
-        );
-    }
-
-    #[test]
-    fn smart_copies_case_pattern() {
-        let e = [entry("cline", "Cline", CaseMode::Smart)];
-        assert_eq!(
-            apply_dictionary("ask CLINE about it", &e),
-            "ask CLINE about it"
-        );
-        let e = [entry("klein", "cline", CaseMode::Smart)];
-        assert_eq!(
-            apply_dictionary("ask Klein about it", &e),
-            "ask Cline about it"
-        );
-        assert_eq!(
-            apply_dictionary("ask KLEIN about it", &e),
-            "ask CLINE about it"
-        );
-        assert_eq!(
-            apply_dictionary("ask klein about it", &e),
-            "ask cline about it"
-        );
-    }
-
-    #[test]
-    fn word_boundaries_hold_for_alphanumeric_edges() {
-        let e = [entry("main", "Maine", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("the mainland remains", &e),
-            "the mainland remains"
-        );
-        assert_eq!(apply_dictionary("domain names", &e), "domain names");
-    }
-
-    #[test]
-    fn non_alphanumeric_edges_need_no_boundary() {
-        let e = [entry("C++", "C++23", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("I write C++ daily", &e),
-            "I write C++23 daily"
-        );
-        let e = [entry(".net", ".NET", CaseMode::Exact)];
-        assert_eq!(apply_dictionary("the .net runtime", &e), "the .NET runtime");
-    }
-
-    #[test]
-    fn longest_match_wins_and_no_cascade() {
-        let e = [
-            entry("new", "New", CaseMode::Exact),
-            entry("new hampshire", "New Hampshire", CaseMode::Exact),
-        ];
-        assert_eq!(
-            apply_dictionary("moved to new hampshire", &e),
-            "moved to New Hampshire"
-        );
-        // A replacement's output is never re-matched. (The first "aa" sits at
-        // the start of the text, which is a sentence start, so an all-lowercase
-        // Exact replacement gets its first letter capitalized there.)
-        let e = [entry("aa", "aaa", CaseMode::Exact)];
-        assert_eq!(apply_dictionary("aa aa", &e), "Aaa aaa");
-        assert_eq!(apply_dictionary("x aa aa", &e), "x aaa aaa");
-    }
-
-    #[test]
-    fn literal_insertion_no_expansion() {
-        let e = [entry("price", "$1 (raw $ and \\ kept)", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("the price is right", &e),
-            "the $1 (raw $ and \\ kept) is right"
-        );
-    }
-
-    #[test]
-    fn whitespace_and_newlines_survive() {
-        let e = [entry("maine", "main", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("para one maine\n\npara  two   maine", &e),
-            "para one main\n\npara  two   main"
-        );
-    }
-
-    #[test]
-    fn punctuation_around_match_survives() {
-        let e = [entry("maine", "main", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("push to maine, then rest", &e),
-            "push to main, then rest"
-        );
-        assert_eq!(apply_dictionary("(maine)", &e), "(main)");
-    }
-
-    #[test]
-    fn multiword_phrase_matches() {
-        let e = [entry("char gebee", "ChargeBee", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("we use char gebee here", &e),
-            "we use ChargeBee here"
-        );
-    }
-
-    #[test]
-    fn unicode_text_is_safe() {
-        let e = [entry("café", "Café Prüm", CaseMode::Exact)];
-        assert_eq!(
-            apply_dictionary("meet at café tomorrow", &e),
-            "meet at Café Prüm tomorrow"
-        );
-        // Match at the very end, non-ASCII around it.
-        assert_eq!(apply_dictionary("übung im café", &e), "übung im Café Prüm");
-    }
-
-    #[test]
-    fn empty_inputs_are_identity() {
-        assert_eq!(
-            apply_dictionary("", &[entry("a", "b", CaseMode::Exact)]),
-            ""
-        );
-        assert_eq!(apply_dictionary("text", &[]), "text");
-        let blank = [entry("   ", "x", CaseMode::Exact)];
-        assert_eq!(apply_dictionary("text", &blank), "text");
-    }
 
     // ------------------------------ learn ---------------------------------
 
@@ -1329,31 +1019,5 @@ mod tests {
         // The two rows seen twice, which would have activated without gate 1.
         assert!(dropped.iter().any(|(from, _)| *from == "Something"));
         assert!(dropped.iter().any(|(from, _)| *from == "Nice"));
-    }
-
-    // --------------------------- performance -------------------------------
-
-    #[test]
-    fn matcher_stays_fast_at_scale() {
-        // 1,000 entries x ~1,000 words. Budget from the design doc is 1 ms on
-        // the oldest supported hardware; allow slack for debug builds and CI.
-        let entries: Vec<DictionaryEntry> = (0..1000)
-            .map(|i| {
-                entry(
-                    &format!("uniqueword{i}"),
-                    &format!("Fixed{i}"),
-                    CaseMode::Exact,
-                )
-            })
-            .collect();
-        let text = "the quick brown fox uniqueword42 jumps over the lazy dog ".repeat(100);
-        let start = std::time::Instant::now();
-        let out = apply_dictionary(&text, &entries);
-        let elapsed = start.elapsed();
-        assert!(out.contains("Fixed42"));
-        assert!(
-            elapsed < std::time::Duration::from_millis(250),
-            "matcher took {elapsed:?}"
-        );
     }
 }
