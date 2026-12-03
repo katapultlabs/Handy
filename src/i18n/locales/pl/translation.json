@@ -954,7 +954,10 @@
           "truncation": "Ucięcie w trakcie edycji",
           "rewording": "Przeformułowanie",
           "commonWord": "Popularne słowo hiszpańskie",
-          "casing": "Tylko wielkość liter"
+          "casing": "Tylko wielkość liter",
+          "phraseName": "Nazwa zamiast frazy",
+          "wording": "Zwykłe słowo (historia)",
+          "realWordName": "Nazwa zamiast częstego słowa"
         },
         "result": "Wynik",
         "noRuns": "Żadne słowo się nie zmieniło",
@@ -970,7 +973,11 @@
           "proposed": "Zaproponowane",
           "ask": "Pyta",
           "active": "Aktywne",
-          "rejected": "Odrzucone"
+          "rejected": "Odrzucone",
+          "held": "Wstrzymana",
+          "held_ask": "Wstrzymana, pyta przy powtórzeniu",
+          "offer": "Zaproponowana",
+          "expired": "Wygasła"
         },
         "gateNames": {
           "diff": "Różnice",
@@ -985,7 +992,11 @@
           "edit_distance": "Pisownia",
           "sound": "Brzmienie",
           "verdict": "Werdykt",
-          "dedupe": "Duplikat"
+          "dedupe": "Duplikat",
+          "fragment": "Fragment",
+          "target": "Cel",
+          "heard": "Usłyszana forma",
+          "decision": "Decyzja"
         },
         "noticeLabel": "Powiadomienie",
         "noNotice": "Brak powiadomienia",
@@ -1038,7 +1049,15 @@
           "unresolved": "Niedopasowane",
           "unavailable": "Niedostępne"
         },
-        "error": "Niepowodzenie: {{error}}"
+        "error": "Niepowodzenie: {{error}}",
+        "seesLabel": "Osoba widzi",
+        "sees": {
+          "nothing": "Nic",
+          "pill": "Dymek",
+          "question": "Pytanie",
+          "suggestion": "Sugestia",
+          "offer": "Oferta w historii"
+        }
       }
     },
     "about": {

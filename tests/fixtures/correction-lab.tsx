@@ -39,14 +39,21 @@ const row = (state: string): DictionaryRow => ({
 const gates = (passed: boolean): BenchPair["gates"] => [
   { gate: "shape", passed: true, reason: "ok", detail: "1 to 3 words a side" },
   { gate: "charset", passed: true, reason: "ok", detail: "word characters" },
-  passed
-    ? { gate: "truncation", passed: true, reason: "ok", detail: "not cut" }
-    : {
-        gate: "truncation",
-        passed: false,
-        reason: "cut_start",
-        detail: "a read in mid-edit",
-      },
+  ...(passed
+    ? [
+        { gate: "truncation", passed: true, reason: "ok", detail: "not cut" },
+        { gate: "target", passed: true, reason: "name", detail: "name-like" },
+        { gate: "heard", passed: true, reason: "real_word", detail: "a word" },
+        { gate: "decision", passed: true, reason: "ok", detail: "" },
+      ]
+    : [
+        {
+          gate: "truncation",
+          passed: false,
+          reason: "cut_start",
+          detail: "a read in mid-edit",
+        },
+      ]),
 ];
 
 const report = (pair: BenchPair, source: string, id: string): BenchReport => ({
@@ -81,6 +88,9 @@ const observe = (
         from: null,
         to: null,
         verdict: null,
+        decision: null,
+        to_class: null,
+        from_class: null,
         namey: false,
         match_case: false,
         state: "dropped",
@@ -90,9 +100,70 @@ const observe = (
         dictations: [],
         word_added: false,
         notice: null,
+        sees: "nothing",
       },
       source,
       id,
+    );
+  }
+  // A first sighting the learner holds or offers: nothing pops up.
+  const quiet = (
+    wrong: string,
+    right: string,
+    state: string,
+    decision: string,
+    toClass: string,
+    fromClass: string,
+    reason: string,
+    sees: string,
+  ) =>
+    report(
+      {
+        wrong,
+        right,
+        gates: gates(true),
+        from: wrong,
+        to: right,
+        verdict: "act",
+        decision,
+        to_class: toClass,
+        from_class: fromClass,
+        namey: toClass === "name",
+        match_case: false,
+        state,
+        state_reason: reason,
+        entry_id: 2,
+        sightings: 1,
+        dictations: [id],
+        word_added: false,
+        notice: null,
+        sees,
+      },
+      source,
+      id,
+    );
+  if (corrected.includes("Kon") && source === "capture") {
+    return quiet(
+      "con",
+      "Kon",
+      "held_ask",
+      "hold_ask",
+      "name",
+      "real_word",
+      "asks_on_repeat",
+      "nothing",
+    );
+  }
+  if (corrected.includes("deployed") && source === "history") {
+    return quiet(
+      "deploy",
+      "deployed",
+      "offer",
+      "offer",
+      "plain",
+      "real_word",
+      "one_click_in_history",
+      "offer",
     );
   }
   sandbox = {
@@ -111,6 +182,9 @@ const observe = (
       from: "catapult",
       to: "Katapult",
       verdict: "act",
+      decision: "act",
+      to_class: "name",
+      from_class: "real_word",
       namey: true,
       match_case: false,
       state: "active",
@@ -126,6 +200,7 @@ const observe = (
         right: "Katapult",
         guard_language: null,
       },
+      sees: "pill",
     },
     source,
     id,

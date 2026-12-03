@@ -962,7 +962,10 @@
           "truncation": "قطع في منتصف التعديل",
           "rewording": "إعادة صياغة",
           "commonWord": "كلمة إسبانية شائعة",
-          "casing": "حالة الأحرف فقط"
+          "casing": "حالة الأحرف فقط",
+          "phraseName": "اسم بدل عبارة",
+          "wording": "كلمة عادية (السجل)",
+          "realWordName": "اسم بدل كلمة شائعة"
         },
         "result": "النتيجة",
         "noRuns": "لم تتغير أي كلمة",
@@ -978,7 +981,11 @@
           "proposed": "مقترحة",
           "ask": "يسأل",
           "active": "نشطة",
-          "rejected": "مرفوضة"
+          "rejected": "مرفوضة",
+          "held": "محتجز",
+          "held_ask": "محتجز، يسأل عند التكرار",
+          "offer": "معروض",
+          "expired": "منتهي"
         },
         "gateNames": {
           "diff": "الفرق",
@@ -993,7 +1000,11 @@
           "edit_distance": "الإملاء الصحيح",
           "sound": "النطق",
           "verdict": "الحكم",
-          "dedupe": "مكرر"
+          "dedupe": "مكرر",
+          "fragment": "جزء",
+          "target": "الهدف",
+          "heard": "الصيغة المسموعة",
+          "decision": "القرار"
         },
         "noticeLabel": "إشعار",
         "noNotice": "لا إشعار",
@@ -1046,7 +1057,15 @@
           "unresolved": "غير محاذاة",
           "unavailable": "غير متاح"
         },
-        "error": "فشل: {{error}}"
+        "error": "فشل: {{error}}",
+        "seesLabel": "ما يراه الشخص",
+        "sees": {
+          "nothing": "لا شيء",
+          "pill": "تنبيه",
+          "question": "سؤال",
+          "suggestion": "اقتراح",
+          "offer": "عرض في السجل"
+        }
       }
     },
     "about": {

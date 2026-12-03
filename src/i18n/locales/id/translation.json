@@ -954,7 +954,10 @@
           "truncation": "Terpotong di tengah pengeditan",
           "rewording": "Penyusunan ulang kalimat",
           "commonWord": "Kata umum bahasa Spanyol",
-          "casing": "Hanya huruf besar/kecil"
+          "casing": "Hanya huruf besar/kecil",
+          "phraseName": "Nama atas frasa",
+          "wording": "Kata biasa (riwayat)",
+          "realWordName": "Nama atas kata umum"
         },
         "result": "Hasil",
         "noRuns": "Tidak ada kata yang berubah",
@@ -970,7 +973,11 @@
           "proposed": "Diusulkan",
           "ask": "Bertanya",
           "active": "Aktif",
-          "rejected": "Ditolak"
+          "rejected": "Ditolak",
+          "held": "Ditahan",
+          "held_ask": "Ditahan, bertanya jika berulang",
+          "offer": "Ditawarkan",
+          "expired": "Kedaluwarsa"
         },
         "gateNames": {
           "diff": "Perbedaan",
@@ -985,7 +992,11 @@
           "edit_distance": "Ejaan",
           "sound": "Bunyi",
           "verdict": "Putusan",
-          "dedupe": "Duplikat"
+          "dedupe": "Duplikat",
+          "fragment": "Potongan",
+          "target": "Target",
+          "heard": "Bentuk terdengar",
+          "decision": "Keputusan"
         },
         "noticeLabel": "Pemberitahuan",
         "noNotice": "Tidak ada pemberitahuan",
@@ -1038,7 +1049,15 @@
           "unresolved": "Tidak selaras",
           "unavailable": "Tidak tersedia"
         },
-        "error": "Gagal: {{error}}"
+        "error": "Gagal: {{error}}",
+        "seesLabel": "Yang dilihat orang",
+        "sees": {
+          "nothing": "Tidak ada",
+          "pill": "Notifikasi",
+          "question": "Pertanyaan",
+          "suggestion": "Saran",
+          "offer": "Tawaran di riwayat"
+        }
       }
     },
     "about": {

@@ -954,7 +954,10 @@
           "truncation": "Afskåret midt i redigering",
           "rewording": "Omformulering",
           "commonWord": "Almindeligt spansk ord",
-          "casing": "Kun store og små bogstaver"
+          "casing": "Kun store og små bogstaver",
+          "phraseName": "Navn over en frase",
+          "wording": "Almindeligt ord (historik)",
+          "realWordName": "Navn over et almindeligt ord"
         },
         "result": "Resultat",
         "noRuns": "Intet ord ændret",
@@ -970,7 +973,11 @@
           "proposed": "Foreslået",
           "ask": "Spørger",
           "active": "Aktiv",
-          "rejected": "Afvist"
+          "rejected": "Afvist",
+          "held": "Tilbageholdt",
+          "held_ask": "Tilbageholdt, spørger ved gentagelse",
+          "offer": "Tilbudt",
+          "expired": "Udløbet"
         },
         "gateNames": {
           "diff": "Forskel",
@@ -985,7 +992,11 @@
           "edit_distance": "Stavning",
           "sound": "Lyd",
           "verdict": "Dom",
-          "dedupe": "Dublet"
+          "dedupe": "Dublet",
+          "fragment": "Fragment",
+          "target": "Mål",
+          "heard": "Hørt form",
+          "decision": "Beslutning"
         },
         "noticeLabel": "Meddelelse",
         "noNotice": "Ingen meddelelse",
@@ -1038,7 +1049,15 @@
           "unresolved": "Ikke afstemt",
           "unavailable": "Ikke tilgængelig"
         },
-        "error": "Mislykkedes: {{error}}"
+        "error": "Mislykkedes: {{error}}",
+        "seesLabel": "Personen ser",
+        "sees": {
+          "nothing": "Intet",
+          "pill": "Notits",
+          "question": "Spørgsmål",
+          "suggestion": "Forslag",
+          "offer": "Tilbud i historikken"
+        }
       }
     },
     "about": {

@@ -65,9 +65,17 @@ pub struct BenchPair {
     pub to: Option<String>,
     /// "act", "ask", or "term_only"; `None` when dropped by a gate.
     pub verdict: Option<String>,
+    /// The decision table's answer for this source and close: "act",
+    /// "hold", "hold_ask", "offer", "term", or "drop".
+    pub decision: Option<String>,
+    /// The class of the target: "known", "name", or "plain".
+    pub to_class: Option<String>,
+    /// The class of the heard form: "phrase" or "real_word".
+    pub from_class: Option<String>,
     pub namey: bool,
     pub match_case: bool,
-    /// "dropped", "noted", "proposed", "ask", "active", or "rejected".
+    /// "dropped", "noted", "held", "held_ask", "offer", "proposed", "ask",
+    /// "active", "rejected", or "expired".
     pub state: String,
     /// Machine code for the state, e.g. "waits_second_dictation".
     pub state_reason: String,
@@ -78,6 +86,10 @@ pub struct BenchPair {
     /// `to` joined the Custom Words with this edit.
     pub word_added: bool,
     pub notice: Option<BenchNotice>,
+    /// What the person sees after this edit: "nothing", "pill",
+    /// "question", "suggestion" (a question waiting in Settings), or
+    /// "offer" (the one-click line in History).
+    pub sees: String,
 }
 
 /// A learned rule the edit put back to what was heard.
@@ -518,6 +530,9 @@ fn fate(
         from: None,
         to: None,
         verdict: None,
+        decision: None,
+        to_class: None,
+        from_class: None,
         namey: false,
         match_case: false,
         entry_id: None,
@@ -525,6 +540,7 @@ fn fate(
         dictations: Vec::new(),
         word_added: false,
         notice: None,
+        sees: "nothing".to_string(),
     };
     let Some(pair) = trace.pair else {
         return Ok(out);
@@ -540,6 +556,9 @@ fn fate(
     out.from = Some(from.clone());
     out.to = Some(to.clone());
     out.verdict = Some(verdict_code(verdict).to_string());
+    out.decision = Some(pair.decision.code().to_string());
+    out.to_class = Some(pair.to_class.code().to_string());
+    out.from_class = Some(pair.from_class.code().to_string());
     out.namey = *namey;
     out.match_case = *match_case;
     out.word_added = !words_before.iter().any(|w| key(w) == key(to))
@@ -565,22 +584,37 @@ fn fate(
     out.dictations = stored_dictations(conn, row.id)?;
     let asks = request.is_some_and(|n| n.kind == CorrectionNoticeKind::Ask);
     let new_row = outcome.report.added.iter().any(|r| r.id == row.id);
+    let other_asked = outcome
+        .notices
+        .iter()
+        .any(|n| n.kind == CorrectionNoticeKind::Ask && n.entry.id != row.id);
     let (state, reason) = match row.state.as_str() {
         "active" if request.is_some() => ("active", "learned"),
         "active" => ("active", "already_active"),
         "rejected" => ("rejected", "rejected"),
+        "expired" => ("expired", "left_unanswered"),
         "proposed" if asks && pair.decision == Decision::Act => ("ask", "rule_conflict"),
         "proposed" if asks => ("ask", "needs_answer"),
         "proposed" => ("proposed", "asked_before"),
         "offered" => ("offer", "one_click_in_history"),
         "held_ask" if source == "fuzzy" => ("held_ask", "fuzzy_guess"),
         "held_ask" if new_row => ("held_ask", "asks_on_repeat"),
-        "held_ask" => ("held_ask", "one_question_per_dictation"),
+        "held_ask" if other_asked => ("held_ask", "one_question_per_dictation"),
+        "held_ask" if pair.decision == Decision::Act => ("held_ask", "rule_conflict"),
+        "held_ask" => ("held_ask", "three_waiting"),
         "held" if source == "fuzzy" => ("held", "fuzzy_guess"),
         "held" if pair.decision == Decision::Act => ("held", "put_back"),
         "held" => ("held", "acts_on_repeat"),
         _ => ("held", "waiting"),
     };
+    out.sees = match (request.map(|n| n.kind), state) {
+        (Some(CorrectionNoticeKind::Learned), _) => "pill",
+        (Some(CorrectionNoticeKind::Ask), _) => "question",
+        (_, "proposed") => "suggestion",
+        (_, "offer") => "offer",
+        _ => "nothing",
+    }
+    .to_string();
     out.state = state.to_string();
     out.state_reason = reason.to_string();
     Ok(out)
@@ -758,6 +792,49 @@ mod tests {
             (p.state.as_str(), p.state_reason.as_str()),
             ("active", "learned")
         );
+    }
+
+    #[test]
+    fn the_lab_shows_what_the_person_sees() {
+        let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
+        let mut observe = |original: &str, corrected: &str, source: &str, id: &str| {
+            sandbox
+                .observe(
+                    original,
+                    corrected,
+                    source,
+                    Some(id),
+                    Some("en"),
+                    Close::NextDictation,
+                )
+                .unwrap()
+        };
+        // An ordinary word fixed in History: offered, nothing pops up.
+        let report = observe(
+            "we deploy the service",
+            "we deployed the service",
+            "history",
+            "d1",
+        );
+        let p = &report.pairs[0];
+        assert_eq!((p.state.as_str(), p.sees.as_str()), ("offer", "offer"));
+        assert_eq!(p.decision.as_deref(), Some("offer"));
+        assert_eq!(p.to_class.as_deref(), Some("plain"));
+        // A name over a common word in capture: held, then one question.
+        let first = observe("talk to con soon", "talk to Kon soon", "capture", "d2");
+        let p = pair(&first, "con");
+        assert_eq!((p.state.as_str(), p.sees.as_str()), ("held_ask", "nothing"));
+        assert_eq!(
+            (p.to_class.as_deref(), p.from_class.as_deref()),
+            (Some("name"), Some("real_word"))
+        );
+        let second = observe("back to con now", "back to Kon now", "capture", "d3");
+        assert_eq!(pair(&second, "con").sees, "question");
+        let third = observe("ask con again", "ask Kon again", "capture", "d4");
+        assert_eq!(pair(&third, "con").sees, "suggestion");
+        // A name over a phrase no one says, read final: a pill.
+        let report = observe("open super base now", "open Supabase now", "capture", "d5");
+        assert_eq!(pair(&report, "super base").sees, "pill");
     }
 
     #[test]

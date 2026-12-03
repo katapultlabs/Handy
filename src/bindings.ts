@@ -1512,9 +1512,23 @@ from: string | null; to: string | null;
 /**
  * "act", "ask", or "term_only"; `None` when dropped by a gate.
  */
-verdict: string | null; namey: boolean; match_case: boolean; 
+verdict: string | null; 
 /**
- * "dropped", "noted", "proposed", "ask", "active", or "rejected".
+ * The decision table's answer for this source and close: "act",
+ * "hold", "hold_ask", "offer", "term", or "drop".
+ */
+decision: string | null; 
+/**
+ * The class of the target: "known", "name", or "plain".
+ */
+to_class: string | null; 
+/**
+ * The class of the heard form: "phrase" or "real_word".
+ */
+from_class: string | null; namey: boolean; match_case: boolean; 
+/**
+ * "dropped", "noted", "held", "held_ask", "offer", "proposed", "ask",
+ * "active", "rejected", or "expired".
  */
 state: string; 
 /**
@@ -1528,7 +1542,13 @@ dictations: string[];
 /**
  * `to` joined the Custom Words with this edit.
  */
-word_added: boolean; notice: BenchNotice | null }
+word_added: boolean; notice: BenchNotice | null; 
+/**
+ * What the person sees after this edit: "nothing", "pill",
+ * "question", "suggestion" (a question waiting in Settings), or
+ * "offer" (the one-click line in History).
+ */
+sees: string }
 /**
  * Everything one observation did in the sandbox.
  */
@@ -1612,8 +1632,9 @@ export type CorrectionNoticeKind =
  */
 "ask" | 
 /**
- * A rule just became active by itself (a History edit, or capture's
- * second sighting). The notice offers Undo.
+ * A rule just became active by itself (a History edit, a final capture
+ * of a name over a phrase, or a held pair's second dictation). The
+ * notice offers Undo.
  */
 "learned"
 export type CorrectionNoticeSnapshot = { revision: number; recording: boolean; notice: CorrectionNotice | null }

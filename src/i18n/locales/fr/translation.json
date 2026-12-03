@@ -954,7 +954,10 @@
           "truncation": "Coupure en cours de modification",
           "rewording": "Reformulation",
           "commonWord": "Mot courant espagnol",
-          "casing": "Casse seulement"
+          "casing": "Casse seulement",
+          "phraseName": "Nom sur une expression",
+          "wording": "Mot ordinaire (historique)",
+          "realWordName": "Nom sur un mot courant"
         },
         "result": "Résultat",
         "noRuns": "Aucun mot modifié",
@@ -970,7 +973,11 @@
           "proposed": "Proposée",
           "ask": "Demande",
           "active": "Active",
-          "rejected": "Rejetée"
+          "rejected": "Rejetée",
+          "held": "Retenue",
+          "held_ask": "Retenue, demande si répétée",
+          "offer": "Proposée",
+          "expired": "Expirée"
         },
         "gateNames": {
           "diff": "Différence",
@@ -985,7 +992,11 @@
           "edit_distance": "Orthographe",
           "sound": "Son",
           "verdict": "Verdict",
-          "dedupe": "Doublon"
+          "dedupe": "Doublon",
+          "fragment": "Fragment",
+          "target": "Cible",
+          "heard": "Forme entendue",
+          "decision": "Décision"
         },
         "noticeLabel": "Notification",
         "noNotice": "Aucune notification",
@@ -1038,7 +1049,15 @@
           "unresolved": "Non aligné",
           "unavailable": "Indisponible"
         },
-        "error": "Échec : {{error}}"
+        "error": "Échec : {{error}}",
+        "seesLabel": "La personne voit",
+        "sees": {
+          "nothing": "Rien",
+          "pill": "Bulle",
+          "question": "Question",
+          "suggestion": "Suggestion",
+          "offer": "Offre dans l'historique"
+        }
       }
     },
     "about": {

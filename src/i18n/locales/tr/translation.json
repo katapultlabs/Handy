@@ -954,7 +954,10 @@
           "truncation": "Düzenleme ortasında kesilme",
           "rewording": "Yeniden ifade",
           "commonWord": "Yaygın İspanyolca kelime",
-          "casing": "Yalnızca büyük/küçük harf"
+          "casing": "Yalnızca büyük/küçük harf",
+          "phraseName": "İfade yerine ad",
+          "wording": "Sıradan kelime (geçmiş)",
+          "realWordName": "Yaygın kelime yerine ad"
         },
         "result": "Sonuç",
         "noRuns": "Hiçbir kelime değişmedi",
@@ -970,7 +973,11 @@
           "proposed": "Önerildi",
           "ask": "Sorar",
           "active": "Etkin",
-          "rejected": "Reddedildi"
+          "rejected": "Reddedildi",
+          "held": "Bekletildi",
+          "held_ask": "Bekletildi, tekrarda sorar",
+          "offer": "Önerildi",
+          "expired": "Süresi doldu"
         },
         "gateNames": {
           "diff": "Fark",
@@ -985,7 +992,11 @@
           "edit_distance": "Yazım",
           "sound": "Ses",
           "verdict": "Karar",
-          "dedupe": "Yinelenen"
+          "dedupe": "Yinelenen",
+          "fragment": "Parça",
+          "target": "Hedef",
+          "heard": "Duyulan biçim",
+          "decision": "Karar"
         },
         "noticeLabel": "Bildirim",
         "noNotice": "Bildirim yok",
@@ -1038,7 +1049,15 @@
           "unresolved": "Hizalanmadı",
           "unavailable": "Kullanılamıyor"
         },
-        "error": "Başarısız: {{error}}"
+        "error": "Başarısız: {{error}}",
+        "seesLabel": "Kişinin gördüğü",
+        "sees": {
+          "nothing": "Hiçbir şey",
+          "pill": "Bildirim",
+          "question": "Soru",
+          "suggestion": "Öneri",
+          "offer": "Geçmişte öneri"
+        }
       }
     },
     "about": {

@@ -954,7 +954,10 @@
           "truncation": "Abbruch mitten im Wort",
           "rewording": "Umformulierung",
           "commonWord": "Häufiges spanisches Wort",
-          "casing": "Nur Groß-/Kleinschreibung"
+          "casing": "Nur Groß-/Kleinschreibung",
+          "phraseName": "Name statt Wortgruppe",
+          "wording": "Normales Wort (Verlauf)",
+          "realWordName": "Name statt häufigem Wort"
         },
         "result": "Ergebnis",
         "noRuns": "Kein Wort geändert",
@@ -970,7 +973,11 @@
           "proposed": "Vorgeschlagen",
           "ask": "Fragt nach",
           "active": "Aktiv",
-          "rejected": "Abgelehnt"
+          "rejected": "Abgelehnt",
+          "held": "Zurückgehalten",
+          "held_ask": "Zurückgehalten, fragt bei Wiederholung",
+          "offer": "Angeboten",
+          "expired": "Abgelaufen"
         },
         "gateNames": {
           "diff": "Diff",
@@ -985,7 +992,11 @@
           "edit_distance": "Schreibweise",
           "sound": "Klang",
           "verdict": "Urteil",
-          "dedupe": "Duplikat"
+          "dedupe": "Duplikat",
+          "fragment": "Fragment",
+          "target": "Ziel",
+          "heard": "Gehörte Form",
+          "decision": "Entscheidung"
         },
         "noticeLabel": "Hinweis",
         "noNotice": "Kein Hinweis",
@@ -1038,7 +1049,15 @@
           "unresolved": "Nicht zugeordnet",
           "unavailable": "Nicht verfügbar"
         },
-        "error": "Fehlgeschlagen: {{error}}"
+        "error": "Fehlgeschlagen: {{error}}",
+        "seesLabel": "Person sieht",
+        "sees": {
+          "nothing": "Nichts",
+          "pill": "Hinweis",
+          "question": "Frage",
+          "suggestion": "Vorschlag",
+          "offer": "Angebot im Verlauf"
+        }
       }
     },
     "about": {

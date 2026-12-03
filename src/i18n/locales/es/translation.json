@@ -954,7 +954,10 @@
           "truncation": "Corte a mitad de edición",
           "rewording": "Reformulación",
           "commonWord": "Palabra común en español",
-          "casing": "Solo mayúsculas"
+          "casing": "Solo mayúsculas",
+          "phraseName": "Nombre sobre una frase",
+          "wording": "Palabra común (historial)",
+          "realWordName": "Nombre sobre una palabra común"
         },
         "result": "Resultado",
         "noRuns": "Ninguna palabra cambió",
@@ -970,7 +973,11 @@
           "proposed": "Propuesta",
           "ask": "Pregunta",
           "active": "Activa",
-          "rejected": "Rechazada"
+          "rejected": "Rechazada",
+          "held": "Retenida",
+          "held_ask": "Retenida, pregunta si se repite",
+          "offer": "Ofrecida",
+          "expired": "Caducada"
         },
         "gateNames": {
           "diff": "Diferencia",
@@ -985,7 +992,11 @@
           "edit_distance": "Ortografía",
           "sound": "Sonido",
           "verdict": "Veredicto",
-          "dedupe": "Duplicado"
+          "dedupe": "Duplicado",
+          "fragment": "Fragmento",
+          "target": "Destino",
+          "heard": "Forma oída",
+          "decision": "Decisión"
         },
         "noticeLabel": "Aviso",
         "noNotice": "Sin aviso",
@@ -1038,7 +1049,15 @@
           "unresolved": "Sin alinear",
           "unavailable": "No disponible"
         },
-        "error": "Error: {{error}}"
+        "error": "Error: {{error}}",
+        "seesLabel": "La persona ve",
+        "sees": {
+          "nothing": "Nada",
+          "pill": "Aviso",
+          "question": "Pregunta",
+          "suggestion": "Sugerencia",
+          "offer": "Oferta en el historial"
+        }
       }
     },
     "about": {

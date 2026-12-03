@@ -954,7 +954,10 @@
           "truncation": "편집 중간에 잘림",
           "rewording": "표현 바꾸기",
           "commonWord": "스페인어 일반 단어",
-          "casing": "대소문자만"
+          "casing": "대소문자만",
+          "phraseName": "구절 대신 이름",
+          "wording": "일반 단어 (기록)",
+          "realWordName": "흔한 단어 대신 이름"
         },
         "result": "결과",
         "noRuns": "바뀐 단어 없음",
@@ -970,7 +973,11 @@
           "proposed": "제안됨",
           "ask": "확인 요청",
           "active": "활성",
-          "rejected": "거부됨"
+          "rejected": "거부됨",
+          "held": "보류",
+          "held_ask": "보류, 반복 시 질문",
+          "offer": "제안됨",
+          "expired": "만료됨"
         },
         "gateNames": {
           "diff": "차이",
@@ -985,7 +992,11 @@
           "edit_distance": "철자",
           "sound": "발음",
           "verdict": "판정",
-          "dedupe": "중복"
+          "dedupe": "중복",
+          "fragment": "조각",
+          "target": "대상",
+          "heard": "들린 형태",
+          "decision": "결정"
         },
         "noticeLabel": "알림",
         "noNotice": "알림 없음",
@@ -1038,7 +1049,15 @@
           "unresolved": "정렬되지 않음",
           "unavailable": "사용할 수 없음"
         },
-        "error": "실패: {{error}}"
+        "error": "실패: {{error}}",
+        "seesLabel": "사용자에게 보이는 것",
+        "sees": {
+          "nothing": "없음",
+          "pill": "알림",
+          "question": "질문",
+          "suggestion": "제안",
+          "offer": "기록에서 제안"
+        }
       }
     },
     "about": {

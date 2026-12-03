@@ -954,7 +954,10 @@
           "truncation": "Tall a mig editar",
           "rewording": "Reformulació",
           "commonWord": "Paraula comuna en castellà",
-          "casing": "Només majúscules i minúscules"
+          "casing": "Només majúscules i minúscules",
+          "phraseName": "Nom sobre una frase",
+          "wording": "Paraula comuna (historial)",
+          "realWordName": "Nom sobre una paraula comuna"
         },
         "result": "Resultat",
         "noRuns": "Cap paraula ha canviat",
@@ -970,7 +973,11 @@
           "proposed": "Proposada",
           "ask": "Pregunta",
           "active": "Activa",
-          "rejected": "Rebutjada"
+          "rejected": "Rebutjada",
+          "held": "Retinguda",
+          "held_ask": "Retinguda, pregunta si es repeteix",
+          "offer": "Oferta",
+          "expired": "Caducada"
         },
         "gateNames": {
           "diff": "Diferència",
@@ -985,7 +992,11 @@
           "edit_distance": "Ortografia",
           "sound": "So",
           "verdict": "Veredicte",
-          "dedupe": "Duplicat"
+          "dedupe": "Duplicat",
+          "fragment": "Fragment",
+          "target": "Destí",
+          "heard": "Forma sentida",
+          "decision": "Decisió"
         },
         "noticeLabel": "Avís",
         "noNotice": "Sense avís",
@@ -1038,7 +1049,15 @@
           "unresolved": "Sense alinear",
           "unavailable": "No disponible"
         },
-        "error": "Error: {{error}}"
+        "error": "Error: {{error}}",
+        "seesLabel": "La persona veu",
+        "sees": {
+          "nothing": "Res",
+          "pill": "Avís",
+          "question": "Pregunta",
+          "suggestion": "Suggeriment",
+          "offer": "Oferta a l'historial"
+        }
       }
     },
     "about": {
