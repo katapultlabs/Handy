@@ -554,6 +554,9 @@ impl Replacer {
             if !joined {
                 return;
             }
+            if heard_as_ordinary_word(&text[runs[first].0..runs[last].1], &term.canonical) {
+                return;
+            }
             candidates.push(Candidate {
                 rank: (Source::CustomWord, std::cmp::Reverse(e - s), index),
                 start: runs[first].0,
@@ -567,6 +570,21 @@ impl Replacer {
             });
         })
     }
+}
+
+/// True when the model wrote a plain name as an ordinary lowercase word:
+/// "cerritos" (small hills) for "Cerritos", "tomas" (you take) for "Tomás".
+/// A model capitalizes a name it recognizes, so lowercase is a sign it heard
+/// the ordinary word, and capitalizing it would be a wrong change. Terms
+/// with inner capitals or digits ("WorkOS", "UX/UI", "5G") still match.
+pub(crate) fn heard_as_ordinary_word(heard: &str, canonical: &str) -> bool {
+    let mut chars = canonical.chars();
+    let plain_name = chars.next().is_some_and(char::is_uppercase)
+        && chars.all(|c| c.is_alphabetic() && !c.is_uppercase());
+    plain_name
+        && heard
+            .chars()
+            .all(|c| c.is_alphabetic() && !c.is_uppercase())
 }
 
 #[cfg(test)]
@@ -849,21 +867,35 @@ mod tests {
             "we moved auth to WorkOS last week"
         );
         assert_eq!(fix(&r, "we use workos"), "we use WorkOS");
-        assert_eq!(fix(&r, "Vivo en medellin."), "Vivo en Medellín.");
+        assert_eq!(fix(&r, "Vivo en Medellin."), "Vivo en Medellín.");
         assert_eq!(fix(&r, "Vivo en MEDELLIN."), "Vivo en Medellín.");
         assert_eq!(fix(&r, "the uxui team"), "the UX/UI team");
         assert_eq!(fix(&r, "the ux ui team"), "the UX/UI team");
         assert_eq!(fix(&r, "the ux-ui team"), "the UX/UI team");
         assert_eq!(fix(&r, "open claude design now"), "open Claude Design now");
-        assert_eq!(fix(&r, "en cerritos hay sol"), "en Cerritos hay sol");
+        assert_eq!(fix(&r, "en Cerritos hay sol"), "en Cerritos hay sol");
         // Already right: untouched.
         assert_eq!(fix(&r, "WorkOS and UX/UI"), "WorkOS and UX/UI");
     }
 
     #[test]
+    fn a_plain_name_heard_as_a_lowercase_word_stays_as_said() {
+        let r = words(&["Cerritos", "Tomás", "Medellín", "WorkOS", "UX/UI"]);
+        // Ordinary words that fold to a name: the model wrote them lowercase.
+        assert_eq!(fix(&r, "subimos a los cerritos"), "subimos a los cerritos");
+        assert_eq!(fix(&r, "si tomas el bus"), "si tomas el bus");
+        assert_eq!(fix(&r, "vivo en medellin"), "vivo en medellin");
+        // Capitalized by the model: a name, so the accent is fixed.
+        assert_eq!(fix(&r, "hola Tomas"), "hola Tomás");
+        // Inner capitals mark a term, not a word: still fixed.
+        assert_eq!(fix(&r, "we use workos"), "we use WorkOS");
+        assert_eq!(fix(&r, "the uxui team"), "the UX/UI team");
+    }
+
+    #[test]
     fn custom_words_keep_a_possessive() {
         let r = words(&["Medellín", "WorkOS"]);
-        assert_eq!(fix(&r, "medellin's weather"), "Medellín's weather");
+        assert_eq!(fix(&r, "Medellin's weather"), "Medellín's weather");
         assert_eq!(fix(&r, "work os's docs"), "WorkOS's docs");
     }
 
@@ -926,7 +958,7 @@ mod tests {
         // Longest first among custom words.
         let r = words(&["Claude", "Claude Design"]);
         assert_eq!(
-            fix(&r, "claude design and claude"),
+            fix(&r, "Claude design and Claude"),
             "Claude Design and Claude"
         );
     }

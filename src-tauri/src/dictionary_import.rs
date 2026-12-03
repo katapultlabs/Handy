@@ -111,7 +111,7 @@ fn is_one_capitalized_word(s: &str) -> bool {
 /// is already there.
 ///
 /// - A pair whose two sides differ only by fold (case, accents, spaces,
-///   punctuation: "cerritos → Cerritos", "UXUI → UX/UI") needs no rule: its
+///   punctuation: "UXUI → UX/UI") needs no rule: its
 ///   `right` becomes a Custom Word, which the exact tier matches by fold.
 /// - Any other pair becomes a word replacement for every language. A
 ///   capitalized one-word name fixed to another name ("Bloomer → Blumer")
@@ -127,7 +127,11 @@ pub fn merge_into_settings(rows: &[ActiveRow], settings: &mut AppSettings) -> Im
         if let (Some(f), Some(t)) = (without_possessive(from), without_possessive(to)) {
             (from, to) = (f, t);
         }
-        if !from.is_empty() && fold_key(from) != fold_key(to) {
+        // A fold-equal pair needs no rule, unless the Custom Word alone would
+        // leave it as said: "cerritos -> Cerritos" was taught on purpose.
+        let needs_rule = fold_key(from) != fold_key(to)
+            || crate::audio_toolkit::replacements::heard_as_ordinary_word(from, to);
+        if !from.is_empty() && needs_rule {
             let rule = WordReplacement {
                 from: from.to_string(),
                 to: to.to_string(),
@@ -233,6 +237,7 @@ mod tests {
                 rule("claw design", "Claude Design", None, false),
                 rule("Maine", "main", None, false),
                 rule("Omar key", "Omarchy", None, false),
+                rule("cerritos", "Cerritos", None, false),
                 rule("Bloomer", "Blumer", None, true),
                 rule("Pereda", "Pereira", None, true),
             ]
@@ -253,7 +258,7 @@ mod tests {
         assert_eq!(
             report,
             ImportReport {
-                replacements: 7,
+                replacements: 8,
                 custom_words: 8
             }
         );

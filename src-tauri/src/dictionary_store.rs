@@ -353,8 +353,10 @@ impl DictionaryManager {
                 continue;
             }
 
-            let activate =
-                !candidate.context_words.is_empty() && !Self::has_active_wrong(conn, &wk)?;
+            // A fuzzy match is a machine guess: it only ever proposes.
+            let activate = source != "fuzzy"
+                && !candidate.context_words.is_empty()
+                && !Self::has_active_wrong(conn, &wk)?;
             // Suggestions deliberately carry no guard. A later repeat cannot
             // promote them, and explicit confirmation makes them user-owned.
             let context_words = if activate {

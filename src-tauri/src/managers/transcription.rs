@@ -1764,6 +1764,21 @@ pub(crate) fn word_corrections(settings: &AppSettings) -> Replacer {
     )
 }
 
+/// What fuzzy correction would write for `text`, when that differs and
+/// learning is on. The caller hands the pair to the learner as source
+/// `fuzzy`, which only proposes. `None` when there is nothing to propose.
+pub(crate) fn fuzzy_proposal(text: &str, settings: &AppSettings) -> Option<String> {
+    if !settings.experimental_enabled || settings.custom_words.is_empty() {
+        return None;
+    }
+    let fuzzy = apply_custom_words(
+        text,
+        &settings.custom_words,
+        settings.word_correction_threshold,
+    );
+    (fuzzy != text).then_some(fuzzy)
+}
+
 fn post_process_transcription_text(
     raw: String,
     settings: &AppSettings,
@@ -1799,7 +1814,13 @@ fn post_process_transcription_text(
             None => raw,
         };
 
-        let corrected = if !settings.custom_words.is_empty() && !custom_words_already_prompted {
+        // While learning is on (Experimental), fuzzy correction proposes
+        // instead of acting: see `fuzzy_proposal`. A wrong automatic change
+        // costs more than a miss.
+        let corrected = if !settings.custom_words.is_empty()
+            && !custom_words_already_prompted
+            && !settings.experimental_enabled
+        {
             apply_custom_words(
                 &raw,
                 &settings.custom_words,

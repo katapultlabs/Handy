@@ -914,6 +914,31 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             };
 
+                            // Fork: what fuzzy correction would have changed
+                            // becomes a suggestion, off the paste path.
+                            if let Some(proposal) = crate::managers::transcription::fuzzy_proposal(
+                                &final_text,
+                                &get_settings(&ah),
+                            ) {
+                                if let Some(dm) = ah
+                                    .try_state::<Arc<crate::dictionary_store::DictionaryManager>>()
+                                {
+                                    let dm = Arc::clone(&dm);
+                                    let (original, language) =
+                                        (final_text.clone(), paste_language.clone());
+                                    tauri::async_runtime::spawn_blocking(move || {
+                                        if let Err(err) = dm.learn_from_edit(
+                                            &original,
+                                            &proposal,
+                                            "fuzzy",
+                                            language.as_deref(),
+                                        ) {
+                                            debug!("fuzzy proposal not stored: {err}");
+                                        }
+                                    });
+                                }
+                            }
+
                             if final_text.is_empty() {
                                 finish_without_text(&ah, input_silent, sample_count, stop_time);
                             } else {
