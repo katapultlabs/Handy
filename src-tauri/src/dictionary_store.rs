@@ -22,7 +22,9 @@
 //! days without use.
 
 use crate::correction_notices::NoticeRequest;
-use crate::dictionary::{classify_pair, explain_edit, LearnContext, LearnedPair, Verdict};
+use crate::dictionary::{
+    classify_pair, explain_edit, Close, LearnContext, LearnedPair, RunTrace, Source, Verdict,
+};
 use crate::settings::{AppSettings, WordReplacement};
 use anyhow::{anyhow, Result};
 use log::{info, warn};
@@ -410,6 +412,9 @@ pub(crate) struct Outcome {
     pub reverted: Vec<(String, String)>,
     /// The language the edit's pairs were tagged with (`""`: unknown).
     pub language: String,
+    /// Every changed run of the edit and each gate and decision step it
+    /// went through. Read only by the correction lab.
+    pub traces: Vec<RunTrace>,
 }
 
 /// How a confirmation scopes its rule.
@@ -426,7 +431,9 @@ pub enum Scope {
 }
 
 /// Learns from one edit: demotes learned rules the edit put back, then
-/// records and judges each classified pair by its source's trust.
+/// records and judges each classified pair by its source's trust. `close`
+/// says how the edit was read: only a final read lets capture act at once.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn observe_edit(
     conn: &Connection,
     settings: &mut AppSettings,
@@ -434,11 +441,12 @@ pub(crate) fn observe_edit(
     corrected: &str,
     source: &str,
     language: Option<&str>,
+    close: Close,
     now: i64,
 ) -> Result<Outcome> {
     let dictation = dictation_id(original);
     observe_edit_as(
-        conn, settings, original, corrected, source, language, &dictation, now,
+        conn, settings, original, corrected, source, language, close, &dictation, now,
     )
 }
 
@@ -452,16 +460,25 @@ pub(crate) fn observe_edit_as(
     corrected: &str,
     source: &str,
     language: Option<&str>,
+    close: Close,
     dictation: &str,
     now: i64,
 ) -> Result<Outcome> {
     let mut outcome = Outcome::default();
     let spoken = settings.spoken_languages.clone();
+    let custom_words = settings.custom_words.clone();
     let language = learned_language(language, original, &spoken);
     outcome.language = language.clone();
+    let kind = Source::parse(source).ok_or_else(|| anyhow!("unknown source {source:?}"))?;
     let ctx = LearnContext {
         spoken: &spoken,
         language: Some(language.as_str()).filter(|code| !code.is_empty()),
+        custom_words: &custom_words,
+        source: kind,
+        close: match kind {
+            Source::History => Close::Saved,
+            _ => close,
+        },
     };
 
     // A rule's output changed back to what was heard is evidence against
@@ -474,9 +491,10 @@ pub(crate) fn observe_edit_as(
 
     count(conn, now, &format!("judged_{source}"), 1)?;
     let mut pairs = Vec::new();
-    for trace in explain_edit(original, corrected, &ctx) {
-        match trace.pair {
-            Some(pair) => pairs.push(pair),
+    outcome.traces = explain_edit(original, corrected, &ctx);
+    for trace in &outcome.traces {
+        match &trace.pair {
+            Some(pair) => pairs.push(pair.clone()),
             None => {
                 // Pure insertions and deletions are edits, not corrections:
                 // no drop to count.
@@ -822,6 +840,7 @@ pub(crate) fn carry_over_old_rows(conn: &Connection, spoken: &[String], now: i64
                 let ctx = LearnContext {
                     spoken,
                     language: Some(language.as_str()).filter(|code| !code.is_empty()),
+                    ..Default::default()
                 };
                 match classify_pair(wrong, right, &ctx) {
                     Some(pair) if pair.verdict != Verdict::TermOnly => {
@@ -1270,9 +1289,19 @@ impl DictionaryManager {
         corrected: &str,
         source: &str,
         language: Option<&str>,
+        close: Close,
     ) -> Result<LearnReport> {
         self.mutate(|conn, settings| {
-            observe_edit(conn, settings, original, corrected, source, language, now())
+            observe_edit(
+                conn,
+                settings,
+                original,
+                corrected,
+                source,
+                language,
+                close,
+                now(),
+            )
         })
     }
 
@@ -1357,6 +1386,7 @@ mod tests {
             corrected,
             source,
             Some("en"),
+            Close::NextDictation,
             1_000,
         )
         .unwrap()
@@ -1854,7 +1884,14 @@ mod tests {
                 let corrected = format!("{corrected} {sighting}");
                 let language = (!language.is_empty()).then_some(language);
                 let out = observe_edit(
-                    &conn, &mut s, &original, &corrected, source, language, 1_000,
+                    &conn,
+                    &mut s,
+                    &original,
+                    &corrected,
+                    source,
+                    language,
+                    Close::NextDictation,
+                    1_000,
                 )
                 .unwrap();
                 notices.extend(out.notices);
@@ -1887,15 +1924,15 @@ mod tests {
         assert_eq!(katapult.len(), 1);
         assert!(!katapult[0].match_case);
 
-        // The other 3 wait: Pereira and Omarchy for a second sighting (both
-        // already in the bias list), Cerritos for an answer.
+        // Pereira and Omarchy wait for a second sighting (both already in
+        // the bias list). Capture drops Cerritos: only its first letter's
+        // case changed, so the fix is an ordinary word.
         assert!(!applies("Pereda", "Pereira") && term("Pereira"));
         assert!(!applies("Omar key", "Omarchy") && term("Omarchy"));
         assert!(!applies("cerritos", "Cerritos"));
-        let cerritos = get_by_keys(&conn, "cerritos", "Cerritos").unwrap().unwrap();
-        assert!(notices
-            .iter()
-            .any(|n| n.entry.id == cerritos.id && n.kind == Ask));
+        assert!(get_by_keys(&conn, "cerritos", "Cerritos")
+            .unwrap()
+            .is_none());
 
         // No junk rule is active: every rule in settings is one of the
         // accepted ones, and the two junk pairs seen twice never activate.
@@ -1910,8 +1947,9 @@ mod tests {
         assert!(!applies("Nice", "ice"));
         assert_eq!(s.word_replacements.len(), 5);
 
-        // Of the 23 rows the user did not accept, 17 never become a pair or a
-        // word; 3 wait silently and 3 ask.
+        // Of the 23 rows the user did not accept, 22 never become a pair or a
+        // word: capture drops every ordinary-word target. Only Matthias, a
+        // name over a real name, waits.
         let proposed: Vec<String> = {
             let mut stmt = conn
                 .prepare("SELECT from_text FROM learning WHERE state = 'proposed'")
@@ -1921,17 +1959,13 @@ mod tests {
                 .collect::<rusqlite::Result<_>>()
                 .unwrap()
         };
-        for from in [
-            "Matthias",
-            "control",
-            "dueños slash socios",
-            "Work OS",
-            "marathon",
-            "neon",
-        ] {
-            assert!(proposed.iter().any(|p| p == from), "{from}: {proposed:?}");
-        }
-        // Plus Pereda, Omar key, and cerritos: the accepted rows that wait.
-        assert_eq!(proposed.len(), 9, "{proposed:?}");
+        let mut proposed_sorted = proposed.clone();
+        proposed_sorted.sort();
+        assert_eq!(
+            proposed_sorted,
+            ["Matthias", "Omar key", "Pereda"],
+            "{proposed:?}"
+        );
+        let _ = notices;
     }
 }

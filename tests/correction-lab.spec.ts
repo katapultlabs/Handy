@@ -42,6 +42,7 @@ test("observe, read the gate trail, undo, and try a sentence", async ({
     source: "history",
     dictationId: "lab-1",
     language: "en",
+    close: null,
   });
   const pair = page.getByTestId("bench-pair");
   await expect(pair).toContainText("catapult → Katapult");

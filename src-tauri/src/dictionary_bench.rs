@@ -10,7 +10,7 @@
 //! notice or event. Only the debug-mode Correction lab card calls it.
 
 use crate::correction_notices::{CorrectionNoticeKind, NoticeRequest};
-use crate::dictionary::{explain_edit, LearnContext, LearnedPair, RunTrace, Verdict};
+use crate::dictionary::{Close, LearnedPair, RunTrace, Verdict};
 use crate::dictionary_capture::{replay, Replay, ReplayClose};
 use crate::dictionary_store::{
     confirm, dictation_id, get_by_id, get_by_keys, list_rows, observe_edit_as, reject,
@@ -256,10 +256,14 @@ impl Sandbox {
         source: &str,
         dictation: Option<&str>,
         language: Option<&str>,
+        close: Close,
     ) -> Result<BenchReport> {
-        self.observe_with(original, corrected, source, dictation, language, None)
+        self.observe_with(
+            original, corrected, source, dictation, language, close, None,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn observe_with(
         &mut self,
         original: &str,
@@ -267,6 +271,7 @@ impl Sandbox {
         source: &str,
         dictation: Option<&str>,
         language: Option<&str>,
+        close: Close,
         capture: Option<BenchCapture>,
     ) -> Result<BenchReport> {
         if !matches!(source, "history" | "capture" | "fuzzy") {
@@ -283,16 +288,15 @@ impl Sandbox {
         }
 
         let (outcome, pairs, before) = self.mutate(|conn, settings, now| {
-            let spoken = settings.spoken_languages.clone();
             let words_before = settings.custom_words.clone();
             let outcome = observe_edit_as(
-                conn, settings, original, corrected, source, language, &dictation, now,
+                conn, settings, original, corrected, source, language, close, &dictation, now,
             )?;
-            let ctx = LearnContext {
-                spoken: &spoken,
-                language: Some(outcome.language.as_str()).filter(|code| !code.is_empty()),
-            };
-            let pairs = explain_edit(original, corrected, &ctx)
+            // The traces the learner itself recorded, so the lab shows
+            // exactly what it decided.
+            let pairs = outcome
+                .traces
+                .clone()
                 .into_iter()
                 .map(|trace| fate(conn, settings, &words_before, &outcome, source, trace))
                 .collect::<Result<Vec<_>>>()?;
@@ -365,6 +369,7 @@ impl Sandbox {
             steps,
             learned,
             outcome,
+            close: read,
         } = replay(pasted, snapshots, close);
         let capture = BenchCapture {
             steps: steps
@@ -384,6 +389,7 @@ impl Sandbox {
                 "capture",
                 dictation,
                 language,
+                read,
                 Some(capture),
             ),
             None => {
@@ -529,6 +535,7 @@ fn fate(
         verdict,
         match_case,
         namey,
+        ..
     } = &pair;
     out.from = Some(from.clone());
     out.to = Some(to.clone());
@@ -602,6 +609,17 @@ impl BenchState {
     }
 }
 
+/// How a directly observed edit was read: only "next_dictation" is final.
+pub fn parse_read(close: Option<&str>) -> Result<Close> {
+    match close {
+        None => Ok(Close::Unknown),
+        Some(close) => Ok(match parse_close(close)? {
+            ReplayClose::NextDictation => Close::NextDictation,
+            _ => Close::Unknown,
+        }),
+    }
+}
+
 /// Parses a capture close reason.
 pub fn parse_close(close: &str) -> Result<ReplayClose> {
     match close {
@@ -649,6 +667,7 @@ mod tests {
                     "capture",
                     Some("d1"),
                     Some("en"),
+                    Close::NextDictation,
                 )
                 .unwrap();
             let second = sandbox
@@ -658,6 +677,7 @@ mod tests {
                     "capture",
                     Some("d2"),
                     Some("en"),
+                    Close::NextDictation,
                 )
                 .unwrap();
             (first, second, sandbox.snapshot().unwrap())
@@ -675,6 +695,7 @@ mod tests {
                 "capture",
                 Some("d1"),
                 Some("en"),
+                Close::NextDictation,
             )
             .unwrap();
         let p = pair(&first, "catapult");
@@ -696,6 +717,7 @@ mod tests {
                 "capture",
                 Some("d1"),
                 Some("en"),
+                Close::NextDictation,
             )
             .unwrap();
         assert_eq!(pair(&again, "catapult").state, "proposed");
@@ -707,6 +729,7 @@ mod tests {
                 "capture",
                 Some("d2"),
                 Some("en"),
+                Close::NextDictation,
             )
             .unwrap();
         let p = pair(&second, "catapult");
@@ -727,7 +750,14 @@ mod tests {
     fn a_truncation_is_dropped_at_its_gate() {
         let mut sandbox = Sandbox::new(None).unwrap();
         let report = sandbox
-            .observe("Something broke", "omething broke", "history", None, None)
+            .observe(
+                "Something broke",
+                "omething broke",
+                "history",
+                None,
+                None,
+                Close::NextDictation,
+            )
             .unwrap();
         assert_eq!(report.pairs.len(), 1);
         let p = &report.pairs[0];
@@ -747,6 +777,7 @@ mod tests {
                 "history",
                 None,
                 None,
+                Close::NextDictation,
             )
             .unwrap();
         assert_eq!(report.pairs.len(), 1);
@@ -764,6 +795,7 @@ mod tests {
                 "history",
                 None,
                 Some("en"),
+                Close::NextDictation,
             )
             .unwrap();
         let p = pair(&report, "con");
@@ -786,7 +818,14 @@ mod tests {
     fn undo_takes_the_rule_back() {
         let mut sandbox = Sandbox::new(None).unwrap();
         let report = sandbox
-            .observe("we use Catapult", "we use Katapult", "history", None, None)
+            .observe(
+                "we use Catapult",
+                "we use Katapult",
+                "history",
+                None,
+                None,
+                Close::NextDictation,
+            )
             .unwrap();
         let p = pair(&report, "Catapult");
         assert_eq!(p.state, "active");
@@ -834,6 +873,7 @@ mod tests {
             "we use Katapult",
             "history",
             Some("en"),
+            Close::Saved,
             1,
         )
         .unwrap();
@@ -849,10 +889,18 @@ mod tests {
                 "history",
                 None,
                 None,
+                Close::NextDictation,
             )
             .unwrap();
         sandbox
-            .observe("we use Katapult", "we use Catapult", "history", None, None)
+            .observe(
+                "we use Katapult",
+                "we use Catapult",
+                "history",
+                None,
+                None,
+                Close::NextDictation,
+            )
             .unwrap();
         for p in &report.pairs {
             if let Some(id) = p.entry_id {
@@ -885,7 +933,14 @@ mod tests {
         settings.experimental_enabled = false;
         let mut sandbox = Sandbox::new(Some(&settings)).unwrap();
         let report = sandbox
-            .observe("we use Catapult", "we use Katapult", "history", None, None)
+            .observe(
+                "we use Catapult",
+                "we use Katapult",
+                "history",
+                None,
+                None,
+                Close::NextDictation,
+            )
             .unwrap();
         assert!(report.learning_off);
         assert!(report.pairs.is_empty());

@@ -412,6 +412,9 @@ pub(crate) struct Replay {
     pub learned: Option<String>,
     /// "learned", "nothing_waiting", or "dropped".
     pub outcome: &'static str,
+    /// How the learned text was read: final only when the next dictation
+    /// closed the anchor.
+    pub close: crate::dictionary::Close,
 }
 
 /// Replays one anchor with no Accessibility: `pasted` was pasted at the start
@@ -424,22 +427,26 @@ pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> 
     let mut now = start;
     let mut state = CaptureTemporalState::new(start, true);
     let mut steps = Vec::new();
-    fn finish(steps: Vec<ReplayStep>, action: Option<TemporalAction>) -> Replay {
+    use crate::dictionary::Close;
+    fn finish(steps: Vec<ReplayStep>, action: Option<TemporalAction>, close: Close) -> Replay {
         match action {
             Some(TemporalAction::Learn(text)) => Replay {
                 steps,
                 learned: Some(text),
                 outcome: "learned",
+                close,
             },
             Some(TemporalAction::Drop) => Replay {
                 steps,
                 learned: None,
                 outcome: "dropped",
+                close: Close::Unknown,
             },
             _ => Replay {
                 steps,
                 learned: None,
                 outcome: "nothing_waiting",
+                close: Close::Unknown,
             },
         }
     }
@@ -473,7 +480,7 @@ pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> 
             action,
             Some(TemporalAction::Learn(_)) | Some(TemporalAction::Drop)
         ) {
-            return finish(steps, action);
+            return finish(steps, action, Close::Unknown);
         }
         // The next edit step comes before the idle window ends.
         now += Duration::from_millis(FOCUS_CHECK_MS / 2);
@@ -485,11 +492,17 @@ pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> 
             if let Some(last) = snapshots.last() {
                 let action = observe(&mut state, now, last, &mut steps);
                 if action.is_some() {
-                    return finish(steps, action);
+                    return finish(steps, action, Close::Unknown);
                 }
             }
             let action = state.close();
-            finish(steps, action)
+            // Only the next dictation makes the waiting edit final; focus
+            // leaving the field may be a pause to look something up.
+            let close = match close {
+                ReplayClose::NextDictation => Close::NextDictation,
+                _ => Close::Unknown,
+            };
+            finish(steps, action, close)
         }
         ReplayClose::Idle => {
             // Focus stays; check it each time it is due until the idle window
@@ -503,12 +516,12 @@ pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> 
                 match state.due_action(now) {
                     Some(TemporalAction::CheckFocus) => state.focus_unchanged(now),
                     Some(action @ (TemporalAction::Learn(_) | TemporalAction::Drop)) => {
-                        return finish(steps, Some(action));
+                        return finish(steps, Some(action), Close::Unknown);
                     }
                     _ => {}
                 }
             }
-            finish(steps, None)
+            finish(steps, None, Close::Unknown)
         }
     }
 }
@@ -581,6 +594,7 @@ impl CaptureManager {
 #[cfg(target_os = "macos")]
 mod macos_impl {
     use super::*;
+    use crate::dictionary::Close;
     use accessibility_sys::{
         kAXErrorSuccess, kAXValueChangedNotification, AXError, AXObserverAddNotification,
         AXObserverCreate, AXObserverGetRunLoopSource, AXObserverRef, AXObserverRemoveNotification,
@@ -786,7 +800,7 @@ mod macos_impl {
             }
 
             if let Some(action) = a.temporal.due_action(now) {
-                apply_temporal_action(&app, action, &mut anchor);
+                apply_temporal_action(&app, action, &mut anchor, Close::Unknown);
                 continue;
             }
 
@@ -843,7 +857,7 @@ mod macos_impl {
                     let _ = ack.send(());
                 }
             }
-            Msg::Check => close_anchor(app, anchor),
+            Msg::Check => close_anchor(app, anchor, Close::NextDictation),
             Msg::Cancel => {
                 if let Some(a) = anchor.as_mut() {
                     debug!("capture: anchor cancelled (paste failed)");
@@ -1094,13 +1108,15 @@ mod macos_impl {
     /// The next dictation started, or focus left the field: read the field
     /// once more, then learn the edit that waits, if any. Synchronous on the
     /// AX thread.
-    fn close_anchor(app: &AppHandle, anchor: &mut Option<Anchor>) {
+    /// `close` says how final the waiting edit is: the next dictation makes
+    /// it final, focus leaving the field does not.
+    fn close_anchor(app: &AppHandle, anchor: &mut Option<Anchor>, close: Close) {
         if anchor.is_none() {
             return;
         }
-        apply_temporal_action(app, TemporalAction::Read, anchor);
+        apply_temporal_action(app, TemporalAction::Read, anchor, Close::Unknown);
         if let Some(action) = anchor.as_mut().and_then(|a| a.temporal.close()) {
-            apply_temporal_action(app, action, anchor);
+            apply_temporal_action(app, action, anchor, close);
         }
     }
 
@@ -1116,7 +1132,13 @@ mod macos_impl {
         }
     }
 
-    fn apply_temporal_action(app: &AppHandle, action: TemporalAction, anchor: &mut Option<Anchor>) {
+    /// `close` is how a `Learn` action's text was read.
+    fn apply_temporal_action(
+        app: &AppHandle,
+        action: TemporalAction,
+        anchor: &mut Option<Anchor>,
+        close: Close,
+    ) {
         match action {
             TemporalAction::CheckFocus => {
                 let Some(a) = anchor.as_mut() else {
@@ -1124,7 +1146,7 @@ mod macos_impl {
                 };
                 if frontmost_pid().is_some_and(|pid| pid != a.pid) || !still_focused(a) {
                     debug!("capture: focus left the field; closing anchor");
-                    close_anchor(app, anchor);
+                    close_anchor(app, anchor, Close::Unknown);
                 } else {
                     a.temporal.focus_unchanged(Instant::now());
                 }
@@ -1137,7 +1159,7 @@ mod macos_impl {
                 let observation = observe_anchor(a);
                 let action = a.temporal.observed(Instant::now(), observation, confirming);
                 if let Some(action) = action {
-                    apply_temporal_action(app, action, anchor);
+                    apply_temporal_action(app, action, anchor, Close::Unknown);
                 }
             }
             TemporalAction::Learn(corrected) => {
@@ -1149,6 +1171,7 @@ mod macos_impl {
                     a.pasted.trim_end(),
                     corrected.trim(),
                     a.language.as_deref(),
+                    close,
                 ) {
                     StoreOutcome::NoPairs => {
                         // A rewrite or incomplete correction can pass AX
@@ -1180,6 +1203,7 @@ mod macos_impl {
         original: &str,
         corrected: &str,
         language: Option<&str>,
+        close: Close,
     ) -> StoreOutcome {
         let settings = crate::settings::get_settings(app);
         // Authoritative runtime gate: the user may have turned the feature (or
@@ -1193,7 +1217,8 @@ mod macos_impl {
             warn!("capture: dictionary store not ready; discarding");
             return StoreOutcome::Done;
         };
-        let report = match manager.learn_from_edit(original, corrected, "capture", language) {
+        let report = match manager.learn_from_edit(original, corrected, "capture", language, close)
+        {
             Ok(report) => report,
             Err(err) => {
                 warn!("capture: could not store learned pairs: {err}");

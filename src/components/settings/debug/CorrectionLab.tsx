@@ -434,6 +434,8 @@ export const CorrectionLab: React.FC = () => {
           source,
           nextDictationId(),
           language.trim() || null,
+          // A capture is read as the anchor closes; History is always final.
+          source === "capture" ? close : null,
         ),
       );
       setReport(result);

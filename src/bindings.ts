@@ -440,11 +440,13 @@ async benchReset(seedFromSettings: boolean) : Promise<Result<BenchSnapshot, stri
 },
 /**
  * Learns from one edit in the sandbox and explains every step.
- * `source` is "history", "capture", or "fuzzy".
+ * `source` is "history", "capture", or "fuzzy". `close` is how a capture
+ * was read: "next_dictation" is final; "focus_change", "idle", or none
+ * may be mid-edit. A History edit is always final.
  */
-async benchObserve(original: string, corrected: string, source: string, dictationId: string | null, language: string | null) : Promise<Result<BenchReport, string>> {
+async benchObserve(original: string, corrected: string, source: string, dictationId: string | null, language: string | null, close: string | null) : Promise<Result<BenchReport, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_observe", { original, corrected, source, dictationId, language }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_observe", { original, corrected, source, dictationId, language, close }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
