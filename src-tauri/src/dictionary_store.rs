@@ -596,7 +596,10 @@ fn demote_reverted(
         set_state(conn, row.id, "proposed", false, now)?;
         let row = require(conn, row.id)?;
         info!("dictionary: a learned rule was put back by the person; it waits for an answer");
-        outcome.notices.push(NoticeRequest::ask(row, None));
+        outcome.notices.push(NoticeRequest::ask(row.clone(), None));
+        // Reported as known, so History offers to approve it again and
+        // capture closes the anchor.
+        outcome.report.known.push(row);
     }
     Ok(reverted)
 }
@@ -1206,6 +1209,7 @@ mod tests {
         );
         assert!(rule(&s, "Catapult").is_none(), "demoted out of settings");
         assert_eq!(kinds(&out), vec![Ask]);
+        assert_eq!(out.report.known.len(), 1, "capture closes its anchor");
         let row = get_by_keys(&conn, "Catapult", "Katapult").unwrap().unwrap();
         assert_eq!(row.state, "proposed");
         assert!(

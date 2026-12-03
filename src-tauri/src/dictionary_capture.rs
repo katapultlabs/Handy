@@ -13,9 +13,11 @@
 //!   window, then feed only the aligned text through the same conservative
 //!   learning classifier as History edits.
 //! - **Triggers**: `AXValueChanged` notifications on the anchored element,
-//!   debounced on the AX thread. Applications that do not expose that
-//!   notification get an anchor-scoped bounded fallback check. The next
-//!   dictation also finalizes the current anchor. Anchors expire after 180 s.
+//!   debounced on the AX thread, read the edit. Applications that do not
+//!   expose that notification get an anchor-scoped bounded fallback check.
+//! - **Learning** waits for the anchor to close: the next dictation, focus
+//!   leaving the field, the field being cleared, or 5 s without a change.
+//!   A pause mid-edit is never learned. Anchors expire after 180 s.
 //!
 //! Every AX call happens on the dedicated thread with per-element messaging
 //! timeouts. An unresponsive target application can never stall dictation.
@@ -46,9 +48,12 @@ const ANCHOR_TTL_SECS: u64 = 180;
 /// Wait for a burst of AX value notifications to settle before reading. The
 /// observer callback itself never reads field text.
 const EDIT_DEBOUNCE_MS: u64 = 400;
-/// A safely aligned edit gets one short confirmation period. This prevents a
-/// pause in the middle of a multi-step edit from being learned immediately.
-const CANDIDATE_CONFIRM_MS: u64 = 200;
+/// A safely aligned edit is learned only when the anchor closes. Without a
+/// next dictation or a focus change, 5 s with no change close it: a pause in
+/// a multi-step edit is shorter, and the edit is the person's final answer.
+const IDLE_CLOSE_MS: u64 = 5_000;
+/// While an edit waits, check this often whether focus left the field.
+const FOCUS_CHECK_MS: u64 = 500;
 /// Only applications without AX value notifications use this active-anchor
 /// fallback. It stops with the anchor and never runs while capture is idle.
 const FALLBACK_CHECK_MS: u64 = 750;
@@ -83,6 +88,8 @@ enum SettledObservation {
 enum TemporalAction {
     Read,
     ConfirmRead,
+    /// See whether focus is still on the anchored field.
+    CheckFocus,
     Learn(String),
     Drop,
 }
@@ -94,6 +101,7 @@ struct CaptureTemporalState {
     observer_supported: bool,
     next_read: Option<std::time::Instant>,
     confirm_at: Option<std::time::Instant>,
+    focus_check_at: Option<std::time::Instant>,
     last_safe_edit: Option<String>,
 }
 
@@ -104,6 +112,7 @@ impl CaptureTemporalState {
             next_read: (!observer_supported)
                 .then_some(now + std::time::Duration::from_millis(FALLBACK_CHECK_MS)),
             confirm_at: None,
+            focus_check_at: None,
             last_safe_edit: None,
         }
     }
@@ -120,7 +129,7 @@ impl CaptureTemporalState {
     }
 
     fn next_deadline(&self) -> Option<std::time::Instant> {
-        [self.next_read, self.confirm_at]
+        [self.next_read, self.confirm_at, self.focus_check_at]
             .into_iter()
             .flatten()
             .min()
@@ -144,7 +153,21 @@ impl CaptureTemporalState {
                 .as_ref()
                 .map(|_| TemporalAction::ConfirmRead);
         }
+        if self.focus_check_at.is_some_and(|deadline| deadline <= now) {
+            self.focus_check_at = None;
+            return self
+                .last_safe_edit
+                .as_ref()
+                .map(|_| TemporalAction::CheckFocus);
+        }
         None
+    }
+
+    /// Focus is still on the field: check again later while an edit waits.
+    fn focus_unchanged(&mut self, now: std::time::Instant) {
+        if self.last_safe_edit.is_some() {
+            self.focus_check_at = Some(now + std::time::Duration::from_millis(FOCUS_CHECK_MS));
+        }
     }
 
     fn observed(
@@ -162,24 +185,30 @@ impl CaptureTemporalState {
                 // paste notification. Do not retain an older candidate.
                 self.last_safe_edit = None;
                 self.confirm_at = None;
+                self.focus_check_at = None;
                 None
             }
             SettledObservation::Edited(corrected) => {
-                if confirming
-                    && self
-                        .last_safe_edit
-                        .as_deref()
-                        .is_some_and(|candidate| candidate == corrected.as_str())
-                {
+                let same = self
+                    .last_safe_edit
+                    .as_deref()
+                    .is_some_and(|candidate| candidate == corrected.as_str());
+                if same && confirming {
                     self.last_safe_edit = None;
                     self.confirm_at = None;
+                    self.focus_check_at = None;
                     return Some(TemporalAction::Learn(corrected));
                 }
+                if same && self.confirm_at.is_some() {
+                    // A fallback re-read of the same value is no new edit:
+                    // the idle window keeps running.
+                    return None;
+                }
                 // A different safely aligned value means editing continued.
-                // Replace the candidate and restart its confirmation window.
+                // Replace the candidate and restart its idle window.
                 self.last_safe_edit = Some(corrected);
-                self.confirm_at =
-                    Some(now + std::time::Duration::from_millis(CANDIDATE_CONFIRM_MS));
+                self.confirm_at = Some(now + std::time::Duration::from_millis(IDLE_CLOSE_MS));
+                self.focus_check_at = Some(now + std::time::Duration::from_millis(FOCUS_CHECK_MS));
                 None
             }
             SettledObservation::Cleared => self
@@ -201,11 +230,21 @@ impl CaptureTemporalState {
     fn learning_rejected(&mut self) {
         self.last_safe_edit = None;
         self.confirm_at = None;
+        self.focus_check_at = None;
+    }
+
+    /// The anchor closes now (next dictation, focus left): the waiting edit,
+    /// if any, is final.
+    fn close(&mut self) -> Option<TemporalAction> {
+        self.confirm_at = None;
+        self.focus_check_at = None;
+        self.last_safe_edit.take().map(TemporalAction::Learn)
     }
 
     fn cancel(&mut self) {
         self.next_read = None;
         self.confirm_at = None;
+        self.focus_check_at = None;
         self.last_safe_edit = None;
     }
 }
@@ -310,7 +349,7 @@ fn align_captured_edit(pasted: &str, window: &str, expected_start_u16: usize) ->
             let mark = (from..limit)
                 .take_while(|&index| tail[index] != '\n')
                 .find(|&index| {
-                    tail[index] == last && tail.get(index + 1).map_or(true, |c| c.is_whitespace())
+                    tail[index] == last && tail.get(index + 1).is_none_or(|c| c.is_whitespace())
                 })?;
             mark + 1
         }
@@ -535,6 +574,8 @@ mod macos_impl {
         // Drop the observer before the element whose raw reference it uses.
         observer: Option<ValueObserver>,
         element: Retained,
+        /// The process that owns `element`.
+        pid: i32,
         /// Caret position (UTF-16 units) just before the paste keystroke.
         caret: usize,
         pasted: String,
@@ -652,20 +693,7 @@ mod macos_impl {
                     let _ = ack.send(());
                 }
             }
-            Msg::Check => {
-                if anchor.is_some() {
-                    apply_temporal_action(app, TemporalAction::Read, anchor);
-                    // A next-dictation boundary may arrive while a safe edit
-                    // is awaiting confirmation. Finalize it synchronously on
-                    // the AX thread after the current value has been read.
-                    if let Some(a) = anchor.as_mut() {
-                        if let Some(corrected) = a.temporal.last_safe_edit.take() {
-                            a.temporal.confirm_at = None;
-                            apply_temporal_action(app, TemporalAction::Learn(corrected), anchor);
-                        }
-                    }
-                }
-            }
+            Msg::Check => close_anchor(app, anchor),
             Msg::Cancel => {
                 if let Some(a) = anchor.as_mut() {
                     debug!("capture: anchor cancelled (paste failed)");
@@ -869,6 +897,7 @@ mod macos_impl {
         Some(Anchor {
             observer,
             element,
+            pid,
             caret: range.location as usize,
             pasted,
             pasted_u16,
@@ -923,8 +952,44 @@ mod macos_impl {
         }
     }
 
+    /// The next dictation started, or focus left the field: read the field
+    /// once more, then learn the edit that waits, if any. Synchronous on the
+    /// AX thread.
+    fn close_anchor(app: &AppHandle, anchor: &mut Option<Anchor>) {
+        if anchor.is_none() {
+            return;
+        }
+        apply_temporal_action(app, TemporalAction::Read, anchor);
+        if let Some(action) = anchor.as_mut().and_then(|a| a.temporal.close()) {
+            apply_temporal_action(app, action, anchor);
+        }
+    }
+
+    /// True while the anchored element still has keyboard focus. Unknown
+    /// (the app does not answer) counts as still focused.
+    fn still_focused(a: &Anchor) -> bool {
+        extern "C" {
+            fn CFEqual(cf1: CFTypeRef, cf2: CFTypeRef) -> u8;
+        }
+        match focused_in_application(a.pid) {
+            Some((element, _)) => unsafe { CFEqual(element.0, a.element.0) != 0 },
+            None => frontmost_pid().is_none_or(|pid| pid == a.pid),
+        }
+    }
+
     fn apply_temporal_action(app: &AppHandle, action: TemporalAction, anchor: &mut Option<Anchor>) {
         match action {
+            TemporalAction::CheckFocus => {
+                let Some(a) = anchor.as_mut() else {
+                    return;
+                };
+                if frontmost_pid().is_some_and(|pid| pid != a.pid) || !still_focused(a) {
+                    debug!("capture: focus left the field; closing anchor");
+                    close_anchor(app, anchor);
+                } else {
+                    a.temporal.focus_unchanged(Instant::now());
+                }
+            }
             read_action @ (TemporalAction::Read | TemporalAction::ConfirmRead) => {
                 let confirming = matches!(read_action, TemporalAction::ConfirmRead);
                 let Some(a) = anchor.as_mut() else {
@@ -1198,48 +1263,109 @@ mod tests {
         assert_eq!(state.last_safe_edit, None);
     }
 
+    fn ms(start: std::time::Instant, ms: u64) -> std::time::Instant {
+        start + std::time::Duration::from_millis(ms)
+    }
+
     #[test]
-    fn unproven_fallback_rereads_and_restarts_when_edit_changed() {
+    fn a_settled_edit_waits_for_five_idle_seconds() {
         let start = std::time::Instant::now();
-        let mut state = CaptureTemporalState::new(start, false);
-        let first_read = start + std::time::Duration::from_millis(FALLBACK_CHECK_MS);
-        assert_eq!(state.due_action(first_read), Some(TemporalAction::Read));
+        let mut state = CaptureTemporalState::new(start, true);
+        state.value_changed(start);
+        let read = ms(start, EDIT_DEBOUNCE_MS);
+        assert_eq!(state.due_action(read), Some(TemporalAction::Read));
         assert_eq!(
-            state.observed(
-                first_read,
-                SettledObservation::Edited("Katapul".into()),
-                false,
-            ),
+            state.observed(read, SettledObservation::Edited("Katapult".into()), false),
             None
         );
-
-        let first_confirmation =
-            first_read + std::time::Duration::from_millis(CANDIDATE_CONFIRM_MS);
+        // Focus checks run while the edit waits; nothing is learned early.
+        let mut now = read;
+        while now < ms(read, IDLE_CLOSE_MS - FOCUS_CHECK_MS) {
+            now = ms(now, FOCUS_CHECK_MS);
+            assert_eq!(state.due_action(now), Some(TemporalAction::CheckFocus));
+            state.focus_unchanged(now);
+        }
         assert_eq!(
-            state.due_action(first_confirmation),
-            Some(TemporalAction::ConfirmRead)
+            state.due_action(ms(read, IDLE_CLOSE_MS)),
+            Some(TemporalAction::Learn("Katapult".into()))
         );
+        assert_eq!(state.last_safe_edit, None);
+    }
+
+    #[test]
+    fn typing_again_restarts_the_idle_window() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true);
+        state.observed(start, SettledObservation::Edited("Kata".into()), false);
+        let later = ms(start, 3_000);
+        state.value_changed(later);
+        let read = ms(later, EDIT_DEBOUNCE_MS);
+        assert_eq!(state.due_action(read), Some(TemporalAction::Read));
+        state.observed(read, SettledObservation::Edited("Katapult".into()), false);
+        assert_eq!(state.confirm_at, Some(ms(read, IDLE_CLOSE_MS)));
+    }
+
+    #[test]
+    fn closing_the_anchor_learns_the_waiting_edit_at_once() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, true);
+        state.observed(start, SettledObservation::Edited("Katapult".into()), false);
+        assert_eq!(
+            state.close(),
+            Some(TemporalAction::Learn("Katapult".into()))
+        );
+        assert_eq!(state.next_deadline(), None);
+        assert_eq!(state.close(), None, "nothing waits after a close");
+    }
+
+    #[test]
+    fn unproven_fallback_rereads_do_not_restart_the_idle_window() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, false);
+        let first_read = ms(start, FALLBACK_CHECK_MS);
+        assert_eq!(state.due_action(first_read), Some(TemporalAction::Read));
+        state.observed(
+            first_read,
+            SettledObservation::Edited("Katapult".into()),
+            false,
+        );
+        let close_at = ms(first_read, IDLE_CLOSE_MS);
+        // Fallback reads keep coming; the same value keeps the deadline.
+        loop {
+            let next = state.next_deadline().unwrap();
+            if next >= close_at {
+                break;
+            }
+            let now = next;
+            match state.due_action(now) {
+                Some(TemporalAction::Read) => {
+                    state.observed(now, SettledObservation::Edited("Katapult".into()), false);
+                }
+                Some(TemporalAction::CheckFocus) => state.focus_unchanged(now),
+                other => panic!("unexpected {other:?}"),
+            }
+            assert_eq!(state.confirm_at, Some(close_at));
+        }
+        // Without an event stream, the value is read once more before learning.
+        let mut action = state.due_action(close_at);
+        while action == Some(TemporalAction::Read) || action == Some(TemporalAction::CheckFocus) {
+            if action == Some(TemporalAction::Read) {
+                state.observed(
+                    close_at,
+                    SettledObservation::Edited("Katapult".into()),
+                    false,
+                );
+            } else {
+                state.focus_unchanged(close_at);
+            }
+            action = state.due_action(close_at);
+        }
+        assert_eq!(action, Some(TemporalAction::ConfirmRead));
         assert_eq!(
             state.observed(
-                first_confirmation,
+                close_at,
                 SettledObservation::Edited("Katapult".into()),
-                true,
-            ),
-            None,
-            "a changed edit must restart confirmation instead of learning the stale span"
-        );
-
-        let second_confirmation =
-            first_confirmation + std::time::Duration::from_millis(CANDIDATE_CONFIRM_MS);
-        assert_eq!(
-            state.due_action(second_confirmation),
-            Some(TemporalAction::ConfirmRead)
-        );
-        assert_eq!(
-            state.observed(
-                second_confirmation,
-                SettledObservation::Edited("Katapult".into()),
-                true,
+                true
             ),
             Some(TemporalAction::Learn("Katapult".into()))
         );
@@ -1249,27 +1375,22 @@ mod tests {
     fn unproven_fallback_confirmation_cancels_when_edit_reverted() {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, false);
-        let first_read = start + std::time::Duration::from_millis(FALLBACK_CHECK_MS);
+        let first_read = ms(start, FALLBACK_CHECK_MS);
         assert_eq!(state.due_action(first_read), Some(TemporalAction::Read));
-        assert_eq!(
-            state.observed(
-                first_read,
-                SettledObservation::Edited("Katapul".into()),
-                false,
-            ),
-            None
+        state.observed(
+            first_read,
+            SettledObservation::Edited("Katapul".into()),
+            false,
         );
-        let confirmation = first_read + std::time::Duration::from_millis(CANDIDATE_CONFIRM_MS);
+        let next = ms(first_read, FALLBACK_CHECK_MS);
+        assert_eq!(state.due_action(next), Some(TemporalAction::Read));
         assert_eq!(
-            state.due_action(confirmation),
-            Some(TemporalAction::ConfirmRead)
-        );
-        assert_eq!(
-            state.observed(confirmation, SettledObservation::Unchanged, true),
+            state.observed(next, SettledObservation::Unchanged, false),
             None
         );
         assert_eq!(state.last_safe_edit, None);
         assert_eq!(state.confirm_at, None);
+        assert_eq!(state.focus_check_at, None);
     }
 
     #[test]
