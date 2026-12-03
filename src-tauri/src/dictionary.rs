@@ -8,6 +8,9 @@
 //! path and reuses the Unicode/casing primitives here. The test-only original
 //! matcher remains a reference for longest-first, literal, non-cascading output.
 
+use crate::audio_toolkit::replacements::capitalize_first;
+#[cfg(test)]
+use crate::audio_toolkit::replacements::{at_sentence_start, boundaries_ok, FoldedText};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -37,100 +40,8 @@ pub struct DictionaryEntry {
 // Tier 1 exact matcher
 // ---------------------------------------------------------------------------
 
-fn is_word_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-/// Case-insensitive haystack with a byte map back into the original text.
-pub(crate) struct FoldedText {
-    pub(crate) lower: String,
-    /// For every byte of `lower`, the byte offset in the original text of the
-    /// character it came from.
-    map: Vec<usize>,
-    orig_len: usize,
-}
-
-impl FoldedText {
-    pub(crate) fn new(text: &str) -> Self {
-        let mut lower = String::with_capacity(text.len());
-        let mut map = Vec::with_capacity(text.len());
-        for (oi, ch) in text.char_indices() {
-            for lch in ch.to_lowercase() {
-                let start = lower.len();
-                lower.push(lch);
-                for _ in start..lower.len() {
-                    map.push(oi);
-                }
-            }
-        }
-        Self {
-            lower,
-            map,
-            orig_len: text.len(),
-        }
-    }
-
-    /// Original byte offset of the character a `lower` byte belongs to.
-    pub(crate) fn orig_start(&self, lower_idx: usize) -> usize {
-        self.map[lower_idx]
-    }
-
-    /// Original byte offset just past the character the last `lower` byte of
-    /// a match belongs to.
-    pub(crate) fn orig_end(&self, lower_end: usize, text: &str) -> usize {
-        if lower_end >= self.map.len() {
-            return self.orig_len;
-        }
-        let start = self.map[lower_end - 1];
-        // Advance one char from `start` in the original text.
-        text[start..]
-            .chars()
-            .next()
-            .map(|c| start + c.len_utf8())
-            .unwrap_or(self.orig_len)
-    }
-}
-
-/// True when the match at `[start, end)` (original byte offsets) sits on word
-/// boundaries where the pattern requires them.
-pub(crate) fn boundaries_ok(text: &str, start: usize, end: usize, wrong: &str) -> bool {
-    let first_needs = wrong.chars().next().map(is_word_char).unwrap_or(false);
-    let last_needs = wrong.chars().last().map(is_word_char).unwrap_or(false);
-
-    if first_needs {
-        if let Some(prev) = text[..start].chars().next_back() {
-            if is_word_char(prev) {
-                return false;
-            }
-        }
-    }
-    if last_needs {
-        if let Some(next) = text[end..].chars().next() {
-            if is_word_char(next) {
-                return false;
-            }
-        }
-    }
-    true
-}
-
-/// True when `start` (original byte offset) is at a sentence start: the
-/// beginning of the text, or preceded (ignoring whitespace) by `.`, `!`, `?`,
-/// `…`, or a line break.
-pub(crate) fn at_sentence_start(text: &str, start: usize) -> bool {
-    for c in text[..start].chars().rev() {
-        if c == '\n' || c == '\r' {
-            // A line break starts a new sentence.
-            return true;
-        }
-        if c.is_whitespace() {
-            continue;
-        }
-        return matches!(c, '.' | '!' | '?' | '…');
-    }
-    // Only whitespace (or nothing) before the match.
-    true
-}
+// The fold, boundary, and sentence helpers live in
+// `audio_toolkit::replacements`, the exact tier that replaces this matcher.
 
 /// Classify a run's case pattern for `learn_pairs` and smart casing.
 #[derive(PartialEq, Debug, Clone, Copy)]
@@ -159,14 +70,6 @@ fn case_pattern(s: &str) -> CasePattern {
         CasePattern::FirstUpper
     } else {
         CasePattern::Mixed
-    }
-}
-
-fn capitalize_first(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
-        None => String::new(),
     }
 }
 

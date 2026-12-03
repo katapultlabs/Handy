@@ -120,13 +120,7 @@ fn learned_language(language: Option<&str>, original: &str, spoken: &[String]) -
 
 /// A language code as the Dictionary stores and compares it: the primary
 /// subtag, lowercase ("en-US" and "EN" are both "en").
-pub fn language_key(code: &str) -> String {
-    code.trim()
-        .split(['-', '_'])
-        .next()
-        .unwrap_or_default()
-        .to_lowercase()
-}
+pub use crate::audio_toolkit::replacements::language_key;
 
 fn case_mode_str(mode: CaseMode) -> &'static str {
     match mode {

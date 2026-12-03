@@ -2,11 +2,12 @@
 //!
 //! Automatic rules require nearby context; explicit rules apply everywhere.
 //! No database, phonetics, model calls, or pattern compilation run in `apply`.
-use crate::dictionary::{
-    at_sentence_start, boundaries_ok, render_replacement, DictionaryEntry, FoldedText,
+use crate::audio_toolkit::replacements::{
+    at_sentence_start, boundaries_ok, claim, scan, splice, Candidate, FoldedText,
+    MAX_TRANSCRIPT_BYTES,
 };
+use crate::dictionary::{render_replacement, DictionaryEntry};
 use aho_corasick::AhoCorasick;
-use std::collections::BTreeMap;
 
 pub struct DictionaryRule {
     pub entry: DictionaryEntry,
@@ -24,10 +25,6 @@ pub struct DictionaryMatcher {
     lengths: Vec<usize>,
 }
 
-// Bound pathological overlapping pattern sets. Skip the whole dictionary pass
-// rather than apply an incomplete set of corrections or stall a dictation.
-const MAX_MATCHES: usize = 16_384;
-const MAX_TRANSCRIPT_BYTES: usize = 128 * 1024;
 const CONTEXT_RADIUS: usize = 4;
 
 struct ContextToken {
@@ -124,70 +121,57 @@ impl DictionaryMatcher {
         let mut context = None;
         // Match the reference's non-overlapping scan for each individual
         // pattern, even when a raw match later fails its word boundaries.
-        let mut pattern_ends = vec![0; self.rules.len()];
-        for (match_count, found) in matcher.find_overlapping_iter(&folded.lower).enumerate() {
-            if match_count >= MAX_MATCHES {
-                return text.to_string();
-            }
-            let index = found.pattern().as_usize();
-            if found.start() < pattern_ends[index] {
-                continue;
-            }
-            pattern_ends[index] = found.end();
-            let rule = &self.rules[index];
-            if !rule.language.is_empty()
-                && language.as_ref().is_some_and(|code| *code != rule.language)
-            {
-                continue;
-            }
-            let start = folded.orig_start(found.start());
-            let end = folded.orig_end(found.end(), text);
-            if !boundaries_ok(text, start, end, &rule.entry.wrong) {
-                continue;
-            }
-            if !rule.context_words.is_empty() {
-                let tokens = context.get_or_insert_with(|| context_tokens(text));
-                if !context_matches(tokens, start, end, &rule.context_words) {
-                    continue;
+        let complete = scan(
+            matcher,
+            &folded.lower,
+            self.rules.len(),
+            true,
+            |index, s, e| {
+                let rule = &self.rules[index];
+                if !rule.language.is_empty()
+                    && language.as_ref().is_some_and(|code| *code != rule.language)
+                {
+                    return;
                 }
-            }
-            candidates.push((index, start, end));
+                let start = folded.orig_start(s);
+                let end = folded.orig_end(e, text);
+                if !boundaries_ok(text, start, end, &rule.entry.wrong) {
+                    return;
+                }
+                if !rule.context_words.is_empty() {
+                    let tokens = context.get_or_insert_with(|| context_tokens(text));
+                    if !context_matches(tokens, start, end, &rule.context_words) {
+                        return;
+                    }
+                }
+                // Longest pattern first, stable entry order for equal lengths.
+                candidates.push(Candidate {
+                    rank: (std::cmp::Reverse(self.lengths[index]), index),
+                    start,
+                    end,
+                    id: index,
+                });
+            },
+        );
+        if !complete {
+            return text.to_string();
         }
-        // Preserve the original longest-pattern-first semantics, including
-        // stable entry order for equal lengths. Never cascade replacements.
-        candidates.sort_unstable_by_key(|(index, start, _)| {
-            (std::cmp::Reverse(self.lengths[*index]), *index, *start)
-        });
-        let mut claims: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
-        for (index, start, end) in candidates {
-            if claims
-                .range(..end)
-                .next_back()
-                .is_some_and(|(_, (previous_end, _))| *previous_end > start)
-            {
-                continue;
-            }
-            claims.insert(start, (end, index));
-        }
-        let mut out = String::with_capacity(text.len());
-        let mut cursor = 0;
-        for (start, (end, index)) in claims {
-            out.push_str(&text[cursor..start]);
-            out.push_str(&render_replacement(
+        // Never cascade replacements.
+        let claims = claim(candidates);
+        splice(text, &claims, |index, start, end| {
+            render_replacement(
                 &text[start..end],
                 &self.rules[index].entry,
                 at_sentence_start(text, start),
-            ));
-            cursor = end;
-        }
-        out.push_str(&text[cursor..]);
-        out
+            )
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio_toolkit::replacements::MAX_MATCHES;
     use crate::dictionary::{apply_dictionary, CaseMode};
     use std::time::{Duration, Instant};
 

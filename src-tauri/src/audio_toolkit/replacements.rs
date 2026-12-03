@@ -1,0 +1,954 @@
+//! The exact tier of word correction: deterministic, word-bounded, one pass.
+//!
+//! Two kinds of match run together in [`Replacer::apply`]:
+//!
+//! - **Custom Words by fold.** A span of the text that equals a Custom Word
+//!   once case, accents, spaces, and punctuation are ignored is written in
+//!   the word's own spelling: "work os" → "WorkOS", "medellin" → "Medellín",
+//!   "uxui" / "ux ui" → "UX/UI". Nothing else matches: no edit distance, no
+//!   phonetics, so an ordinary word that only resembles a term is left alone.
+//! - **Word replacements.** "When you hear `from`, write `to`", whole words,
+//!   case-insensitive unless `match_case`. A trailing `s` after a match is
+//!   carried onto the replacement ("Catapults" → "Katapults"); a trailing
+//!   `'s` stays in the text as it is.
+//!
+//! On overlap a replacement beats a Custom Word (so "Maine → main" has the
+//! last word over a Custom Word "Maine"), then the longest match wins.
+//! Replaced text is never matched again. Nothing here reads a database or
+//! calls a model; build a [`Replacer`] once and reuse it.
+
+use aho_corasick::AhoCorasick;
+use std::collections::BTreeMap;
+use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
+
+// Bound pathological overlapping pattern sets. Skip the whole pass rather
+// than apply an incomplete set of corrections or stall a dictation.
+pub(crate) const MAX_MATCHES: usize = 16_384;
+pub(crate) const MAX_TRANSCRIPT_BYTES: usize = 128 * 1024;
+
+pub(crate) fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Primary language subtag, lowercase: "EN-us" → "en".
+pub fn language_key(code: &str) -> String {
+    code.trim()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
+/// Case-insensitive haystack with a byte map back into the original text.
+pub(crate) struct FoldedText {
+    pub(crate) lower: String,
+    /// For every byte of `lower`, the byte offset in the original text of the
+    /// character it came from.
+    map: Vec<usize>,
+    orig_len: usize,
+}
+
+impl FoldedText {
+    pub(crate) fn new(text: &str) -> Self {
+        let mut lower = String::with_capacity(text.len());
+        let mut map = Vec::with_capacity(text.len());
+        for (oi, ch) in text.char_indices() {
+            for lch in ch.to_lowercase() {
+                let start = lower.len();
+                lower.push(lch);
+                for _ in start..lower.len() {
+                    map.push(oi);
+                }
+            }
+        }
+        Self {
+            lower,
+            map,
+            orig_len: text.len(),
+        }
+    }
+
+    /// Original byte offset of the character a `lower` byte belongs to.
+    pub(crate) fn orig_start(&self, lower_idx: usize) -> usize {
+        self.map[lower_idx]
+    }
+
+    /// Original byte offset just past the character the last `lower` byte of
+    /// a match belongs to.
+    pub(crate) fn orig_end(&self, lower_end: usize, text: &str) -> usize {
+        if lower_end >= self.map.len() {
+            return self.orig_len;
+        }
+        let start = self.map[lower_end - 1];
+        // Advance one char from `start` in the original text.
+        text[start..]
+            .chars()
+            .next()
+            .map(|c| start + c.len_utf8())
+            .unwrap_or(self.orig_len)
+    }
+}
+
+fn start_boundary_ok(text: &str, start: usize, pattern: &str) -> bool {
+    !pattern.chars().next().is_some_and(is_word_char)
+        || !text[..start].chars().next_back().is_some_and(is_word_char)
+}
+
+fn end_boundary_ok(text: &str, end: usize, pattern: &str) -> bool {
+    !pattern.chars().last().is_some_and(is_word_char)
+        || !text[end..].chars().next().is_some_and(is_word_char)
+}
+
+/// True when the match at `[start, end)` (original byte offsets) sits on word
+/// boundaries where the pattern requires them.
+pub(crate) fn boundaries_ok(text: &str, start: usize, end: usize, pattern: &str) -> bool {
+    start_boundary_ok(text, start, pattern) && end_boundary_ok(text, end, pattern)
+}
+
+/// True when `start` (original byte offset) is at a sentence start: the
+/// beginning of the text, or preceded (ignoring whitespace) by `.`, `!`, `?`,
+/// `…`, or a line break.
+pub(crate) fn at_sentence_start(text: &str, start: usize) -> bool {
+    for c in text[..start].chars().rev() {
+        if c == '\n' || c == '\r' {
+            // A line break starts a new sentence.
+            return true;
+        }
+        if c.is_whitespace() {
+            continue;
+        }
+        return matches!(c, '.' | '!' | '?' | '…');
+    }
+    // Only whitespace (or nothing) before the match.
+    true
+}
+
+pub(crate) fn capitalize_first(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+/// `replacement` as written, except that an all-lowercase one gets a capital
+/// at a sentence start ("main" → "Main"). Anything carrying its own casing
+/// (iPhone, eBay, macOS) is inserted verbatim.
+fn sentence_cased(replacement: &str, sentence_start: bool) -> String {
+    if sentence_start && !replacement.chars().any(char::is_uppercase) {
+        capitalize_first(replacement)
+    } else {
+        replacement.to_string()
+    }
+}
+
+/// Runs `matcher` over `haystack`, reporting matches as `(pattern, start,
+/// end)`; overlaps are all reported and [`claim`] settles them. With
+/// `leftmost_per_pattern`, a pattern's match that overlaps its own previous
+/// raw match is skipped, as `str::match_indices` would. `false` when the
+/// match budget ran out, in which case the caller must skip the pass.
+pub(crate) fn scan(
+    matcher: &AhoCorasick,
+    haystack: &str,
+    patterns: usize,
+    leftmost_per_pattern: bool,
+    mut on_match: impl FnMut(usize, usize, usize),
+) -> bool {
+    let mut pattern_ends = vec![0; patterns];
+    for (count, found) in matcher.find_overlapping_iter(haystack).enumerate() {
+        if count >= MAX_MATCHES {
+            return false;
+        }
+        let index = found.pattern().as_usize();
+        if leftmost_per_pattern {
+            if found.start() < pattern_ends[index] {
+                continue;
+            }
+            pattern_ends[index] = found.end();
+        }
+        on_match(index, found.start(), found.end());
+    }
+    true
+}
+
+/// One accepted match, in original byte offsets.
+pub(crate) struct Candidate<K> {
+    /// Lower sorts first and wins an overlap.
+    pub(crate) rank: K,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) id: usize,
+}
+
+/// Settles overlaps: the best-ranked candidate claims its span, and a
+/// candidate that overlaps a claim is dropped. Returns `start → (end, id)`.
+pub(crate) fn claim<K: Ord>(mut candidates: Vec<Candidate<K>>) -> BTreeMap<usize, (usize, usize)> {
+    candidates.sort_unstable_by(|a, b| a.rank.cmp(&b.rank).then(a.start.cmp(&b.start)));
+    let mut claims: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+    for Candidate { start, end, id, .. } in candidates {
+        let overlaps_before = claims
+            .range(..end)
+            .next_back()
+            .is_some_and(|(_, (previous_end, _))| *previous_end > start);
+        if !overlaps_before {
+            claims.insert(start, (end, id));
+        }
+    }
+    claims
+}
+
+/// `text` with each claimed span replaced by what `render` returns for it.
+pub(crate) fn splice(
+    text: &str,
+    claims: &BTreeMap<usize, (usize, usize)>,
+    mut render: impl FnMut(usize, usize, usize) -> String,
+) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0;
+    for (&start, &(end, id)) in claims {
+        out.push_str(&text[cursor..start]);
+        out.push_str(&render(id, start, end));
+        cursor = end;
+    }
+    out.push_str(&text[cursor..]);
+    out
+}
+
+/// Lowercase, without accents: "Medellín" → "medellin".
+fn fold(s: &str) -> String {
+    s.nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Byte ranges of the runs of word characters in `s`.
+fn word_runs(s: &str) -> Vec<(usize, usize)> {
+    let mut runs = Vec::new();
+    let mut start = None;
+    for (i, c) in s.char_indices() {
+        if is_word_char(c) {
+            start.get_or_insert(i);
+        } else if let Some(begin) = start.take() {
+            runs.push((begin, i));
+        }
+    }
+    if let Some(begin) = start {
+        runs.push((begin, s.len()));
+    }
+    runs
+}
+
+/// What may join the pieces of one spoken term: a run of spaces on one line,
+/// or one connector with no spaces ("ux/ui", "work-os", "o'neil").
+fn joins_a_term(between: &str) -> bool {
+    let all_spaces = !between.is_empty() && between.chars().all(|c| c == ' ' || c == '\t');
+    let mut chars = between.chars();
+    let one_connector = matches!(
+        (chars.next(), chars.next()),
+        (Some('-' | '/' | '.' | '&' | '+' | '\'' | '’' | '·'), None)
+    );
+    all_spaces || one_connector
+}
+
+/// A Custom Word as the fold matcher sees it.
+struct Term {
+    canonical: String,
+    /// How many runs of word characters the canonical spelling has.
+    pieces: usize,
+    /// The spelling marks where its pieces meet (WorkOS, GitHub, iPhone, 5G),
+    /// so text that splits it ("work os") may be joined back.
+    may_join: bool,
+}
+
+impl Term {
+    fn new(canonical: &str) -> Option<(Self, String)> {
+        let canonical = canonical.trim();
+        let runs = word_runs(canonical);
+        let key: String = runs.iter().map(|&(s, e)| fold(&canonical[s..e])).collect();
+        // One letter folds onto too many ordinary words ("C++" → "c").
+        if key.chars().count() < 2 {
+            return None;
+        }
+        let may_join = runs.iter().any(|&(s, e)| {
+            let piece: Vec<char> = canonical[s..e].chars().collect();
+            piece.iter().any(char::is_ascii_digit)
+                || piece
+                    .windows(2)
+                    .any(|w| w[1].is_uppercase() && !w[0].is_uppercase())
+        });
+        Some((
+            Self {
+                canonical: canonical.to_string(),
+                pieces: runs.len(),
+                may_join,
+            },
+            key,
+        ))
+    }
+}
+
+/// A word replacement as the matcher sees it.
+struct Rule {
+    from: String,
+    to: String,
+    /// Primary language subtag; `None` applies in every language.
+    language: Option<String>,
+    match_case: bool,
+    /// Length of `from` in characters; the longer rule wins an overlap.
+    len: usize,
+}
+
+/// A "when you hear `from`, write `to`" rule, as given to [`Replacer::new`].
+pub struct ReplacementRule<'a> {
+    pub from: &'a str,
+    pub to: &'a str,
+    /// Apply only in this language; `None` applies in every language.
+    pub language: Option<&'a str>,
+    /// Match `from` only with its exact casing.
+    pub match_case: bool,
+}
+
+/// Which list a match came from. Replacements sort first, so they win.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Source {
+    Replacement,
+    CustomWord,
+}
+
+/// One claimed span: which list, which entry, and any `s` it carries.
+struct Hit {
+    source: Source,
+    index: usize,
+    suffix: Option<char>,
+}
+
+/// The compiled exact tier: Custom Words by fold, and word replacements.
+#[derive(Default)]
+pub struct Replacer {
+    terms: Vec<Term>,
+    term_matcher: Option<AhoCorasick>,
+    rules: Vec<Rule>,
+    rule_matcher: Option<AhoCorasick>,
+}
+
+impl Replacer {
+    pub fn new<'a>(
+        custom_words: impl IntoIterator<Item = &'a str>,
+        replacements: impl IntoIterator<Item = ReplacementRule<'a>>,
+    ) -> Self {
+        let (terms, term_keys): (Vec<_>, Vec<_>) =
+            custom_words.into_iter().filter_map(Term::new).unzip();
+        let rules: Vec<Rule> = replacements
+            .into_iter()
+            .filter(|rule| !rule.from.trim().is_empty())
+            .map(|rule| {
+                let from = rule.from.trim();
+                Rule {
+                    from: from.to_string(),
+                    to: rule.to.to_string(),
+                    language: rule
+                        .language
+                        .map(language_key)
+                        .filter(|code| !code.is_empty()),
+                    match_case: rule.match_case,
+                    len: from.chars().count(),
+                }
+            })
+            .collect();
+        let build = |patterns: Vec<String>| {
+            if patterns.is_empty() {
+                return None;
+            }
+            AhoCorasick::new(patterns)
+                .inspect_err(|e| log::warn!("Word corrections could not be compiled: {e}"))
+                .ok()
+        };
+        let term_matcher = build(term_keys);
+        let rule_matcher = build(rules.iter().map(|rule| rule.from.to_lowercase()).collect());
+        Self {
+            terms,
+            term_matcher,
+            rules,
+            rule_matcher,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.term_matcher.is_none() && self.rule_matcher.is_none()
+    }
+
+    /// True when some replacement applies in one language only, so the
+    /// utterance's language can change the outcome.
+    pub fn has_language_rules(&self) -> bool {
+        self.rules.iter().any(|rule| rule.language.is_some())
+    }
+
+    /// Applies every Custom Word and the replacements for `language`. An
+    /// unknown language (`None`) applies every replacement.
+    pub fn apply(&self, text: &str, language: Option<&str>) -> String {
+        if self.is_empty() || text.is_empty() || text.len() > MAX_TRANSCRIPT_BYTES {
+            return text.to_string();
+        }
+        let language = language.map(language_key);
+        let mut hits = Vec::new();
+        let mut candidates = Vec::new();
+        let ok = self.rule_candidates(text, language.as_deref(), &mut hits, &mut candidates)
+            && self.term_candidates(text, &mut hits, &mut candidates);
+        if !ok {
+            log::warn!("Word corrections skipped: too many overlapping matches");
+            return text.to_string();
+        }
+        let claims = claim(candidates);
+        splice(text, &claims, |id, start, end| {
+            let hit = &hits[id];
+            let sentence_start = at_sentence_start(text, start);
+            match hit.source {
+                Source::Replacement => {
+                    let mut out = sentence_cased(&self.rules[hit.index].to, sentence_start);
+                    out.extend(hit.suffix);
+                    out
+                }
+                Source::CustomWord => {
+                    let canonical = &self.terms[hit.index].canonical;
+                    if &text[start..end] == canonical {
+                        canonical.clone()
+                    } else {
+                        sentence_cased(canonical, sentence_start)
+                    }
+                }
+            }
+        })
+    }
+
+    fn rule_candidates(
+        &self,
+        text: &str,
+        language: Option<&str>,
+        hits: &mut Vec<Hit>,
+        candidates: &mut Vec<Candidate<(Source, std::cmp::Reverse<usize>, usize)>>,
+    ) -> bool {
+        let Some(matcher) = &self.rule_matcher else {
+            return true;
+        };
+        let folded = FoldedText::new(text);
+        scan(
+            matcher,
+            &folded.lower,
+            self.rules.len(),
+            false,
+            |index, s, e| {
+                let rule = &self.rules[index];
+                if let (Some(only), Some(spoken)) = (&rule.language, language) {
+                    if only != spoken {
+                        return;
+                    }
+                }
+                let start = folded.orig_start(s);
+                let mut end = folded.orig_end(e, text);
+                if rule.match_case && text[start..end] != rule.from {
+                    return;
+                }
+                if !start_boundary_ok(text, start, &rule.from) {
+                    return;
+                }
+                let mut suffix = None;
+                if !end_boundary_ok(text, end, &rule.from) {
+                    // Carry a plural or verb `s` past the end of a word.
+                    let mut rest = text[end..].chars();
+                    match (rest.next(), rest.next()) {
+                        (Some(s @ ('s' | 'S')), next)
+                            if rule.from.chars().last().is_some_and(char::is_alphabetic)
+                                && !next.is_some_and(is_word_char) =>
+                        {
+                            suffix = Some(s);
+                            end += 1;
+                        }
+                        _ => return,
+                    }
+                }
+                candidates.push(Candidate {
+                    rank: (Source::Replacement, std::cmp::Reverse(rule.len), index),
+                    start,
+                    end,
+                    id: hits.len(),
+                });
+                hits.push(Hit {
+                    source: Source::Replacement,
+                    index,
+                    suffix,
+                });
+            },
+        )
+    }
+
+    fn term_candidates(
+        &self,
+        text: &str,
+        hits: &mut Vec<Hit>,
+        candidates: &mut Vec<Candidate<(Source, std::cmp::Reverse<usize>, usize)>>,
+    ) -> bool {
+        let Some(matcher) = &self.term_matcher else {
+            return true;
+        };
+        // The text's words, folded and glued together, so a term matches
+        // whatever spaces or connectors the text put between its pieces.
+        let runs = word_runs(text);
+        let mut glued = String::with_capacity(text.len());
+        let mut piece_starts = Vec::with_capacity(runs.len());
+        let mut piece_ends = Vec::with_capacity(runs.len());
+        for &(s, e) in &runs {
+            piece_starts.push(glued.len());
+            glued.push_str(&fold(&text[s..e]));
+            piece_ends.push(glued.len());
+        }
+        scan(matcher, &glued, self.terms.len(), false, |index, s, e| {
+            // Whole pieces only: never part of a word.
+            let (Ok(first), Ok(last)) =
+                (piece_starts.binary_search(&s), piece_ends.binary_search(&e))
+            else {
+                return;
+            };
+            if last < first {
+                return;
+            }
+            let term = &self.terms[index];
+            let pieces = last - first + 1;
+            if pieces > term.pieces && !term.may_join {
+                return;
+            }
+            let joined = (first..last).all(|i| joins_a_term(&text[runs[i].1..runs[i + 1].0]));
+            if !joined {
+                return;
+            }
+            candidates.push(Candidate {
+                rank: (Source::CustomWord, std::cmp::Reverse(e - s), index),
+                start: runs[first].0,
+                end: runs[last].1,
+                id: hits.len(),
+            });
+            hits.push(Hit {
+                source: Source::CustomWord,
+                index,
+                suffix: None,
+            });
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn rule<'a>(from: &'a str, to: &'a str) -> ReplacementRule<'a> {
+        ReplacementRule {
+            from,
+            to,
+            language: None,
+            match_case: false,
+        }
+    }
+
+    fn rules(pairs: &[(&str, &str)]) -> Replacer {
+        Replacer::new([], pairs.iter().map(|(from, to)| rule(from, to)))
+    }
+
+    fn words(terms: &[&str]) -> Replacer {
+        Replacer::new(terms.iter().copied(), [])
+    }
+
+    fn fix(replacer: &Replacer, text: &str) -> String {
+        replacer.apply(text, None)
+    }
+
+    // ---------------- replacements (ported from the Dictionary) -------------
+
+    #[test]
+    fn replaces_case_insensitively() {
+        let r = rules(&[("Maine", "main")]);
+        assert_eq!(
+            fix(&r, "I pushed to maine yesterday"),
+            "I pushed to main yesterday"
+        );
+        assert_eq!(
+            fix(&r, "I pushed to Maine yesterday"),
+            "I pushed to main yesterday"
+        );
+    }
+
+    #[test]
+    fn keeps_brand_casing_at_sentence_start() {
+        assert_eq!(
+            fix(&rules(&[("iphone", "iPhone")]), "iphone is great."),
+            "iPhone is great."
+        );
+        assert_eq!(
+            fix(&rules(&[("mac os", "macOS")]), "mac os updated itself."),
+            "macOS updated itself."
+        );
+    }
+
+    #[test]
+    fn capitalizes_a_lowercase_replacement_at_sentence_start() {
+        let r = rules(&[("Maine", "main")]);
+        assert_eq!(fix(&r, "Maine is the branch."), "Main is the branch.");
+        assert_eq!(
+            fix(&r, "Push it. Maine has the fix."),
+            "Push it. Main has the fix."
+        );
+        assert_eq!(fix(&r, "first line\nMaine again"), "first line\nMain again");
+    }
+
+    #[test]
+    fn word_boundaries_hold_for_alphanumeric_edges() {
+        let r = rules(&[("main", "Maine")]);
+        assert_eq!(fix(&r, "the mainland remains"), "the mainland remains");
+        assert_eq!(fix(&r, "domain names"), "domain names");
+    }
+
+    #[test]
+    fn non_alphanumeric_edges_need_no_boundary() {
+        assert_eq!(
+            fix(&rules(&[("C++", "C++23")]), "I write C++ daily"),
+            "I write C++23 daily"
+        );
+        assert_eq!(
+            fix(&rules(&[(".net", ".NET")]), "the .net runtime"),
+            "the .NET runtime"
+        );
+    }
+
+    #[test]
+    fn longest_match_wins_and_nothing_cascades() {
+        let r = rules(&[("new", "New"), ("new hampshire", "New Hampshire")]);
+        assert_eq!(fix(&r, "moved to new hampshire"), "moved to New Hampshire");
+        let r = rules(&[("aa", "aaa")]);
+        assert_eq!(fix(&r, "aa aa"), "Aaa aaa");
+        assert_eq!(fix(&r, "x aa aa"), "x aaa aaa");
+        // Replacement output is never matched again.
+        let r = rules(&[("deploy", "releases"), ("releases", "ships")]);
+        assert_eq!(fix(&r, "x deploy releases"), "x releases ships");
+    }
+
+    #[test]
+    fn inserts_replacements_literally() {
+        assert_eq!(
+            fix(
+                &rules(&[("price", "$1 (raw $ and \\ kept)")]),
+                "the price is right"
+            ),
+            "the $1 (raw $ and \\ kept) is right"
+        );
+    }
+
+    #[test]
+    fn whitespace_and_punctuation_survive() {
+        let r = rules(&[("maine", "main")]);
+        assert_eq!(
+            fix(&r, "para one maine\n\npara  two   maine"),
+            "para one main\n\npara  two   main"
+        );
+        assert_eq!(
+            fix(&r, "push to maine, then rest"),
+            "push to main, then rest"
+        );
+        assert_eq!(fix(&r, "(maine)"), "(main)");
+    }
+
+    #[test]
+    fn multiword_and_unicode_phrases_match() {
+        assert_eq!(
+            fix(
+                &rules(&[("char gebee", "ChargeBee")]),
+                "we use char gebee here"
+            ),
+            "we use ChargeBee here"
+        );
+        let r = rules(&[("café", "Café Prüm")]);
+        assert_eq!(
+            fix(&r, "meet at café tomorrow"),
+            "meet at Café Prüm tomorrow"
+        );
+        assert_eq!(fix(&r, "übung im café"), "übung im Café Prüm");
+    }
+
+    #[test]
+    fn empty_inputs_are_identity() {
+        assert_eq!(fix(&rules(&[("a", "b")]), ""), "");
+        assert_eq!(fix(&rules(&[]), "text"), "text");
+        assert_eq!(fix(&rules(&[("   ", "x")]), "text"), "text");
+        assert!(Replacer::default().is_empty());
+    }
+
+    #[test]
+    fn dense_repetition_resolves_longest_first() {
+        let r = rules(&[("aa aa", "long"), ("aa", "short"), ("aaa", "wide")]);
+        assert_eq!(fix(&r, "x aa aa aaa aa"), "x long wide short");
+    }
+
+    #[test]
+    fn pathological_input_skips_the_pass_without_partial_edits() {
+        let r = rules(&[("a", "b")]);
+        let oversized = "a ".repeat(MAX_TRANSCRIPT_BYTES / 2 + 1);
+        assert_eq!(fix(&r, &oversized), oversized);
+        // Raw matches rejected by boundaries count toward the budget too.
+        let too_many = "a".repeat(MAX_MATCHES + 1);
+        assert_eq!(fix(&r, &too_many), too_many);
+        let dense = "a ".repeat(MAX_MATCHES + 1);
+        assert_eq!(fix(&r, &dense), dense);
+    }
+
+    // ------------------------ replacement rules ----------------------------
+
+    #[test]
+    fn a_trailing_s_or_possessive_is_carried() {
+        let r = rules(&[("catapult", "Katapult")]);
+        assert_eq!(
+            fix(&r, "Catapult's release and two catapults."),
+            "Katapult's release and two Katapults."
+        );
+        assert_eq!(fix(&r, "catapult’s"), "Katapult’s");
+        // Only one `s`, and only at the end of a word.
+        assert_eq!(fix(&r, "catapultss catapulted"), "catapultss catapulted");
+    }
+
+    #[test]
+    fn match_case_rules_leave_other_casings_alone() {
+        let r = Replacer::new(
+            [],
+            [ReplacementRule {
+                from: "Bloomer",
+                to: "Blumer",
+                language: Some("en"),
+                match_case: true,
+            }],
+        );
+        assert_eq!(fix(&r, "She is a late bloomer."), "She is a late bloomer.");
+        assert_eq!(fix(&r, "Ask Bloomer about it."), "Ask Blumer about it.");
+        assert_eq!(fix(&r, "BLOOMER"), "BLOOMER");
+    }
+
+    #[test]
+    fn language_rules_apply_only_in_their_language() {
+        let r = Replacer::new(
+            [],
+            [
+                ReplacementRule {
+                    from: "con",
+                    to: "Kahn",
+                    language: Some("en"),
+                    match_case: false,
+                },
+                rule("cloud code", "Claude Code"),
+            ],
+        );
+        assert!(r.has_language_rules());
+        assert_eq!(
+            r.apply("call con about cloud code", Some("en")),
+            "call Kahn about Claude Code"
+        );
+        // Region subtags and case do not matter.
+        assert_eq!(r.apply("call con today", Some("EN-us")), "call Kahn today");
+        assert_eq!(
+            r.apply("voy con María a cloud code", Some("es")),
+            "voy con María a Claude Code"
+        );
+        // Unknown language: every rule applies.
+        assert_eq!(r.apply("call con", None), "call Kahn");
+        assert!(!rules(&[("a", "b")]).has_language_rules());
+    }
+
+    #[test]
+    fn spanish_rules_apply_with_accents_and_punctuation() {
+        let r = Replacer::new(
+            [],
+            [
+                ReplacementRule {
+                    from: "cerritos",
+                    to: "Cerritos",
+                    language: Some("es"),
+                    match_case: false,
+                },
+                rule("Pereda", "Pereira"),
+            ],
+        );
+        assert_eq!(
+            r.apply("¿Vamos a cerritos con Pereda?", Some("es")),
+            "¿Vamos a Cerritos con Pereira?"
+        );
+        // An English utterance keeps the Spanish-only rule off.
+        assert_eq!(
+            r.apply("the cerritos with Pereda", Some("en")),
+            "the cerritos with Pereira"
+        );
+    }
+
+    // --------------------------- Custom Words -------------------------------
+
+    #[test]
+    fn custom_words_fix_case_accents_spaces_and_punctuation() {
+        let r = words(&["WorkOS", "Medellín", "UX/UI", "Claude Design", "Cerritos"]);
+        assert_eq!(
+            fix(&r, "we moved auth to work os last week"),
+            "we moved auth to WorkOS last week"
+        );
+        assert_eq!(fix(&r, "we use workos"), "we use WorkOS");
+        assert_eq!(fix(&r, "Vivo en medellin."), "Vivo en Medellín.");
+        assert_eq!(fix(&r, "Vivo en MEDELLIN."), "Vivo en Medellín.");
+        assert_eq!(fix(&r, "the uxui team"), "the UX/UI team");
+        assert_eq!(fix(&r, "the ux ui team"), "the UX/UI team");
+        assert_eq!(fix(&r, "the ux-ui team"), "the UX/UI team");
+        assert_eq!(fix(&r, "open claude design now"), "open Claude Design now");
+        assert_eq!(fix(&r, "en cerritos hay sol"), "en Cerritos hay sol");
+        // Already right: untouched.
+        assert_eq!(fix(&r, "WorkOS and UX/UI"), "WorkOS and UX/UI");
+    }
+
+    #[test]
+    fn custom_words_keep_a_possessive() {
+        let r = words(&["Medellín", "WorkOS"]);
+        assert_eq!(fix(&r, "medellin's weather"), "Medellín's weather");
+        assert_eq!(fix(&r, "work os's docs"), "WorkOS's docs");
+    }
+
+    #[test]
+    fn custom_words_never_rewrite_part_of_a_word_or_a_lookalike() {
+        let r = words(&["Katapult", "Blumer", "Vercel", "WorkOS"]);
+        for text in [
+            // Lookalikes are fuzzy correction's or a replacement's job.
+            "she is a late bloomer",
+            "a catapult launches rocks",
+            "deployed on versal",
+            // Part of a longer word.
+            "workosity and reworkos",
+            // Pieces across a sentence break or a comma.
+            "we work. Os is next",
+            "at work, os updates",
+            "at work\nos updates",
+        ] {
+            assert_eq!(fix(&r, text), text, "{text}");
+        }
+    }
+
+    #[test]
+    fn split_pieces_join_only_for_terms_spelled_as_joined() {
+        // "Into" carries no sign of being two pieces, so "in to" stays.
+        let r = words(&["Into", "GitHub", "5G"]);
+        assert_eq!(fix(&r, "log in to the site"), "log in to the site");
+        assert_eq!(fix(&r, "push to git hub"), "push to GitHub");
+        assert_eq!(fix(&r, "a 5 g phone"), "a 5G phone");
+    }
+
+    #[test]
+    fn a_term_found_inside_a_word_still_matches_where_it_is_whole() {
+        // "aba" first appears across the pieces "ab|aba"; the whole piece
+        // after it must still match.
+        let r = words(&["AbA"]);
+        assert_eq!(fix(&r, "ab aba"), "ab AbA");
+    }
+
+    #[test]
+    fn one_letter_terms_are_ignored() {
+        let r = words(&["C++", "X"]);
+        assert!(r.is_empty());
+        assert_eq!(fix(&r, "c and x"), "c and x");
+    }
+
+    #[test]
+    fn a_lowercase_custom_word_is_capitalized_only_at_a_sentence_start() {
+        let r = words(&["kubectl"]);
+        assert_eq!(
+            fix(&r, "Kubectl is set. run KUBECTL"),
+            "Kubectl is set. run kubectl"
+        );
+    }
+
+    #[test]
+    fn a_replacement_beats_a_custom_word_on_the_same_span() {
+        let r = Replacer::new(["Maine"], [rule("Maine", "main")]);
+        assert_eq!(fix(&r, "merge to maine"), "merge to main");
+        // Longest first among custom words.
+        let r = words(&["Claude", "Claude Design"]);
+        assert_eq!(
+            fix(&r, "claude design and claude"),
+            "Claude Design and Claude"
+        );
+    }
+
+    #[test]
+    fn learned_forms_and_custom_words_together() {
+        let r = Replacer::new(
+            ["Katapult", "Vercel", "Claude Design", "UX/UI", "Omarchy"],
+            [
+                rule("catapult", "Katapult"),
+                rule("Verselle", "Vercel"),
+                rule("claw design", "Claude Design"),
+                rule("Omar key", "Omarchy"),
+                ReplacementRule {
+                    from: "Bloomer",
+                    to: "Blumer",
+                    language: None,
+                    match_case: true,
+                },
+            ],
+        );
+        assert_eq!(
+            fix(
+                &r,
+                "Catapult's site runs on verselle. Open claw design, ask Bloomer, \
+                 install omar key and the uxui kit. A late bloomer."
+            ),
+            "Katapult's site runs on Vercel. Open Claude Design, ask Blumer, \
+             install Omarchy and the UX/UI kit. A late bloomer."
+        );
+    }
+
+    #[test]
+    #[ignore = "optimized performance measurement; run with --release --ignored --nocapture"]
+    fn performance_budget() {
+        let sample = [
+            "the",
+            "release",
+            "is",
+            "ready",
+            "uniqueword42",
+            "work",
+            "os",
+        ]
+        .iter()
+        .cycle()
+        .take(1000)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+        for size in [100, 1000, 10_000] {
+            let froms: Vec<_> = (0..size).map(|i| format!("uniqueword{i}")).collect();
+            let tos: Vec<_> = (0..size).map(|i| format!("Fixed{i}")).collect();
+            let terms: Vec<_> = (0..size).map(|i| format!("Term{i}OS")).collect();
+            let build_start = Instant::now();
+            let r = Replacer::new(
+                terms.iter().map(String::as_str),
+                froms.iter().zip(&tos).map(|(f, t)| rule(f, t)),
+            );
+            let build = build_start.elapsed();
+            let mut samples = Vec::new();
+            for _ in 0..51 {
+                let start = Instant::now();
+                let out = std::hint::black_box(r.apply(std::hint::black_box(&sample), None));
+                samples.push(start.elapsed());
+                assert!(out.contains("Fixed42"));
+            }
+            samples.sort();
+            let median = samples[25];
+            println!(
+                "{size} rules + {size} words, 1000 words of text: build={build:?}, \
+                 apply median={median:?}, p95={:?}",
+                samples[48]
+            );
+            if size == 1000 {
+                assert!(median < Duration::from_millis(1), "{median:?}");
+            }
+        }
+    }
+}
