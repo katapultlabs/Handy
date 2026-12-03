@@ -14,6 +14,7 @@ use crate::settings::AppSettings;
 use serde::Serialize;
 use similar::{DiffTag, TextDiff};
 use specta::Type;
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -74,6 +75,24 @@ pub fn route(mode: &PlaygroundMode, text: &str, now: Instant) -> Route {
         Route::Playground
     } else {
         Route::Paste
+    }
+}
+
+/// Whether a dictation goes to History, given its route and whether its
+/// WAV was saved. A playground dictation is a test, not a transcript: it
+/// gets no History entry, and its WAV, written while it was transcribed,
+/// is deleted. The paste path keeps History as before.
+pub fn keep_for_history(route: &Route, wav_saved: bool, wav: &Path) -> bool {
+    match route {
+        Route::Paste => wav_saved,
+        Route::Playground => {
+            match std::fs::remove_file(wav) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => log::warn!("Failed to delete a playground recording: {err}"),
+            }
+            false
+        }
     }
 }
 
@@ -310,6 +329,35 @@ mod tests {
         // A renewal starts a new lease.
         mode.set(true, now + LEASE);
         assert!(mode.is_active(now + LEASE + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn playground_dictations_stay_out_of_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("handy-1.wav");
+        std::fs::write(&wav, b"RIFF").unwrap();
+        let mode = PlaygroundMode::new();
+        let now = Instant::now();
+        mode.set(true, now);
+        let to_playground = route(&mode, "hello", now);
+        assert!(!keep_for_history(&to_playground, true, &wav));
+        assert!(!wav.exists(), "the playground's recording is deleted");
+        // A missing file (the WAV save failed) is no error.
+        assert!(!keep_for_history(&to_playground, false, &wav));
+    }
+
+    #[test]
+    fn pasted_dictations_keep_history_and_their_recording() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("handy-2.wav");
+        std::fs::write(&wav, b"RIFF").unwrap();
+        let to_paste = route(&PlaygroundMode::new(), "hello", Instant::now());
+        assert!(keep_for_history(&to_paste, true, &wav));
+        assert!(wav.exists());
+        assert!(
+            !keep_for_history(&to_paste, false, &wav),
+            "no WAV, no entry"
+        );
     }
 
     fn change(text: &str, word: &str, heard: &str, why: &'static str) -> ByteChange {

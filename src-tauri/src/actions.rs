@@ -891,6 +891,16 @@ impl ShortcutAction for TranscribeAction {
                                 .as_ref()
                                 .and_then(|decision| decision.language.clone());
 
+                            // Fork: decided once, before History. A
+                            // dictation for the Debug playground is a test,
+                            // not a transcript: no History entry, no WAV.
+                            let route = crate::playground::current_route(&processed.final_text);
+                            let wav_saved = crate::playground::keep_for_history(
+                                &route,
+                                wav_saved,
+                                &wav_path_for_verify,
+                            );
+
                             // Save to history if WAV was saved
                             if wav_saved {
                                 if let Err(err) = hm.save_entry(
@@ -921,10 +931,8 @@ impl ShortcutAction for TranscribeAction {
 
                             // Fork: while the Debug playground has focus, the
                             // text goes to it and is not pasted. It skips the
-                            // real learner and usage counts too.
-                            if crate::playground::current_route(&final_text)
-                                == crate::playground::Route::Playground
-                            {
+                            // real learner, usage counts, and History too.
+                            if route == crate::playground::Route::Playground {
                                 let _ = crate::dictionary_store::take_applied();
                                 let trace = crate::playground::trace(
                                     &get_settings(&ah),
