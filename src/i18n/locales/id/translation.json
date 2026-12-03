@@ -1059,8 +1059,7 @@
     "correctionQuestion": "Selalu ganti {{wrong}} dengan {{right}}?",
     "correctionNext": "Berikutnya",
     "correctionRemaining": "{{count}} lagi",
-    "learned": "Disarankan: {{wrong}} → {{right}}",
-    "undo": "Abaikan",
+    "correctionInLanguage": "Selalu dalam bahasa {{language}}",
     "autoLearned": "Dipelajari: {{wrong}} → {{right}}",
     "autoUndo": "Urungkan",
     "loadingModel": "Memuat model..."

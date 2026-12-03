@@ -1058,11 +1058,10 @@
     "autoLearned": "Изучено: {{wrong}} → {{right}}",
     "autoUndo": "Отменить",
     "processing": "Обработка...",
-    "learned": "Предложено: {{wrong}} → {{right}}",
-    "undo": "Игнорировать",
     "correctionQuestion": "Всегда заменять {{wrong}} на {{right}}?",
     "correctionNext": "Далее",
     "correctionRemaining": "Ещё {{count}}",
+    "correctionInLanguage": "Всегда для языка: {{language}}",
     "loadingModel": "Загрузка модели..."
   },
   "secureInput": {

@@ -1425,8 +1425,9 @@ export type ChineseScript =
  */
 "traditional_hk"
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
-export type CorrectionNotice = { token: number; entry: DictionaryRow; remaining_ms: number; pending_count: number; busy: boolean }
-export type CorrectionNoticeAction = "accept" | "reject"
+export type CorrectionNotice = { token: number; entry: DictionaryRow; kind: CorrectionNoticeKind; guard_language: string | null; remaining_ms: number; pending_count: number; busy: boolean }
+export type CorrectionNoticeAction = "accept" | "reject" | "accept_in_language" | "undo"
+export type CorrectionNoticeKind = "ask" | "learned"
 export type CorrectionNoticeSnapshot = { revision: number; recording: boolean; notice: CorrectionNotice | null }
 export type CustomSounds = { start: boolean; stop: boolean }
 /**

@@ -1058,11 +1058,10 @@
     "autoLearned": "सिकियो: {{wrong}} → {{right}}",
     "autoUndo": "पूर्ववत गर्नुहोस्",
     "processing": "प्रशोधन गरिँदैछ...",
-    "learned": "सुझाव: {{wrong}} → {{right}}",
-    "undo": "बेवास्ता गर्नुहोस्",
     "correctionQuestion": "के {{wrong}} लाई सधैँ {{right}} ले बदल्ने?",
     "correctionNext": "अर्को",
     "correctionRemaining": "{{count}} थप",
+    "correctionInLanguage": "सधैं {{language}} मा",
     "loadingModel": "मोडेल लोड गरिँदैछ..."
   },
   "secureInput": {

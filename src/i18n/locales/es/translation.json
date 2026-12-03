@@ -1058,11 +1058,10 @@
     "autoLearned": "Aprendida: {{wrong}} → {{right}}",
     "autoUndo": "Deshacer",
     "processing": "Procesando...",
-    "learned": "Sugerencia: {{wrong}} → {{right}}",
-    "undo": "Ignorar",
     "correctionQuestion": "¿Reemplazar siempre {{wrong}} por {{right}}?",
     "correctionNext": "Siguiente",
     "correctionRemaining": "{{count}} más",
+    "correctionInLanguage": "Siempre en {{language}}",
     "loadingModel": "Cargando modelo..."
   },
   "secureInput": {

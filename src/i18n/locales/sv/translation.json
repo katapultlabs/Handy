@@ -1058,11 +1058,10 @@
     "autoLearned": "Inlärt: {{wrong}} → {{right}}",
     "autoUndo": "Ångra",
     "processing": "Bearbetar...",
-    "learned": "Föreslaget: {{wrong}} → {{right}}",
-    "undo": "Ignorera",
     "correctionQuestion": "Ersätt alltid {{wrong}} med {{right}}?",
     "correctionNext": "Nästa",
     "correctionRemaining": "{{count}} till",
+    "correctionInLanguage": "Alltid på {{language}}",
     "loadingModel": "Laddar modell..."
   },
   "secureInput": {

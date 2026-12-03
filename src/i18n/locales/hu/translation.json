@@ -1059,8 +1059,7 @@
     "correctionQuestion": "Mindig cseréljem ezt: {{wrong}} erre: {{right}}?",
     "correctionNext": "Következő",
     "correctionRemaining": "még {{count}}",
-    "learned": "Javaslat: {{wrong}} → {{right}}",
-    "undo": "Mellőzés",
+    "correctionInLanguage": "Mindig {{language}} nyelven",
     "autoLearned": "Megtanulva: {{wrong}} → {{right}}",
     "autoUndo": "Visszavonás",
     "loadingModel": "Modell betöltése..."

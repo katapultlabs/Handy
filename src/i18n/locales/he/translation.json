@@ -1058,11 +1058,10 @@
     "autoLearned": "נלמד: {{wrong}} → {{right}}",
     "autoUndo": "ביטול",
     "processing": "מעבד...",
-    "learned": "הוצע: {{wrong}} → {{right}}",
-    "undo": "התעלם",
     "correctionQuestion": "להחליף תמיד את {{wrong}} ב-{{right}}?",
     "correctionNext": "הבא",
     "correctionRemaining": "עוד {{count}}",
+    "correctionInLanguage": "תמיד ב{{language}}",
     "loadingModel": "טוען מודל..."
   },
   "secureInput": {

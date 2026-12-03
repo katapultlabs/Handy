@@ -1058,11 +1058,10 @@
     "autoLearned": "学習済み: {{wrong}} → {{right}}",
     "autoUndo": "元に戻す",
     "processing": "処理中…",
-    "learned": "候補: {{wrong}} → {{right}}",
-    "undo": "無視",
     "correctionQuestion": "{{wrong}} を常に {{right}} に置き換えますか？",
     "correctionNext": "次へ",
     "correctionRemaining": "残り{{count}}件",
+    "correctionInLanguage": "常に{{language}}で",
     "loadingModel": "モデルを読み込み中…"
   },
   "secureInput": {

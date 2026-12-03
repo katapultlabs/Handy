@@ -1059,8 +1059,7 @@
     "correctionQuestion": "แทนที่ {{wrong}} ด้วย {{right}} ทุกครั้งไหม",
     "correctionNext": "ถัดไป",
     "correctionRemaining": "อีก {{count}}",
-    "learned": "แนะนำ: {{wrong}} → {{right}}",
-    "undo": "ไม่ต้องสนใจ",
+    "correctionInLanguage": "เสมอเมื่อพูดภาษา{{language}}",
     "autoLearned": "เรียนรู้แล้ว: {{wrong}} → {{right}}",
     "autoUndo": "เลิกทำ",
     "loadingModel": "กำลังโหลดโมเดล..."

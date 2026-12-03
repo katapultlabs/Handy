@@ -1059,8 +1059,7 @@
     "correctionQuestion": "Միշտ փոխարինե՞լ {{wrong}}-ը {{right}}-ով։",
     "correctionNext": "Հաջորդը",
     "correctionRemaining": "Եվս {{count}}",
-    "learned": "Առաջարկվում է՝ {{wrong}} → {{right}}",
-    "undo": "Անտեսել",
+    "correctionInLanguage": "Միշտ {{language}} լեզվով",
     "autoLearned": "Սովորված է՝ {{wrong}} → {{right}}",
     "autoUndo": "Հետարկել",
     "loadingModel": "Բեռնվում է մոդելը…"

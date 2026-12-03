@@ -1059,8 +1059,7 @@
     "correctionQuestion": "Always replace {{wrong}} with {{right}}?",
     "correctionNext": "Next",
     "correctionRemaining": "{{count}} more",
-    "learned": "Suggested: {{wrong}} → {{right}}",
-    "undo": "Ignore",
+    "correctionInLanguage": "Always in {{language}}",
     "autoLearned": "Learned: {{wrong}} → {{right}}",
     "autoUndo": "Undo",
     "loadingModel": "Loading model..."

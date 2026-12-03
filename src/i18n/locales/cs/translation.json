@@ -1058,11 +1058,10 @@
     "autoLearned": "Naučeno: {{wrong}} → {{right}}",
     "autoUndo": "Vrátit zpět",
     "processing": "Zpracovávám...",
-    "learned": "Navrženo: {{wrong}} → {{right}}",
-    "undo": "Ignorovat",
     "correctionQuestion": "Vždy nahrazovat {{wrong}} za {{right}}?",
     "correctionNext": "Další",
     "correctionRemaining": "Ještě {{count}}",
+    "correctionInLanguage": "Vždy pro jazyk: {{language}}",
     "loadingModel": "Načítání modelu..."
   },
   "secureInput": {

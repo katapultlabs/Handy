@@ -1058,11 +1058,10 @@
     "autoLearned": "Aangeleerd: {{wrong}} → {{right}}",
     "autoUndo": "Ongedaan maken",
     "processing": "Verwerken...",
-    "learned": "Voorgesteld: {{wrong}} → {{right}}",
-    "undo": "Negeren",
     "correctionQuestion": "{{wrong}} altijd vervangen door {{right}}?",
     "correctionNext": "Volgende",
     "correctionRemaining": "Nog {{count}}",
+    "correctionInLanguage": "Altijd in het {{language}}",
     "loadingModel": "Model laden..."
   },
   "secureInput": {

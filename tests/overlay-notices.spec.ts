@@ -64,12 +64,12 @@ test("handles every correction in a queued batch", async ({ page }) => {
   ).toBeVisible();
   await page.getByRole("button", { name: "Ignore", exact: true }).click();
   await expect(
-    page.getByText("Learned: codexx → Codex", { exact: true }),
+    page.getByRole("group", { name: "Learned: codexx → Codex" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Dismiss" })).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(page.locator(".correction-card")).toHaveCount(0);
+  await expect(page.locator(".learned-pill")).toHaveCount(0);
 
   const calls = await fixtureCalls(page);
   expect(
@@ -85,7 +85,7 @@ test("handles every correction in a queued batch", async ({ page }) => {
     },
     {
       command: "act_on_correction_notice",
-      payload: { token: 102, action: "reject" },
+      payload: { token: 102, action: "undo" },
     },
   ]);
 });
@@ -227,4 +227,220 @@ test("keeps long correction pairs scrollable and actions reachable", async ({
   const bounds = await page.locator(".correction-card").boundingBox();
   expect(bounds).not.toBeNull();
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(112);
+});
+
+const actions = async (page: Page) =>
+  (await fixtureCalls(page)).filter(
+    (call) => call.command === "act_on_correction_notice",
+  );
+
+// Freezes every CSS animation at `ms` after the notice appeared, so a
+// screenshot shows one exact moment of the motion.
+const freezeAnimationsAt = (page: Page, ms: number) =>
+  page.evaluate((time) => {
+    for (const animation of document.getAnimations()) {
+      animation.pause();
+      animation.currentTime = time;
+    }
+  }, ms);
+
+const computed = (page: Page, selector: string, property: string) =>
+  page
+    .locator(selector)
+    .evaluate(
+      (element, name) => getComputedStyle(element).getPropertyValue(name),
+      property,
+    );
+
+test.describe("ask notice", () => {
+  test("without a guard language offers only replace and ignore", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 560, height: 112 });
+    await page.goto("/tests/fixtures/overlay-notices.html");
+    await expect(
+      page.getByRole("button", { name: "Always replace" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Always in/ })).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole("button", { name: "Always replace" }),
+    ).toHaveClass(/primary/);
+    await freezeAnimationsAt(page, 2_000);
+    await page.screenshot({ path: "test-results/notice-ask.png" });
+  });
+
+  test("with a guard language offers the guarded option first", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 560, height: 112 });
+    await page.goto("/tests/fixtures/overlay-notices.html?start=1");
+    const guarded = page.getByRole("button", { name: "Always in English" });
+    await expect(guarded).toBeVisible();
+    await expect(guarded).toHaveClass(/primary/);
+    await expect(
+      page.getByRole("button", { name: "Always replace" }),
+    ).not.toHaveClass(/primary/);
+    await expect(page.getByRole("button", { name: "Ignore" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
+    const bounds = await page.locator(".correction-card").boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(112);
+    await freezeAnimationsAt(page, 2_000);
+    await page.screenshot({ path: "test-results/notice-ask-guarded.png" });
+
+    await guarded.click();
+    expect(await actions(page)).toEqual([
+      {
+        command: "act_on_correction_notice",
+        payload: { token: 101, action: "accept_in_language" },
+      },
+    ]);
+  });
+
+  test("names the guard language in the interface language", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 560, height: 112 });
+    await page.goto("/tests/fixtures/overlay-notices.html?start=1&ui=es");
+    await expect(
+      page.getByRole("button", { name: "Siempre en inglés" }),
+    ).toBeVisible();
+    await freezeAnimationsAt(page, 2_000);
+    await page.screenshot({ path: "test-results/notice-ask-guarded-es.png" });
+  });
+});
+
+test.describe("learned notice", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 560, height: 112 });
+    await page.goto("/tests/fixtures/overlay-notices.html?start=2");
+    await expect(
+      page.getByRole("group", { name: "Learned: codexx → Codex" }),
+    ).toBeVisible();
+  });
+
+  test("morphs the misheard word into the right one, then checks", async ({
+    page,
+  }) => {
+    // Before the swap: the misheard word, struck through, check still a ring.
+    await freezeAnimationsAt(page, 560);
+    expect(Number(await computed(page, ".lwrong", "opacity"))).toBe(1);
+    expect(Number(await computed(page, ".lright", "opacity"))).toBe(0);
+    await page.screenshot({ path: "test-results/notice-learned-1-struck.png" });
+
+    // Mid-swap: one word lifts away while the other settles.
+    await freezeAnimationsAt(page, 800);
+    const wrongMid = Number(await computed(page, ".lwrong", "opacity"));
+    const rightMid = Number(await computed(page, ".lright", "opacity"));
+    expect(wrongMid).toBeGreaterThan(0);
+    expect(wrongMid).toBeLessThan(1);
+    expect(rightMid).toBeGreaterThan(0);
+    expect(rightMid).toBeLessThan(1);
+    await page.screenshot({ path: "test-results/notice-learned-2-swap.png" });
+
+    // Done: only the right word, and the check fully drawn.
+    await freezeAnimationsAt(page, 2_000);
+    expect(Number(await computed(page, ".lwrong", "opacity"))).toBe(0);
+    expect(Number(await computed(page, ".lright", "opacity"))).toBe(1);
+    expect(
+      parseFloat(await computed(page, ".lcheck path", "stroke-dashoffset")),
+    ).toBe(0);
+    const bounds = await page.locator(".learned-pill").boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.height).toBeLessThanOrEqual(40);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(112);
+    await page.screenshot({ path: "test-results/notice-learned-3-done.png" });
+  });
+
+  test("Undo sends undo once", async ({ page }) => {
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.locator(".learned-pill")).toHaveCount(0);
+    expect(await actions(page)).toEqual([
+      {
+        command: "act_on_correction_notice",
+        payload: { token: 102, action: "undo" },
+      },
+    ]);
+  });
+
+  test("a click anywhere on the pill sends undo", async ({ page }) => {
+    await page.locator(".lmorph").click();
+    await expect(page.locator(".learned-pill")).toHaveCount(0);
+    expect(await actions(page)).toEqual([
+      {
+        command: "act_on_correction_notice",
+        payload: { token: 102, action: "undo" },
+      },
+    ]);
+  });
+
+  test("Dismiss closes the pill without undoing", async ({ page }) => {
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await expect(page.locator(".learned-pill")).toHaveCount(0);
+    expect(await actions(page)).toEqual([]);
+    expect(await fixtureCalls(page)).toContainEqual({
+      command: "dismiss_correction_notice",
+      payload: { token: 102 },
+    });
+  });
+
+  test("pauses expiry while hovered", async ({ page }) => {
+    await page.locator(".learned-pill").hover();
+    await expect
+      .poll(async () => await fixtureCalls(page))
+      .toContainEqual({
+        command: "pause_correction_notice",
+        payload: { token: 102, paused: true },
+      });
+  });
+
+  test("keeps a failed undo visible with a retry error", async ({ page }) => {
+    await page.goto("/tests/fixtures/overlay-notices.html?start=2&fail=undo");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Could not save the correction. Please try again.",
+    );
+    await freezeAnimationsAt(page, 2_000);
+    await page.screenshot({ path: "test-results/notice-learned-error.png" });
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.locator(".learned-pill")).toHaveCount(0);
+  });
+});
+
+test("learned notice crossfades when motion is reduced", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 560, height: 112 });
+  await page.goto("/tests/fixtures/overlay-notices.html?start=2");
+  await expect(page.locator(".learned-pill")).toBeVisible();
+  expect(await computed(page, ".lright", "animation-name")).toBe("lfade-in");
+  expect(await computed(page, ".lright", "filter")).toBe("none");
+  expect(
+    await page
+      .locator(".lwrong")
+      .evaluate((element) => getComputedStyle(element, "::after").display),
+  ).toBe("none");
+  await freezeAnimationsAt(page, 620);
+  await page.screenshot({
+    path: "test-results/notice-learned-reduced-motion.png",
+  });
+  await freezeAnimationsAt(page, 2_000);
+  expect(Number(await computed(page, ".lright", "opacity"))).toBe(1);
+  expect(Number(await computed(page, ".lwrong", "opacity"))).toBe(0);
+});
+
+test("learned and guarded notices in dark mode", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 560, height: 112 });
+  await page.goto("/tests/fixtures/overlay-notices.html?start=2");
+  await expect(page.locator(".learned-pill")).toBeVisible();
+  await freezeAnimationsAt(page, 2_000);
+  await page.screenshot({ path: "test-results/notice-learned-dark.png" });
+  await page.goto("/tests/fixtures/overlay-notices.html?start=1");
+  await expect(
+    page.getByRole("button", { name: "Always in English" }),
+  ).toBeVisible();
+  await freezeAnimationsAt(page, 2_000);
+  await page.screenshot({ path: "test-results/notice-ask-guarded-dark.png" });
 });

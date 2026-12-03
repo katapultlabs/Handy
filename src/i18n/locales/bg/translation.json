@@ -1058,11 +1058,10 @@
     "autoLearned": "Научено: {{wrong}} → {{right}}",
     "autoUndo": "Отмяна",
     "processing": "Обработка...",
-    "learned": "Предложено: {{wrong}} → {{right}}",
-    "undo": "Игнориране",
     "correctionQuestion": "Винаги ли да се заменя {{wrong}} с {{right}}?",
     "correctionNext": "Напред",
     "correctionRemaining": "{{count}} още",
+    "correctionInLanguage": "Винаги за език: {{language}}",
     "loadingModel": "Зареждане на модела..."
   },
   "secureInput": {
