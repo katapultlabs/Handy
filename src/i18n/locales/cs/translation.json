@@ -611,7 +611,21 @@
         "suggestions": "Navrhované",
         "accept": "Vždy nahradit {{wrong}} za {{right}}",
         "dismiss": "Ignorovat {{wrong}} → {{right}}",
-        "seen": "Počet oprav: {{count}}"
+        "seen": "Počet oprav: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Dnes",
+          "week": "Tento týden",
+          "separator": " · ",
+          "dictations_one": "Diktování: {{count}}",
+          "dictations_other": "Diktování: {{count}}",
+          "fixed_one": "Opravená slova: {{count}}",
+          "fixed_other": "Opravená slova: {{count}}",
+          "learned_one": "Naučeno: {{count}}",
+          "learned_other": "Naučeno: {{count}}",
+          "showWeek": "Zobrazit tento týden",
+          "showToday": "Zobrazit dnes"
+        }
       },
       "wordReplacements": {
         "title": "Náhrady slov",
@@ -994,6 +1008,13 @@
           "caseOnly": "Změnila se jen velká písmena, takže Handy čeká, až to uvidí dvakrát.",
           "cut": "Změna vypadala nedokončeně, jako useknuté slovo.",
           "wording": "Handy se učí špatně slyšená slova, ne nové formulace."
+        },
+        "view": {
+          "label": "Zobrazit",
+          "heard": "Co jsem řekl",
+          "wrote": "Co napsal Handy",
+          "became": "Handy napsal „{{wrote}}“",
+          "removed": "Handy toto odstranil"
         }
       },
       "correctionLab": {

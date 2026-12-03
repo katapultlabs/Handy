@@ -611,7 +611,21 @@
         "suggestions": "Запропоновано",
         "accept": "Завжди замінювати {{wrong}} на {{right}}",
         "dismiss": "Ігнорувати {{wrong}} → {{right}}",
-        "seen": "Виправлено разів: {{count}}"
+        "seen": "Виправлено разів: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Сьогодні",
+          "week": "Цього тижня",
+          "separator": " · ",
+          "dictations_one": "Диктувань: {{count}}",
+          "dictations_other": "Диктувань: {{count}}",
+          "fixed_one": "Виправлено слів: {{count}}",
+          "fixed_other": "Виправлено слів: {{count}}",
+          "learned_one": "Вивчено: {{count}}",
+          "learned_other": "Вивчено: {{count}}",
+          "showWeek": "Показати тиждень",
+          "showToday": "Показати сьогодні"
+        }
       },
       "wordReplacements": {
         "title": "Заміни слів",
@@ -994,6 +1008,13 @@
           "caseOnly": "Змінилися лише великі літери, тому Handy чекає, поки побачить це двічі.",
           "cut": "Зміна виглядала незавершеною, як обірване слово.",
           "wording": "Handy вивчає неправильно почуті слова, а не нові формулювання."
+        },
+        "view": {
+          "label": "Показати",
+          "heard": "Що я сказав",
+          "wrote": "Що написав Handy",
+          "became": "Handy написав «{{wrote}}»",
+          "removed": "Handy прибрав це"
         }
       },
       "correctionLab": {

@@ -611,7 +611,21 @@
         "suggestions": "Suggested",
         "accept": "Always replace {{wrong}} with {{right}}",
         "dismiss": "Ignore {{wrong}} → {{right}}",
-        "seen": "Times corrected: {{count}}"
+        "seen": "Times corrected: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Today",
+          "week": "This week",
+          "separator": " · ",
+          "dictations_one": "{{count}} dictation",
+          "dictations_other": "{{count}} dictations",
+          "fixed_one": "{{count}} word fixed",
+          "fixed_other": "{{count}} words fixed",
+          "learned_one": "{{count}} learned",
+          "learned_other": "{{count}} learned",
+          "showWeek": "Show this week",
+          "showToday": "Show today"
+        }
       },
       "wordReplacements": {
         "title": "Word Replacements",
@@ -994,6 +1008,13 @@
           "caseOnly": "Only the capitals changed, so Handy waits to see it twice.",
           "cut": "The change looked half-done, like a word cut short.",
           "wording": "Handy learns misheard words, not new wording."
+        },
+        "view": {
+          "label": "Show",
+          "heard": "What I said",
+          "wrote": "What Handy wrote",
+          "became": "Handy wrote “{{wrote}}”",
+          "removed": "Handy removed this"
         }
       },
       "correctionLab": {

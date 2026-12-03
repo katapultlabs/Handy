@@ -611,7 +611,21 @@
         "suggestions": "Առաջարկվող",
         "accept": "Միշտ փոխարինել {{wrong}}-ը {{right}}-ով",
         "dismiss": "Անտեսել {{wrong}} → {{right}}",
-        "seen": "Ուղղումների քանակ՝ {{count}}"
+        "seen": "Ուղղումների քանակ՝ {{count}}",
+        "stats": {
+          "line": "{{span}}՝ {{parts}}",
+          "today": "Այսօր",
+          "week": "Այս շաբաթ",
+          "separator": " · ",
+          "dictations_one": "Թելադրություններ՝ {{count}}",
+          "dictations_other": "Թելադրություններ՝ {{count}}",
+          "fixed_one": "Ուղղված բառեր՝ {{count}}",
+          "fixed_other": "Ուղղված բառեր՝ {{count}}",
+          "learned_one": "Սովորած՝ {{count}}",
+          "learned_other": "Սովորած՝ {{count}}",
+          "showWeek": "Ցույց տալ այս շաբաթը",
+          "showToday": "Ցույց տալ այսօրը"
+        }
       },
       "wordReplacements": {
         "title": "Բառերի փոխարինումներ",
@@ -994,6 +1008,13 @@
           "caseOnly": "Փոխվել են միայն մեծատառերը, ուստի Handy-ն սպասում է, մինչև երկու անգամ տեսնի։",
           "cut": "Փոփոխությունը թերի էր թվում, ինչպես կտրված բառ։",
           "wording": "Handy-ն սովորում է սխալ լսված բառեր, այլ ոչ թե նոր ձևակերպումներ։"
+        },
+        "view": {
+          "label": "Ցույց տալ",
+          "heard": "Ինչ ասացի",
+          "wrote": "Ինչ գրեց Handy-ն",
+          "became": "Handy-ն գրեց «{{wrote}}»",
+          "removed": "Handy-ն սա հեռացրեց"
         }
       },
       "correctionLab": {

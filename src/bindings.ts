@@ -426,6 +426,18 @@ async getDictionaryUsage() : Promise<Result<UsageReport, string>> {
 }
 },
 /**
+ * Today's and the last 7 days' totals: dictations, words fixed, rules
+ * learned. Counted only while Experimental is on.
+ */
+async getDictationStats() : Promise<Result<DictationStats, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_dictation_stats") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * A new, empty sandbox; with `seed_from_settings`, it starts with a copy
  * of the current Custom Words, word replacements, spoken languages, and
  * Experimental switch.
@@ -1733,6 +1745,10 @@ day: string; dictations: number; words: number; rules_applied: number;
  */
 corrections: number }
 /**
+ * Today and the last 7 local days, today included.
+ */
+export type DictationStats = { today: StatsWindow; week: StatsWindow }
+/**
  * A finished dictation that went to the playground instead of the paste.
  */
 export type DictationTrace = { 
@@ -2112,6 +2128,24 @@ export type ShortcutActivation =
 "hold_or_toggle"
 export type ShortcutBinding = { id: string; name: string; description: string; default_binding: string; current_binding: string }
 export type SoundTheme = "marimba" | "pop" | "custom"
+/**
+ * What Handy did for the person over some days. Counts only.
+ */
+export type StatsWindow = { 
+/**
+ * Dictations pasted (`usage_daily.dictations`).
+ */
+dictations: number; 
+/**
+ * Words the exact tier fixed in them (counter `words_fixed`).
+ */
+words_fixed: number; 
+/**
+ * Rules the learner turned on, by itself or with a click on its
+ * question, less the ones undone (counters `learned_auto` +
+ * `ask_accepted` - `learned_undone`, at least 0).
+ */
+learned: number }
 /**
  * Phase of the streaming overlay card, emitted to drive its UI state.
  */

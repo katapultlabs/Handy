@@ -611,7 +611,21 @@
         "suggestions": "सुझाव गरिएका",
         "accept": "{{wrong}} लाई सधैँ {{right}} ले बदल्नुहोस्",
         "dismiss": "{{wrong}} → {{right}} बेवास्ता गर्नुहोस्",
-        "seen": "सच्याइएको पटक: {{count}}"
+        "seen": "सच्याइएको पटक: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "आज",
+          "week": "यो हप्ता",
+          "separator": " · ",
+          "dictations_one": "{{count}} डिक्टेसन",
+          "dictations_other": "{{count}} डिक्टेसन",
+          "fixed_one": "{{count}} शब्द सच्याइयो",
+          "fixed_other": "{{count}} शब्द सच्याइए",
+          "learned_one": "{{count}} सिकियो",
+          "learned_other": "{{count}} सिकिए",
+          "showWeek": "यो हप्ता देखाउनुहोस्",
+          "showToday": "आज देखाउनुहोस्"
+        }
       },
       "wordReplacements": {
         "title": "शब्द प्रतिस्थापन",
@@ -994,6 +1008,13 @@
           "caseOnly": "ठूला अक्षर मात्र फेरिए, त्यसैले Handy ले दुई पटक देख्न पर्खन्छ।",
           "cut": "परिवर्तन अधूरो देखियो, काटिएको शब्दजस्तै।",
           "wording": "Handy ले गलत सुनिएका शब्द सिक्छ, नयाँ शब्द-चयन होइन।"
+        },
+        "view": {
+          "label": "देखाउनुहोस्",
+          "heard": "मैले के भनें",
+          "wrote": "Handy ले के लेख्यो",
+          "became": "Handy ले “{{wrote}}” लेख्यो",
+          "removed": "Handy ले यो हटायो"
         }
       },
       "correctionLab": {

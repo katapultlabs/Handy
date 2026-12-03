@@ -24,9 +24,11 @@ import { Button } from "../../ui/Button";
 import {
   feedFor,
   findEdit,
+  heardMarksFor,
   marksFor,
   moveMarks,
   moveSegments,
+  rawPieces,
   spaced,
   type Edit,
   type FeedItem,
@@ -51,6 +53,8 @@ const IDLE_MS = 1500;
 const RENEW_MS = 5000;
 
 type Close = "next_dictation" | "focus_change" | "idle";
+/** "wrote": the editable text Handy wrote. "heard": what the model heard. */
+type View = "wrote" | "heard";
 
 interface Pending {
   id: string;
@@ -61,6 +65,7 @@ interface Pending {
   text: string;
   changes: DictationTrace["changes"];
   language: string | null;
+  heard: string;
 }
 
 interface Tip {
@@ -89,6 +94,8 @@ export const Playground: React.FC = () => {
   const [marks, setMarks] = useState<Mark[]>([]);
   const marksRef = useRef<Mark[]>([]);
   const segmentsRef = useRef<Segment[]>([]);
+  const [segments, setSegments] = useState<Segment[]>([]);
+  const [view, setView] = useState<View>("wrote");
   const pendingRef = useRef<Pending | null>(null);
   const idleRef = useRef<number | undefined>(undefined);
   const counterRef = useRef(0);
@@ -108,6 +115,11 @@ export const Playground: React.FC = () => {
   const setMarksBoth = (next: Mark[]) => {
     marksRef.current = next;
     setMarks(next);
+  };
+
+  const setSegmentsBoth = (next: Segment[]) => {
+    segmentsRef.current = next;
+    setSegments(next);
   };
 
   // A chip that was not there before pulses in once.
@@ -133,7 +145,8 @@ export const Playground: React.FC = () => {
       chipsSeenRef.current = null;
       showSnapshot(unwrap(await commands.benchReset(true)));
       window.clearTimeout(idleRef.current);
-      segmentsRef.current = [];
+      setSegmentsBoth([]);
+      setView("wrote");
       seenRef.current = new Set();
       pendingRef.current = null;
       valueRef.current = "";
@@ -198,6 +211,7 @@ export const Playground: React.FC = () => {
       text: string,
       changes: DictationTrace["changes"],
       language: string | null,
+      heard: string,
     ) => {
       const input = inputRef.current;
       if (!input) return;
@@ -219,7 +233,11 @@ export const Playground: React.FC = () => {
         text,
         changes,
         language,
+        heard,
       };
+      // A new dictation shows where it landed, in the editable text.
+      setView("wrote");
+      input.readOnly = false;
       input.focus();
       // insertText keeps the box's own undo history.
       const inserted = document.execCommand("insertText", false, insertion);
@@ -259,7 +277,7 @@ export const Playground: React.FC = () => {
     if (pending && next === expected) {
       const { segments } = moveSegments(segmentsRef.current, edit, false);
       const start = pending.at + pending.lead;
-      segmentsRef.current = [
+      setSegmentsBoth([
         ...segments,
         {
           id: pending.id,
@@ -268,8 +286,12 @@ export const Playground: React.FC = () => {
           original: pending.text.trim(),
           language: pending.language,
           observed: null,
+          heard: pending.heard || pending.text,
+          heardMarks: pending.heard
+            ? heardMarksFor(pending.heard, pending.changes)
+            : [],
         },
-      ];
+      ]);
       nextMarks = [
         ...nextMarks,
         ...marksFor(pending.changes, start, pending.id),
@@ -278,7 +300,7 @@ export const Playground: React.FC = () => {
       return;
     }
     const { segments, touched } = moveSegments(segmentsRef.current, edit);
-    segmentsRef.current = segments;
+    setSegmentsBoth(segments);
     setMarksBoth(nextMarks);
     if (touched.length > 0) {
       window.clearTimeout(idleRef.current);
@@ -306,7 +328,7 @@ export const Playground: React.FC = () => {
           fail(err);
         }
       }
-      if (text) insert(text, changes, payload.language);
+      if (text) insert(text, changes, payload.language, payload.heard);
     });
     return () => {
       void unlisten.then((stop) => stop());
@@ -506,6 +528,53 @@ export const Playground: React.FC = () => {
     return out;
   }, [marks, value, tipKey]);
 
+  // "What I said": each dictation as the model heard it, with the words
+  // Handy changed marked, so a word it missed stands out by having none.
+  // Built in both views, so switching back can fade it out.
+  const raw = useMemo(() => {
+    return rawPieces(value, segments).map((piece, i) => {
+      if (piece.kind === "typed") return piece.text;
+      const out: React.ReactNode[] = [];
+      let at = 0;
+      for (const mark of piece.marks) {
+        if (mark.start < at) continue;
+        out.push(piece.text.slice(at, mark.start));
+        out.push(
+          <mark
+            key={`${piece.id}-${mark.start}`}
+            className="pg-heard"
+            data-why={mark.why}
+            data-removed={mark.wrote ? undefined : ""}
+            title={
+              mark.wrote
+                ? t(`${p}.view.became`, { wrote: mark.wrote })
+                : t(`${p}.view.removed`)
+            }
+          >
+            {piece.text.slice(mark.start, mark.end)}
+          </mark>,
+        );
+        at = mark.end;
+      }
+      out.push(piece.text.slice(at));
+      return (
+        <span key={`${piece.id}-${i}`} data-heard-segment={piece.id}>
+          {out}
+        </span>
+      );
+    });
+  }, [value, segments, t]);
+
+  const showView = (next: View) => {
+    setView(next);
+    setHoverKey(null);
+    setCaretKey(null);
+    // Back to the text Handy wrote: the caret goes back into it.
+    if (next === "wrote") {
+      window.requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  };
+
   const tipId = "playground-tip";
   const languageOf = (code: string | null | undefined) =>
     code ? languageName(code, i18n.language) : "";
@@ -515,10 +584,21 @@ export const Playground: React.FC = () => {
       <div
         ref={boxRef}
         className={`pg-sheet${focused ? " is-listening" : ""}`}
+        data-view={view}
         onMouseLeave={() => setHoverKey(null)}
       >
         <div ref={layerRef} className="pg-layer" aria-hidden="true">
           {layer}
+        </div>
+        <div
+          className="pg-raw"
+          data-testid="playground-heard"
+          aria-hidden={view !== "heard"}
+          aria-label={t(`${p}.view.heard`)}
+          role="document"
+        >
+          {raw}
+          {"\u200b"}
         </div>
         <textarea
           ref={inputRef}
@@ -529,6 +609,9 @@ export const Playground: React.FC = () => {
           placeholder={t(`${p}.placeholder`)}
           aria-label={t(`${p}.label`)}
           aria-describedby={tip ? tipId : undefined}
+          aria-hidden={view === "heard"}
+          tabIndex={view === "heard" ? -1 : undefined}
+          readOnly={view === "heard"}
           onChange={(e) => onText(e.target.value)}
           onFocus={() => setFocused(true)}
           onBlur={() => {
@@ -540,7 +623,7 @@ export const Playground: React.FC = () => {
           onSelect={onCaret}
           onKeyUp={onCaret}
         />
-        {tip && (
+        {tip && view === "wrote" && (
           <div
             id={tipId}
             role="tooltip"
@@ -559,6 +642,26 @@ export const Playground: React.FC = () => {
               </span>
             )}
             <span className="pg-tip-why">{t(`${p}.tip.${tip.mark.why}`)}</span>
+          </div>
+        )}
+        {segments.length > 0 && (
+          <div
+            className="pg-view"
+            role="group"
+            aria-label={t(`${p}.view.label`)}
+          >
+            {(["heard", "wrote"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={view === option}
+                // Keeps the box's focus (and the dictation lease) on a click.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => showView(option)}
+              >
+                {t(`${p}.view.${option}`)}
+              </button>
+            ))}
           </div>
         )}
         <div className="pg-status" aria-live="polite">

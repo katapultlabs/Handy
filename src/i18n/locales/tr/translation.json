@@ -611,7 +611,21 @@
         "suggestions": "Önerilen",
         "accept": "{{wrong}} her zaman {{right}} ile değiştirilsin",
         "dismiss": "{{wrong}} → {{right}} yok say",
-        "seen": "Düzeltme sayısı: {{count}}"
+        "seen": "Düzeltme sayısı: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Bugün",
+          "week": "Bu hafta",
+          "separator": " · ",
+          "dictations_one": "{{count}} dikte",
+          "dictations_other": "{{count}} dikte",
+          "fixed_one": "{{count}} kelime düzeltildi",
+          "fixed_other": "{{count}} kelime düzeltildi",
+          "learned_one": "{{count}} öğrenildi",
+          "learned_other": "{{count}} öğrenildi",
+          "showWeek": "Bu haftayı göster",
+          "showToday": "Bugünü göster"
+        }
       },
       "wordReplacements": {
         "title": "Kelime Değiştirmeleri",
@@ -994,6 +1008,13 @@
           "caseOnly": "Yalnızca büyük harfler değişti, o yüzden Handy bunu iki kez görmeyi bekler.",
           "cut": "Değişiklik yarım kalmış gibi görünüyordu, kesik bir kelime gibi.",
           "wording": "Handy yanlış duyulan kelimeleri öğrenir, yeni ifadeleri değil."
+        },
+        "view": {
+          "label": "Göster",
+          "heard": "Söylediğim",
+          "wrote": "Handy'nin yazdığı",
+          "became": "Handy “{{wrote}}” yazdı",
+          "removed": "Handy bunu kaldırdı"
         }
       },
       "correctionLab": {

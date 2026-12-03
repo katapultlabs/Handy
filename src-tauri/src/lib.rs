@@ -800,6 +800,7 @@ pub fn run(cli_args: CliArgs) {
             commands::dictionary::reject_dictionary_entry,
             commands::dictionary::learn_dictionary_from_edit,
             commands::dictionary::get_dictionary_usage,
+            commands::dictionary::get_dictation_stats,
             commands::bench::bench_reset,
             commands::bench::bench_observe,
             commands::bench::bench_capture,

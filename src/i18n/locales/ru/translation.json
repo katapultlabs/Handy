@@ -611,7 +611,21 @@
         "suggestions": "Предложено",
         "accept": "Всегда заменять {{wrong}} на {{right}}",
         "dismiss": "Игнорировать {{wrong}} → {{right}}",
-        "seen": "Исправлено раз: {{count}}"
+        "seen": "Исправлено раз: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Сегодня",
+          "week": "На этой неделе",
+          "separator": " · ",
+          "dictations_one": "Диктовок: {{count}}",
+          "dictations_other": "Диктовок: {{count}}",
+          "fixed_one": "Исправлено слов: {{count}}",
+          "fixed_other": "Исправлено слов: {{count}}",
+          "learned_one": "Выучено: {{count}}",
+          "learned_other": "Выучено: {{count}}",
+          "showWeek": "Показать неделю",
+          "showToday": "Показать сегодня"
+        }
       },
       "wordReplacements": {
         "title": "Замены слов",
@@ -994,6 +1008,13 @@
           "caseOnly": "Изменились только заглавные буквы, поэтому Handy ждёт, пока увидит это дважды.",
           "cut": "Изменение выглядело незаконченным, как оборванное слово.",
           "wording": "Handy учит неверно услышанные слова, а не новые формулировки."
+        },
+        "view": {
+          "label": "Показать",
+          "heard": "Что я сказал",
+          "wrote": "Что написал Handy",
+          "became": "Handy написал «{{wrote}}»",
+          "removed": "Handy убрал это"
         }
       },
       "correctionLab": {

@@ -611,7 +611,21 @@
         "suggestions": "提案",
         "accept": "{{wrong}} を常に {{right}} に置き換える",
         "dismiss": "{{wrong}} → {{right}} を無視",
-        "seen": "修正回数: {{count}}"
+        "seen": "修正回数: {{count}}",
+        "stats": {
+          "line": "{{span}}：{{parts}}",
+          "today": "今日",
+          "week": "今週",
+          "separator": "・",
+          "dictations_one": "音声入力 {{count}} 回",
+          "dictations_other": "音声入力 {{count}} 回",
+          "fixed_one": "修正した語 {{count}}",
+          "fixed_other": "修正した語 {{count}}",
+          "learned_one": "学習 {{count}}",
+          "learned_other": "学習 {{count}}",
+          "showWeek": "今週を表示",
+          "showToday": "今日を表示"
+        }
       },
       "wordReplacements": {
         "title": "単語の置換",
@@ -994,6 +1008,13 @@
           "caseOnly": "大文字小文字だけの変更なので、Handyは2回見るまで待ちます。",
           "cut": "途中で切れた単語のように、変更が未完了に見えました。",
           "wording": "Handyが学習するのは聞き間違えた単語で、新しい言い回しではありません。"
+        },
+        "view": {
+          "label": "表示",
+          "heard": "話した内容",
+          "wrote": "Handy が書いた内容",
+          "became": "Handy は「{{wrote}}」と書きました",
+          "removed": "Handy が削除しました"
         }
       },
       "correctionLab": {

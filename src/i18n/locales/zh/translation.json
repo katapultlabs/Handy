@@ -611,7 +611,21 @@
         "suggestions": "建议",
         "accept": "始终将 {{wrong}} 替换为 {{right}}",
         "dismiss": "忽略 {{wrong}} → {{right}}",
-        "seen": "已纠正次数：{{count}}"
+        "seen": "已纠正次数：{{count}}",
+        "stats": {
+          "line": "{{span}}：{{parts}}",
+          "today": "今天",
+          "week": "本周",
+          "separator": "・",
+          "dictations_one": "听写 {{count}} 次",
+          "dictations_other": "听写 {{count}} 次",
+          "fixed_one": "修正 {{count}} 个词",
+          "fixed_other": "修正 {{count}} 个词",
+          "learned_one": "学会 {{count}} 条",
+          "learned_other": "学会 {{count}} 条",
+          "showWeek": "查看本周",
+          "showToday": "查看今天"
+        }
       },
       "wordReplacements": {
         "title": "词语替换",
@@ -994,6 +1008,13 @@
           "caseOnly": "只有大小写变了，所以 Handy 会等到看见两次。",
           "cut": "这个改动看起来没改完，像是一个被截断的词。",
           "wording": "Handy 学的是听错的词，而不是新的措辞。"
+        },
+        "view": {
+          "label": "显示",
+          "heard": "我说的",
+          "wrote": "Handy 写的",
+          "became": "Handy 写成了“{{wrote}}”",
+          "removed": "Handy 删除了这里"
         }
       },
       "correctionLab": {

@@ -611,7 +611,21 @@
         "suggestions": "Voorgesteld",
         "accept": "{{wrong}} altijd vervangen door {{right}}",
         "dismiss": "{{wrong}} → {{right}} negeren",
-        "seen": "Aantal keer gecorrigeerd: {{count}}"
+        "seen": "Aantal keer gecorrigeerd: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Vandaag",
+          "week": "Deze week",
+          "separator": " · ",
+          "dictations_one": "{{count}} dictaat",
+          "dictations_other": "{{count}} dictaten",
+          "fixed_one": "{{count}} woord verbeterd",
+          "fixed_other": "{{count}} woorden verbeterd",
+          "learned_one": "{{count}} geleerd",
+          "learned_other": "{{count}} geleerd",
+          "showWeek": "Deze week tonen",
+          "showToday": "Vandaag tonen"
+        }
       },
       "wordReplacements": {
         "title": "Woordvervangingen",
@@ -994,6 +1008,13 @@
           "caseOnly": "Alleen de hoofdletters veranderden, dus Handy wacht tot het dit twee keer ziet.",
           "cut": "De wijziging leek half af, zoals een afgebroken woord.",
           "wording": "Handy leert verkeerd verstane woorden, geen nieuwe formuleringen."
+        },
+        "view": {
+          "label": "Tonen",
+          "heard": "Wat ik zei",
+          "wrote": "Wat Handy schreef",
+          "became": "Handy schreef ‘{{wrote}}’",
+          "removed": "Handy heeft dit verwijderd"
         }
       },
       "correctionLab": {

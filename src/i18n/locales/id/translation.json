@@ -611,7 +611,21 @@
         "suggestions": "Disarankan",
         "accept": "Selalu ganti {{wrong}} dengan {{right}}",
         "dismiss": "Abaikan {{wrong}} → {{right}}",
-        "seen": "Jumlah koreksi: {{count}}"
+        "seen": "Jumlah koreksi: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Hari ini",
+          "week": "Minggu ini",
+          "separator": " · ",
+          "dictations_one": "{{count}} dikte",
+          "dictations_other": "{{count}} dikte",
+          "fixed_one": "{{count}} kata diperbaiki",
+          "fixed_other": "{{count}} kata diperbaiki",
+          "learned_one": "{{count}} dipelajari",
+          "learned_other": "{{count}} dipelajari",
+          "showWeek": "Tampilkan minggu ini",
+          "showToday": "Tampilkan hari ini"
+        }
       },
       "wordReplacements": {
         "title": "Penggantian Kata",
@@ -994,6 +1008,13 @@
           "caseOnly": "Hanya huruf kapital yang berubah, jadi Handy menunggu sampai melihatnya dua kali.",
           "cut": "Perubahan tampak setengah jadi, seperti kata yang terpotong.",
           "wording": "Handy mempelajari kata yang salah dengar, bukan susunan kalimat baru."
+        },
+        "view": {
+          "label": "Tampilkan",
+          "heard": "Yang saya ucapkan",
+          "wrote": "Yang ditulis Handy",
+          "became": "Handy menulis “{{wrote}}”",
+          "removed": "Handy menghapus ini"
         }
       },
       "correctionLab": {

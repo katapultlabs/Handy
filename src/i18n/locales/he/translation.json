@@ -611,7 +611,21 @@
         "suggestions": "הצעות",
         "accept": "תמיד להחליף את {{wrong}} ב־{{right}}",
         "dismiss": "להתעלם מ־{{wrong}} → {{right}}",
-        "seen": "מספר תיקונים: {{count}}"
+        "seen": "מספר תיקונים: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "היום",
+          "week": "השבוע",
+          "separator": " · ",
+          "dictations_one": "הכתבות: {{count}}",
+          "dictations_other": "הכתבות: {{count}}",
+          "fixed_one": "מילים שתוקנו: {{count}}",
+          "fixed_other": "מילים שתוקנו: {{count}}",
+          "learned_one": "נלמדו: {{count}}",
+          "learned_other": "נלמדו: {{count}}",
+          "showWeek": "הצגת השבוע",
+          "showToday": "הצגת היום"
+        }
       },
       "wordReplacements": {
         "title": "החלפות מילים",
@@ -994,6 +1008,13 @@
           "caseOnly": "רק האותיות הגדולות השתנו, אז Handy מחכה לראות זאת פעמיים.",
           "cut": "השינוי נראה לא גמור, כמו מילה שנקטעה.",
           "wording": "Handy לומד מילים שנשמעו לא נכון, לא ניסוחים חדשים."
+        },
+        "view": {
+          "label": "הצגה",
+          "heard": "מה שאמרתי",
+          "wrote": "מה ש-Handy כתב",
+          "became": "Handy כתב „{{wrote}}”",
+          "removed": "Handy הסיר את זה"
         }
       },
       "correctionLab": {

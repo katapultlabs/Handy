@@ -611,7 +611,21 @@
         "suggestions": "Vorgeschlagen",
         "accept": "{{wrong}} immer durch {{right}} ersetzen",
         "dismiss": "{{wrong}} → {{right}} ignorieren",
-        "seen": "Korrigiert: {{count}}-mal"
+        "seen": "Korrigiert: {{count}}-mal",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Heute",
+          "week": "Diese Woche",
+          "separator": " · ",
+          "dictations_one": "{{count}} Diktat",
+          "dictations_other": "{{count}} Diktate",
+          "fixed_one": "{{count}} Wort korrigiert",
+          "fixed_other": "{{count}} Wörter korrigiert",
+          "learned_one": "{{count}} gelernt",
+          "learned_other": "{{count}} gelernt",
+          "showWeek": "Diese Woche anzeigen",
+          "showToday": "Heute anzeigen"
+        }
       },
       "wordReplacements": {
         "title": "Wortersetzungen",
@@ -994,6 +1008,13 @@
           "caseOnly": "Nur die Großschreibung hat sich geändert, deshalb wartet Handy, bis es das zweimal sieht.",
           "cut": "Die Änderung wirkte unfertig, wie ein abgebrochenes Wort.",
           "wording": "Handy lernt falsch verstandene Wörter, keine neuen Formulierungen."
+        },
+        "view": {
+          "label": "Anzeigen",
+          "heard": "Was ich gesagt habe",
+          "wrote": "Was Handy geschrieben hat",
+          "became": "Handy schrieb „{{wrote}}“",
+          "removed": "Handy hat das entfernt"
         }
       },
       "correctionLab": {

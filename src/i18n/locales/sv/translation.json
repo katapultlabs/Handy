@@ -611,7 +611,21 @@
         "suggestions": "Förslag",
         "accept": "Ersätt alltid {{wrong}} med {{right}}",
         "dismiss": "Ignorera {{wrong}} → {{right}}",
-        "seen": "Antal rättelser: {{count}}"
+        "seen": "Antal rättelser: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Idag",
+          "week": "Den här veckan",
+          "separator": " · ",
+          "dictations_one": "{{count}} diktering",
+          "dictations_other": "{{count}} dikteringar",
+          "fixed_one": "{{count}} ord rättat",
+          "fixed_other": "{{count}} ord rättade",
+          "learned_one": "{{count}} inlärd",
+          "learned_other": "{{count}} inlärda",
+          "showWeek": "Visa den här veckan",
+          "showToday": "Visa idag"
+        }
       },
       "wordReplacements": {
         "title": "Ordersättningar",
@@ -994,6 +1008,13 @@
           "caseOnly": "Bara versalerna ändrades, så Handy väntar tills det ser det två gånger.",
           "cut": "Ändringen såg halvfärdig ut, som ett avbrutet ord.",
           "wording": "Handy lär sig felhörda ord, inte ny formulering."
+        },
+        "view": {
+          "label": "Visa",
+          "heard": "Det jag sa",
+          "wrote": "Det Handy skrev",
+          "became": "Handy skrev ”{{wrote}}”",
+          "removed": "Handy tog bort det här"
         }
       },
       "correctionLab": {

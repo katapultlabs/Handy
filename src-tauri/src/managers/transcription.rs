@@ -1903,8 +1903,9 @@ fn post_process_transcription_text(
                     .then(|| detect_output_language(&corrected, supported_languages))
                     .flatten()
             });
-            let (out, applied) = replacer.apply_and_report(&corrected, language.as_deref());
-            crate::dictionary_store::note_applied_rules(applied);
+            let (out, applied, fixes) =
+                replacer.apply_and_report_fixes(&corrected, language.as_deref());
+            crate::dictionary_store::note_applied(applied, fixes);
             out
         };
 

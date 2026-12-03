@@ -611,7 +611,21 @@
         "suggestions": "Suggerides",
         "accept": "Reemplaça sempre {{wrong}} per {{right}}",
         "dismiss": "Ignora {{wrong}} → {{right}}",
-        "seen": "Vegades corregit: {{count}}"
+        "seen": "Vegades corregit: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Avui",
+          "week": "Aquesta setmana",
+          "separator": " · ",
+          "dictations_one": "{{count}} dictat",
+          "dictations_other": "{{count}} dictats",
+          "fixed_one": "{{count}} paraula corregida",
+          "fixed_other": "{{count}} paraules corregides",
+          "learned_one": "{{count}} apresa",
+          "learned_other": "{{count}} apreses",
+          "showWeek": "Mostra aquesta setmana",
+          "showToday": "Mostra avui"
+        }
       },
       "wordReplacements": {
         "title": "Reemplaçaments de paraules",
@@ -994,6 +1008,13 @@
           "caseOnly": "Només han canviat les majúscules, així que Handy espera a veure-ho dues vegades.",
           "cut": "El canvi semblava a mitges, com una paraula tallada.",
           "wording": "Handy aprèn paraules mal enteses, no redaccions noves."
+        },
+        "view": {
+          "label": "Mostra",
+          "heard": "El que he dit",
+          "wrote": "El que ha escrit Handy",
+          "became": "Handy ha escrit «{{wrote}}»",
+          "removed": "Handy ha tret això"
         }
       },
       "correctionLab": {

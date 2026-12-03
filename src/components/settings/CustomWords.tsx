@@ -17,6 +17,7 @@ import { isComposingKeyEvent } from "../../lib/utils/keyboard";
 import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
 import { SettingContainer } from "../ui/SettingContainer";
+import { DictationStatsLine } from "./DictationStats";
 
 interface CustomWordsProps {
   descriptionMode?: "inline" | "tooltip";
@@ -108,6 +109,7 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
             </Button>
           </div>
         </SettingContainer>
+        <DictationStatsLine grouped={grouped} />
         <Suggestions grouped={grouped} />
         {customWords.length > 0 && (
           <div

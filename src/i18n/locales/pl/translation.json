@@ -611,7 +611,21 @@
         "suggestions": "Sugerowane",
         "accept": "Zawsze zamieniaj {{wrong}} na {{right}}",
         "dismiss": "Ignoruj {{wrong}} → {{right}}",
-        "seen": "Liczba poprawek: {{count}}"
+        "seen": "Liczba poprawek: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Dziś",
+          "week": "W tym tygodniu",
+          "separator": " · ",
+          "dictations_one": "Dyktowania: {{count}}",
+          "dictations_other": "Dyktowania: {{count}}",
+          "fixed_one": "Poprawione słowa: {{count}}",
+          "fixed_other": "Poprawione słowa: {{count}}",
+          "learned_one": "Nauczone: {{count}}",
+          "learned_other": "Nauczone: {{count}}",
+          "showWeek": "Pokaż ten tydzień",
+          "showToday": "Pokaż dziś"
+        }
       },
       "wordReplacements": {
         "title": "Zamiany słów",
@@ -994,6 +1008,13 @@
           "caseOnly": "Zmieniła się tylko wielkość liter, więc Handy czeka, aż zobaczy to dwa razy.",
           "cut": "Zmiana wyglądała na niedokończoną, jak ucięte słowo.",
           "wording": "Handy uczy się źle usłyszanych słów, a nie nowych sformułowań."
+        },
+        "view": {
+          "label": "Pokaż",
+          "heard": "Co powiedziałem",
+          "wrote": "Co napisał Handy",
+          "became": "Handy napisał „{{wrote}}”",
+          "removed": "Handy usunął to"
         }
       },
       "correctionLab": {

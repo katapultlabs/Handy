@@ -611,7 +611,21 @@
         "suggestions": "Suggeriti",
         "accept": "Sostituisci sempre {{wrong}} con {{right}}",
         "dismiss": "Ignora {{wrong}} → {{right}}",
-        "seen": "Volte corretto: {{count}}"
+        "seen": "Volte corretto: {{count}}",
+        "stats": {
+          "line": "{{span}}: {{parts}}",
+          "today": "Oggi",
+          "week": "Questa settimana",
+          "separator": " · ",
+          "dictations_one": "{{count}} dettatura",
+          "dictations_other": "{{count}} dettature",
+          "fixed_one": "{{count}} parola corretta",
+          "fixed_other": "{{count}} parole corrette",
+          "learned_one": "{{count}} imparata",
+          "learned_other": "{{count}} imparate",
+          "showWeek": "Mostra questa settimana",
+          "showToday": "Mostra oggi"
+        }
       },
       "wordReplacements": {
         "title": "Sostituzioni di parole",
@@ -994,6 +1008,13 @@
           "caseOnly": "Sono cambiate solo le maiuscole, quindi Handy aspetta di vederlo due volte.",
           "cut": "La modifica sembrava a metà, come una parola troncata.",
           "wording": "Handy impara le parole capite male, non le formulazioni nuove."
+        },
+        "view": {
+          "label": "Mostra",
+          "heard": "Cosa ho detto",
+          "wrote": "Cosa ha scritto Handy",
+          "became": "Handy ha scritto «{{wrote}}»",
+          "removed": "Handy ha rimosso questo"
         }
       },
       "correctionLab": {
