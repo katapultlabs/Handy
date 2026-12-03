@@ -17,6 +17,7 @@ import { WhatsNewPreview } from "./WhatsNewPreview";
 import { KeyboardDiagnostic } from "./KeyboardDiagnostic";
 import { DebugRun, OnboardingPreview } from "./OnboardingPreview";
 import { CorrectionLab } from "./CorrectionLab";
+import { Playground } from "./Playground";
 import type { OnboardingStep } from "../../onboarding/onboardingStore";
 
 interface DebugSettingsProps {
@@ -34,6 +35,17 @@ export const DebugSettings: React.FC<DebugSettingsProps> = ({
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
+      <SettingsGroup title={t("settings.debug.playground.title")}>
+        <Playground />
+        <details className="group px-4 py-2">
+          <summary className="cursor-pointer select-none text-sm text-ink-3 hover:text-text">
+            {t("settings.debug.playground.details")}
+          </summary>
+          <div className="pt-2">
+            <CorrectionLab />
+          </div>
+        </details>
+      </SettingsGroup>
       <SettingsGroup title={t("settings.debug.title")}>
         <LogLevelSelector grouped={true} />
         <WhatsNewPreview descriptionMode="tooltip" grouped={true} />
@@ -76,9 +88,6 @@ export const DebugSettings: React.FC<DebugSettingsProps> = ({
         <ClamshellMicrophoneSelector descriptionMode="tooltip" grouped={true} />
         <KeyboardDiagnostic />
         <LiveLogViewer descriptionMode="tooltip" grouped={true} />
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.debug.correctionLab.title")}>
-        <CorrectionLab />
       </SettingsGroup>
     </div>
   );
