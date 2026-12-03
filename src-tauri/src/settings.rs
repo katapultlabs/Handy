@@ -514,6 +514,10 @@ pub struct AppSettings {
     pub dictionary_capture_enabled: bool,
     #[serde(default)]
     pub dictionary_entries: Vec<crate::dictionary::DictionaryEntry>,
+    /// The active rows of `dictionary.db` were copied into `custom_words`
+    /// and `word_replacements` once. Set so the copy never runs again.
+    #[serde(default)]
+    pub dictionary_imported_to_settings: bool,
     #[serde(default)]
     pub model_unload_timeout: ModelUnloadTimeout,
     #[serde(default = "default_word_correction_threshold")]
@@ -1113,6 +1117,7 @@ pub fn get_default_settings() -> AppSettings {
         dictionary_enabled: false,
         dictionary_capture_enabled: false,
         dictionary_entries: Vec::new(),
+        dictionary_imported_to_settings: false,
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),
         history_limit: default_history_limit(),

@@ -455,10 +455,14 @@ pub(crate) struct ProcessedTranscription {
     pub post_process_failed: bool,
 }
 
+/// The transcript as it will be pasted: post-processed by the LLM when
+/// `post_process` asks for it. `language` is the spoken language, if known;
+/// it decides which language-tagged word replacements apply.
 pub(crate) async fn process_transcription_output(
     app: &AppHandle,
     transcription: &str,
     post_process: bool,
+    language: Option<&str>,
 ) -> ProcessedTranscription {
     let settings = get_settings(app);
     let mut final_text = transcription.to_string();
@@ -489,6 +493,10 @@ pub(crate) async fn process_transcription_output(
             PostProcessOutcome::Skipped => {}
             PostProcessOutcome::Failed => post_process_failed = true,
             PostProcessOutcome::Done(processed_text) => {
+                // The LLM can undo a correction ("Katapult" back to
+                // "Catapult"), so the exact tier runs again on its reply.
+                let processed_text = crate::managers::transcription::word_corrections(&settings)
+                    .apply(&processed_text, language);
                 post_processed_text = Some(processed_text.clone());
                 final_text = processed_text;
 
@@ -847,7 +855,14 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output(&ah, &transcription, post_process),
+                                process_transcription_output(
+                                    &ah,
+                                    &transcription,
+                                    post_process,
+                                    language
+                                        .as_ref()
+                                        .and_then(|decision| decision.language.as_deref()),
+                                ),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
                             .await

@@ -1,0 +1,393 @@
+//! One-time copy of the Dictionary's active rows into settings.
+//!
+//! The paste path now reads `custom_words` and `word_replacements` from
+//! settings, not `dictionary.db`. On the first start of a build with this
+//! module, every row that is `active` and enabled becomes a word
+//! replacement, a Custom Word, or both. `dictionary_imported_to_settings`
+//! keeps it from running twice.
+//!
+//! The `dictionary` table is only read. It is not changed, and its
+//! `user_version` stays as it is, so an older fork build still opens the
+//! file. Proposed and rejected rows stay there for the learner.
+
+use crate::audio_toolkit::replacements::fold_key;
+use crate::settings::{AppSettings, WordReplacement};
+use anyhow::Result;
+use log::{info, warn};
+use rusqlite::{Connection, OpenFlags};
+use std::path::Path;
+use tauri::AppHandle;
+
+/// An active Dictionary row, as the import reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActiveRow {
+    pub wrong: String,
+    pub right: String,
+    /// Primary language subtag; `None` for every language.
+    pub language: Option<String>,
+}
+
+/// What one import added.
+#[derive(Debug, Default, PartialEq)]
+pub struct ImportReport {
+    pub replacements: usize,
+    pub custom_words: usize,
+}
+
+/// Copies the active rows of `db_path` into settings, once. A read that
+/// fails leaves the flag unset, so the next start tries again.
+pub fn run_once(app: &AppHandle, db_path: &Path) {
+    let mut settings = crate::settings::get_settings(app);
+    if settings.dictionary_imported_to_settings {
+        return;
+    }
+    let rows = match read_active_rows(db_path) {
+        Ok(rows) => rows,
+        Err(err) => {
+            warn!("dictionary: could not read entries to copy into settings: {err}");
+            return;
+        }
+    };
+    let report = merge_into_settings(&rows, &mut settings);
+    settings.dictionary_imported_to_settings = true;
+    crate::settings::write_settings(app, settings);
+    info!(
+        "dictionary: copied {} active rows into settings ({} word replacements, {} custom words)",
+        rows.len(),
+        report.replacements,
+        report.custom_words
+    );
+}
+
+/// The `active`, enabled rows, oldest first. Opens the file read-only, so
+/// neither the rows nor the schema version can change.
+pub fn read_active_rows(db_path: &Path) -> Result<Vec<ActiveRow>> {
+    if !db_path.exists() {
+        return Ok(Vec::new());
+    }
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    read_active_rows_from(&conn)
+}
+
+fn read_active_rows_from(conn: &Connection) -> Result<Vec<ActiveRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT wrong, right, language FROM dictionary
+         WHERE state = 'active' AND enabled = 1 ORDER BY id",
+    )?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(ActiveRow {
+                wrong: row.get(0)?,
+                right: row.get(1)?,
+                language: Some(row.get::<_, String>(2)?)
+                    .map(|code| crate::audio_toolkit::replacements::language_key(&code))
+                    .filter(|code| !code.is_empty()),
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// A replacement's `to` that names something (it has a capital: Katapult,
+/// Claude Design, UX/UI) is also a word the model should be told about.
+fn looks_like_a_name(to: &str) -> bool {
+    to.chars().any(char::is_uppercase)
+}
+
+/// "Catapult's" → "Catapult", when both sides of a pair end in `'s`. The
+/// exact tier keeps a trailing `'s`, so the bare pair covers both.
+fn without_possessive(s: &str) -> Option<&str> {
+    s.strip_suffix("'s").or_else(|| s.strip_suffix("’s"))
+}
+
+/// One capitalized word: "Bloomer", "Pereda", not "catapult" or "Omar key".
+fn is_one_capitalized_word(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars.next().is_some_and(char::is_uppercase)
+        && chars.all(|c| c.is_alphabetic() && !c.is_uppercase())
+}
+
+/// Maps the rows onto `custom_words` and `word_replacements`, skipping what
+/// is already there.
+///
+/// - A pair whose two sides differ only by fold (case, accents, spaces,
+///   punctuation: "cerritos → Cerritos", "UXUI → UX/UI") needs no rule: its
+///   `right` becomes a Custom Word, which the exact tier matches by fold.
+/// - Any other pair becomes a word replacement with the row's language. A
+///   capitalized one-word name fixed to another name ("Bloomer → Blumer")
+///   matches only that casing, so "a late bloomer" stays as said.
+/// - Each `right` that looks like a name becomes a Custom Word too.
+pub fn merge_into_settings(rows: &[ActiveRow], settings: &mut AppSettings) -> ImportReport {
+    let mut report = ImportReport::default();
+    for row in rows {
+        let (mut from, mut to) = (row.wrong.trim(), row.right.trim());
+        if to.is_empty() {
+            continue;
+        }
+        if let (Some(f), Some(t)) = (without_possessive(from), without_possessive(to)) {
+            (from, to) = (f, t);
+        }
+        if !from.is_empty() && fold_key(from) != fold_key(to) {
+            let rule = WordReplacement {
+                from: from.to_string(),
+                to: to.to_string(),
+                language: row.language.clone(),
+                match_case: is_one_capitalized_word(from) && is_one_capitalized_word(to),
+            };
+            if add_replacement(&mut settings.word_replacements, rule) {
+                report.replacements += 1;
+            }
+            if !looks_like_a_name(to) {
+                continue;
+            }
+        }
+        if add_custom_word(&mut settings.custom_words, to) {
+            report.custom_words += 1;
+        }
+    }
+    report
+}
+
+/// Adds `rule` unless one with the same `from` (any case) and `to` exists.
+/// Of two such, the one that matches any casing wins. True when added.
+fn add_replacement(rules: &mut Vec<WordReplacement>, rule: WordReplacement) -> bool {
+    let same = rules.iter_mut().find(|existing| {
+        existing.from.to_lowercase() == rule.from.to_lowercase()
+            && existing.to == rule.to
+            && existing.language == rule.language
+    });
+    match same {
+        Some(existing) => {
+            if !rule.match_case && existing.match_case {
+                *existing = rule;
+            }
+            false
+        }
+        None => {
+            rules.push(rule);
+            true
+        }
+    }
+}
+
+/// Adds `word` unless a Custom Word with the same fold is already listed.
+fn add_custom_word(words: &mut Vec<String>, word: &str) -> bool {
+    let key = fold_key(word);
+    if key.is_empty() || words.iter().any(|w| fold_key(w) == key) {
+        return false;
+    }
+    words.push(word.to_string());
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio_toolkit::replacements::{ReplacementRule, Replacer};
+
+    fn row(wrong: &str, right: &str, language: Option<&str>) -> ActiveRow {
+        ActiveRow {
+            wrong: wrong.into(),
+            right: right.into(),
+            language: language.map(String::from),
+        }
+    }
+
+    /// Shaped like the active rows of a real dictionary.db.
+    fn fixture() -> Vec<ActiveRow> {
+        vec![
+            row("catapult", "Katapult", None),
+            row("Catapult's", "Katapult's", None),
+            row("Verselle", "Vercel", None),
+            row("claw design", "Claude Design", None),
+            row("UXUI", "UX/UI", None),
+            row("Maine", "main", None),
+            row("Omar key", "Omarchy", None),
+            row("cerritos", "Cerritos", Some("es")),
+            row("Bloomer", "Blumer", Some("en")),
+            row("Pereda", "Pereira", None),
+        ]
+    }
+
+    fn rule(from: &str, to: &str, language: Option<&str>, match_case: bool) -> WordReplacement {
+        WordReplacement {
+            from: from.into(),
+            to: to.into(),
+            language: language.map(String::from),
+            match_case,
+        }
+    }
+
+    #[test]
+    fn active_rows_map_onto_replacements_and_custom_words() {
+        let mut settings = AppSettings::default();
+        let report = merge_into_settings(&fixture(), &mut settings);
+        assert_eq!(
+            settings.word_replacements,
+            vec![
+                rule("catapult", "Katapult", None, false),
+                rule("Verselle", "Vercel", None, true),
+                rule("claw design", "Claude Design", None, false),
+                rule("Maine", "main", None, false),
+                rule("Omar key", "Omarchy", None, false),
+                rule("Bloomer", "Blumer", Some("en"), true),
+                rule("Pereda", "Pereira", None, true),
+            ]
+        );
+        assert_eq!(
+            settings.custom_words,
+            [
+                "Katapult",
+                "Vercel",
+                "Claude Design",
+                "UX/UI",
+                "Omarchy",
+                "Cerritos",
+                "Blumer",
+                "Pereira"
+            ]
+        );
+        assert_eq!(
+            report,
+            ImportReport {
+                replacements: 7,
+                custom_words: 8
+            }
+        );
+    }
+
+    #[test]
+    fn the_imported_lists_fix_what_the_rows_fixed() {
+        let mut settings = AppSettings::default();
+        merge_into_settings(&fixture(), &mut settings);
+        let replacer = Replacer::new(
+            settings.custom_words.iter().map(String::as_str),
+            settings.word_replacements.iter().map(|r| ReplacementRule {
+                from: &r.from,
+                to: &r.to,
+                language: r.language.as_deref(),
+                match_case: r.match_case,
+            }),
+        );
+        assert_eq!(
+            replacer.apply(
+                "Catapult's app on Verselle: open claw design, push to Maine, install \
+                 Omar key, ask Bloomer and Pereda about the uxui kit. A late bloomer.",
+                Some("en"),
+            ),
+            "Katapult's app on Vercel: open Claude Design, push to main, install \
+             Omarchy, ask Blumer and Pereira about the UX/UI kit. A late bloomer."
+        );
+        assert_eq!(
+            replacer.apply("Vamos a cerritos con Pereda.", Some("es")),
+            "Vamos a Cerritos con Pereira."
+        );
+    }
+
+    #[test]
+    fn a_second_import_and_existing_entries_add_nothing() {
+        let mut settings = AppSettings {
+            custom_words: vec!["katapult".into(), "Medellín".into()],
+            word_replacements: vec![rule("Maine", "main", None, false)],
+            ..Default::default()
+        };
+        merge_into_settings(&fixture(), &mut settings);
+        // The existing spelling of a Custom Word is kept.
+        assert_eq!(settings.custom_words[0], "katapult");
+        assert_eq!(
+            settings
+                .word_replacements
+                .iter()
+                .filter(|r| r.from == "Maine")
+                .count(),
+            1
+        );
+        let before = (
+            settings.custom_words.clone(),
+            settings.word_replacements.clone(),
+        );
+        assert_eq!(
+            merge_into_settings(&fixture(), &mut settings),
+            ImportReport::default()
+        );
+        assert_eq!((settings.custom_words, settings.word_replacements), before);
+    }
+
+    #[test]
+    fn a_case_insensitive_pair_wins_over_a_match_case_one() {
+        let mut settings = AppSettings::default();
+        merge_into_settings(
+            &[
+                row("Catapult", "Katapult", None),
+                row("catapult", "Katapult", None),
+            ],
+            &mut settings,
+        );
+        assert_eq!(
+            settings.word_replacements,
+            [rule("catapult", "Katapult", None, false)]
+        );
+    }
+
+    #[test]
+    fn a_term_without_a_heard_form_becomes_a_custom_word() {
+        let mut settings = AppSettings::default();
+        merge_into_settings(
+            &[row("", "WorkOS", None), row(" ", " ", None)],
+            &mut settings,
+        );
+        assert_eq!(settings.custom_words, ["WorkOS"]);
+        assert!(settings.word_replacements.is_empty());
+    }
+
+    #[test]
+    fn only_active_enabled_rows_are_read_and_the_file_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::dictionary_db::FILE_NAME);
+        drop(crate::dictionary_db::open(&path).unwrap());
+        let conn = Connection::open(&path).unwrap();
+        for (wrong, right, state, enabled, language) in [
+            ("catapult", "Katapult", "active", 1, ""),
+            ("Thomas", "Tomás", "rejected", 1, "es"),
+            ("omething", "Something", "proposed", 1, ""),
+            ("Maine", "main", "active", 0, ""),
+            ("cerritos", "Cerritos", "active", 1, "es-CO"),
+        ] {
+            conn.execute(
+                "INSERT INTO dictionary (wrong, right, source, state, enabled, language,
+                     wrong_key, right_key, created_at, updated_at)
+                 VALUES (?1, ?2, 'history', ?3, ?4, ?5, lower(?1), lower(?2), 0, 0)",
+                rusqlite::params![wrong, right, state, enabled, language],
+            )
+            .unwrap();
+        }
+        let snapshot = |conn: &Connection| -> (i64, String) {
+            let version = conn
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap();
+            let rows = conn
+                .query_row(
+                    "SELECT group_concat(id || wrong || right || state || enabled || language, '|')
+                     FROM dictionary",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            (version, rows)
+        };
+        let before = snapshot(&conn);
+
+        let rows = read_active_rows(&path).unwrap();
+        assert_eq!(
+            rows,
+            [
+                row("catapult", "Katapult", None),
+                row("cerritos", "Cerritos", Some("es")),
+            ]
+        );
+        assert_eq!(snapshot(&conn), before);
+        assert!(read_active_rows(&dir.path().join("missing.db"))
+            .unwrap()
+            .is_empty());
+    }
+}

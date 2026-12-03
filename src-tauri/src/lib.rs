@@ -13,6 +13,7 @@ mod correction_notices;
 mod dictionary;
 mod dictionary_capture;
 mod dictionary_db;
+mod dictionary_import;
 mod dictionary_learning;
 mod dictionary_matcher;
 mod dictionary_store;

@@ -79,6 +79,9 @@ fn active_cell() -> &'static RwLock<Arc<DictionaryMatcher>> {
 }
 
 /// Matcher that applies now. One `Arc` clone; safe to call on the paste path.
+// The paste path no longer reads this snapshot; the learner rewrite (plan
+// step 2.2) removes it.
+#[allow(dead_code)]
 pub fn active_entries() -> Arc<DictionaryMatcher> {
     match active_cell().read() {
         Ok(guard) => guard.clone(),
@@ -120,13 +123,7 @@ fn learned_language(language: Option<&str>, original: &str, spoken: &[String]) -
 
 /// A language code as the Dictionary stores and compares it: the primary
 /// subtag, lowercase ("en-US" and "EN" are both "en").
-pub fn language_key(code: &str) -> String {
-    code.trim()
-        .split(['-', '_'])
-        .next()
-        .unwrap_or_default()
-        .to_lowercase()
-}
+pub use crate::audio_toolkit::replacements::language_key;
 
 fn case_mode_str(mode: CaseMode) -> &'static str {
     match mode {
@@ -172,6 +169,8 @@ impl DictionaryManager {
         if let Err(err) = manager.import_from_settings() {
             warn!("dictionary: import from settings failed: {err}");
         }
+        // The paste path reads settings now; copy the active rows there once.
+        crate::dictionary_import::run_once(app_handle, &manager.db_path);
         manager.refresh_cache()?;
         Ok(manager)
     }
