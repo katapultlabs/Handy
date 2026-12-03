@@ -1269,7 +1269,7 @@ fn finish_text(outcome: RunOutcome, settings: &AppSettings) -> String {
     } = outcome;
     let output_language = setup.output_language(settings, model_detected_language);
     debug!("Output language evidence: {:?}", output_language);
-    // Skip fuzzy correction if the model already got the custom words.
+    // Skip fuzzy correction if the custom words prompted the decode.
     post_process_transcription_text(
         text,
         settings,
@@ -1283,6 +1283,8 @@ fn finish_text(outcome: RunOutcome, settings: &AppSettings) -> String {
 /// configured on the loaded model, and what post-processing needs to know.
 struct RunSetup {
     run_options: RunOptions,
+    /// How the custom words reach the decode.
+    bias: Bias,
     /// The language every run uses, and how it was chosen.
     language: LanguageDecision,
     languages: Vec<String>,
@@ -1291,9 +1293,10 @@ struct RunSetup {
 }
 
 impl RunSetup {
-    /// Custom words went to the model as vocabulary; skip fuzzy correction.
+    /// Custom words prompted the decode; skip fuzzy correction. A boost
+    /// can't start a term, so fuzzy correction still runs after one.
     fn custom_words_prompted(&self) -> bool {
-        !self.run_options.vocabulary.is_empty()
+        self.bias == Bias::Prompt && !self.run_options.vocabulary.is_empty()
     }
 
     /// The language the runs were in. When the model decided, the language
@@ -1335,6 +1338,32 @@ enum Decode {
     Batch,
     /// The streaming API, fed as audio arrives.
     Stream,
+}
+
+/// How strongly the custom words reach a decode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bias {
+    /// The terms condition the whole decode (Whisper, Qwen3-ASR, Granite,
+    /// Fun-ASR): fuzzy correction would only second-guess them.
+    Prompt,
+    /// The terms boost the scores of their tokens (Parakeet TDT/RNN-T). The
+    /// first token of a term gets no boost, so fuzzy correction still runs.
+    Boost,
+    /// No terms reach the decode: the model has no Feature::Vocabulary, or
+    /// the decode is a stream, whose API drops them.
+    None,
+}
+
+impl Bias {
+    fn of(info: &LoadedInfo, decode: Decode) -> Self {
+        if !info.supports_vocabulary || decode == Decode::Stream {
+            Bias::None
+        } else if info.arch == "parakeet" {
+            Bias::Boost
+        } else {
+            Bias::Prompt
+        }
+    }
 }
 
 /// The loaded model's live capabilities (cheap GGUF-metadata reads) are the
@@ -1389,28 +1418,26 @@ fn run_setup(
         language
     };
 
+    let bias = Bias::of(info, decode);
     let run_options = RunOptions {
         task: run_plan.task,
         language: run_plan.language,
         target_language: run_plan.target_language,
-        // The streaming API drops vocabulary terms (transcribe.cpp warns and
-        // ignores them), so a stream sends none and fuzzy correction runs.
-        vocabulary: vocabulary_for_model(
-            info.supports_vocabulary && decode == Decode::Batch,
-            &settings.custom_words,
-        ),
+        vocabulary: vocabulary_for_model(bias != Bias::None, &settings.custom_words),
         ..Default::default()
     };
 
     debug!(
-        "transcribe-cpp run: task={:?}, language={:?}, vocabulary_terms={}",
+        "transcribe-cpp run: task={:?}, language={:?}, vocabulary_terms={}, bias={:?}",
         run_options.task,
         run_options.language,
-        run_options.vocabulary.len()
+        run_options.vocabulary.len(),
+        bias
     );
 
     RunSetup {
         run_options,
+        bias,
         language,
         languages,
         applied_language_hint,
@@ -1632,10 +1659,10 @@ fn with_model_detected_language(
 }
 
 /// Custom words for transcribe-cpp's `vocabulary` slot, in priority order.
-/// Empty for models without Feature::Vocabulary, which would warn on every run
-/// and rely on fuzzy correction instead.
-fn vocabulary_for_model(supports_vocabulary: bool, custom_words: &[String]) -> Vec<String> {
-    if supports_vocabulary {
+/// Empty when no bias reaches the decode (no Feature::Vocabulary, or a
+/// stream), which would warn on every run; fuzzy correction runs instead.
+fn vocabulary_for_model(biased: bool, custom_words: &[String]) -> Vec<String> {
+    if biased {
         custom_words.to_vec()
     } else {
         Vec::new()
@@ -2456,34 +2483,60 @@ mod tests {
     }
 
     #[test]
-    fn fuzzy_correction_is_skipped_exactly_when_vocabulary_was_sent() {
+    fn fuzzy_correction_is_skipped_exactly_when_the_words_prompted_the_decode() {
         let settings = AppSettings {
             selected_language: "en".to_string(),
             custom_words: vec!["Handy".to_string()],
             ..Default::default()
         };
-        let evidence = OutputLanguageEvidence::UserSelected("en".to_string());
-        let supported = languages(&["en"]);
+        let text = "i use handy every day";
 
-        // The model was already prompted with the term: leave its output alone.
-        let prompted = post_process_transcription_text(
-            "i use handy every day".to_string(),
+        // A prompt model got the term: leave its output alone.
+        let setup = run_setup(
+            &loaded("whisper", true, false),
             &settings,
-            true,
-            &evidence,
-            &supported,
+            english(),
+            Decode::Batch,
         );
-        assert_eq!(prompted, "i use handy every day");
+        assert_eq!(setup.bias, Bias::Prompt);
+        assert_eq!(setup.run_options.vocabulary, ["Handy"]);
+        assert_eq!(finished(setup, text, &settings), "i use handy every day");
 
-        // No vocabulary sent: the fuzzy post-correction fixes the casing.
-        let corrected = post_process_transcription_text(
-            "i use handy every day".to_string(),
+        // Parakeet's boost can't start a term: the term is still sent, and
+        // fuzzy correction still runs.
+        let setup = run_setup(
+            &loaded("parakeet", true, false),
             &settings,
-            false,
-            &evidence,
-            &supported,
+            english(),
+            Decode::Batch,
         );
-        assert_eq!(corrected, "i use Handy every day");
+        assert_eq!(setup.bias, Bias::Boost);
+        assert_eq!(setup.run_options.vocabulary, ["Handy"]);
+        assert_eq!(finished(setup, text, &settings), "i use Handy every day");
+
+        // No Feature::Vocabulary: nothing sent, fuzzy correction runs.
+        let setup = run_setup(
+            &loaded("canary", false, false),
+            &settings,
+            english(),
+            Decode::Batch,
+        );
+        assert_eq!(setup.bias, Bias::None);
+        assert!(setup.run_options.vocabulary.is_empty());
+        assert_eq!(finished(setup, text, &settings), "i use Handy every day");
+
+        // A prompt model with no custom words prompts nothing.
+        let none = AppSettings {
+            custom_words: Vec::new(),
+            ..settings.clone()
+        };
+        let setup = run_setup(
+            &loaded("whisper", true, false),
+            &none,
+            english(),
+            Decode::Batch,
+        );
+        assert!(!setup.custom_words_prompted());
     }
 
     /// A loaded model as the worker reports it, for run-setup tests.
