@@ -1,49 +1,67 @@
-// Isolated UI fixture: the real Dictionary component, with Tauri IPC mocked.
-// The fixture never opens the user's database or changes their settings.
+// Isolated UI fixture: the real Custom Words and Word Replacements settings,
+// with Tauri IPC mocked. It never opens the user's database or settings.
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { DictionaryRow } from "../../src/bindings";
+import type {
+  AppSettings,
+  DictionaryRow,
+  WordReplacement,
+} from "../../src/bindings";
 import "../../src/App.css";
 
+const params = new URLSearchParams(location.search);
+
 const rows: DictionaryRow[] = [
-  [1, "sense again", "sense", "capture"],
-  [2, "catapult", "Katapult", "history"],
-  [3, "enabled", "end-to-end", "capture"],
-].map(([id, wrong, right, source]) => ({
+  [1, "sense again", "sense", 1, null],
+  [2, "catapult", "Katapult", 3, "en"],
+  [3, "versal", "Vercel", 2, null],
+].map(([id, wrong, right, seen, language]) => ({
   id: Number(id),
   wrong: String(wrong),
   right: String(right),
-  source: String(source),
+  source: "capture",
   state: "proposed",
   enabled: true,
   case_mode: "exact",
   auto_learned: false,
   context_words: [],
-  seen_count: 1,
+  seen_count: Number(seen),
+  language: language as string | null,
   created_at: 1,
   updated_at: 1,
 }));
 
-if (new URLSearchParams(location.search).has("automatic")) {
-  rows.push({
-    ...rows[1],
-    id: 4,
-    wrong: "katapolt",
-    source: "capture",
-    state: "active",
-    auto_learned: true,
-    context_words: ["releases"],
-  });
-}
+const settings: Partial<AppSettings> = {
+  app_language: "en",
+  custom_words: params.has("empty") ? [] : ["Vercel", "Claude Design"],
+  word_replacements: params.has("empty")
+    ? []
+    : [
+        { from: "Bersel", to: "vercel", match_case: false },
+        { from: "Maine", to: "main", match_case: false },
+      ],
+  spoken_languages: params.has("languages") ? ["en", "es"] : ["en"],
+};
 
-const calls: string[] = [];
+type Call = { command: string; payload: Record<string, unknown> | undefined };
+const calls: Call[] = [];
 Object.assign(window, { dictionaryCalls: calls });
 mockIPC(
   (command, payload) => {
-    calls.push(command);
-    if (command === "get_app_settings") return { app_language: "en" };
-    if (command === "list_dictionary_entries") return structuredClone(rows);
+    calls.push({ command, payload: payload as Record<string, unknown> });
+    if (command === "get_app_settings") return structuredClone(settings);
+    if (command === "list_dictionary_entries") {
+      return structuredClone(rows.filter((row) => row.state === "proposed"));
+    }
+    if (command === "update_custom_words") {
+      settings.custom_words = payload?.words as string[];
+      return null;
+    }
+    if (command === "update_word_replacements") {
+      settings.word_replacements = payload?.replacements as WordReplacement[];
+      return null;
+    }
     if (
       command === "confirm_dictionary_entry" ||
       command === "reject_dictionary_entry"
@@ -51,36 +69,6 @@ mockIPC(
       const row = rows.find((row) => row.id === payload?.id)!;
       row.state =
         command === "confirm_dictionary_entry" ? "active" : "rejected";
-      row.enabled = command === "confirm_dictionary_entry";
-      if (command === "confirm_dictionary_entry") {
-        row.auto_learned = false;
-        row.context_words = [];
-      }
-      return structuredClone(row);
-    }
-    if (command === "update_dictionary_entry") {
-      const row = rows.find((row) => row.id === payload?.id)!;
-      row.wrong = String(payload?.wrong);
-      row.right = String(payload?.right);
-      row.enabled = Boolean(payload?.active);
-      return structuredClone(row);
-    }
-    if (command === "add_dictionary_entry") {
-      const row: DictionaryRow = {
-        id: 10,
-        wrong: String(payload?.wrong),
-        right: String(payload?.right),
-        source: "manual",
-        state: "active",
-        enabled: true,
-        case_mode: "exact",
-        auto_learned: false,
-        context_words: [],
-        seen_count: 1,
-        created_at: 1,
-        updated_at: 1,
-      };
-      rows.push(row);
       return structuredClone(row);
     }
   },
@@ -88,13 +76,25 @@ mockIPC(
 );
 
 const { useSettingsStore } = await import("../../src/stores/settingsStore");
-useSettingsStore.setState({ isLoading: false });
+useSettingsStore.setState({
+  isLoading: false,
+  settings: structuredClone(settings) as AppSettings,
+});
 await import("../../src/i18n");
-const { DictionarySettings } = await import(
-  "../../src/components/settings/dictionary/DictionarySettings"
+const { CustomWords } = await import(
+  "../../src/components/settings/CustomWords"
 );
+const { WordReplacements } = await import(
+  "../../src/components/settings/WordReplacements"
+);
+const { SettingsGroup } = await import("../../src/components/ui/SettingsGroup");
 createRoot(document.getElementById("root")!).render(
   <main className="min-h-screen bg-background text-text p-8">
-    <DictionarySettings />
+    <div className="max-w-3xl w-full mx-auto space-y-6">
+      <SettingsGroup title="Transcription">
+        <CustomWords descriptionMode="tooltip" grouped />
+        <WordReplacements descriptionMode="tooltip" grouped />
+      </SettingsGroup>
+    </div>
   </main>,
 );

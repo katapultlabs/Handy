@@ -22,7 +22,6 @@
     "history": "履歴",
     "debug": "デバッグ",
     "about": "概要",
-    "dictionary": "辞書",
     "dictionaryWaiting": "承認待ちの提案: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "単語を追加",
         "add": "追加",
         "remove": "{{word}}を削除",
-        "duplicate": "「{{word}}」は既に存在します"
+        "duplicate": "「{{word}}」は既に存在します",
+        "formsFor": "{{word}} の聞き間違い",
+        "formsCount": "似た音の形: {{count}}",
+        "soundsLike": "聞こえ方",
+        "formPlaceholder": "聞こえた形…",
+        "formLabel": "{{word}} にすべき形",
+        "addForm": "{{form}} と聞こえたら {{word}} と書く",
+        "removeForm": "{{form}} を削除",
+        "formDuplicate": "「{{form}}」にはすでに置換があります",
+        "suggestions": "提案",
+        "accept": "{{wrong}} を常に {{right}} に置き換える",
+        "dismiss": "{{wrong}} → {{right}} を無視",
+        "seen": "修正回数: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "単語の置換",
+        "description": "単語やフレーズを常に別のものに置き換えます。完全一致で、大文字と小文字は区別しません。単語を削除するには置換を空欄にします。カスタム単語を書き出す置換は、その単語の下に表示されます。",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "検索する単語",
+        "toLabel": "置換後",
+        "add": "追加",
+        "remove": "置換 {{from}} → {{to}} を削除",
+        "emptyTarget": "(削除)",
+        "duplicate": "「{{word}}」の置換はすでに存在します",
+        "edit": "{{from}} → {{to}} を編集",
+        "options": "{{from}} → {{to}} のオプション",
+        "matchCase": "大文字と小文字を区別",
+        "language": "言語"
       },
       "voiceActivityDetection": {
         "title": "音声区間検出 (VAD)",
@@ -629,15 +656,6 @@
         "description": "文字起こしから一般的なフィラー語を削除します。残すにはオフにしてください。"
       },
       "dictionary": {
-        "toggleLabel": "辞書",
-        "toggleDescription": "登録済みの語彙と発音がよく似た語を自動的に学習します。確信度の低い修正は適用前に確認してください。",
-        "title": "辞書エントリ",
-        "description": "自動修正は一致する文脈で適用されます。承認した修正は毎回適用されます。",
-        "wrongPlaceholder": "誤認識",
-        "rightPlaceholder": "正しい表記",
-        "add": "追加",
-        "remove": "{{wrong}} → {{right}} を削除",
-        "duplicate": "「{{wrong}}」のエントリは既に存在します",
         "captureLabel": "編集内容から学習（macOS）",
         "captureDescription": "Handy がテキストを貼り付けた後、周辺のテキストを短時間だけ確認します。Handy に登録した語彙との明確な一致は「元に戻す」操作付きで自動学習され、不確かな組み合わせは承認を待ちます。修正の組み合わせと少数の文脈語だけがローカルに保存されます。"
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "学習",
-      "entriesGroup": "あなたの修正 ({{count}})",
-      "search": "エントリを検索",
-      "empty": "修正はまだありません。Handy に単語を登録するか、候補を確認するか、自分で追加してください。",
-      "noMatch": "検索に一致するエントリがありません",
-      "source": {
-        "manual": "手動",
-        "history": "履歴",
-        "capture": "キャプチャ"
-      },
-      "edit": "編集",
       "save": "保存",
       "cancel": "キャンセル",
-      "active": "有効",
-      "seen": "{{count}}回検出",
-      "addTitle": "修正を追加",
-      "suggestedGroup": "候補 ({{count}})",
-      "suggestedDescription": "これらの編集内容は確信度が低いものです。この修正を毎回適用する場合にのみ「常に置き換える」を選んでください。",
-      "noSuggestions": "確認する候補はありません。",
       "approve": "常に置き換える",
       "ignore": "無視",
-      "ignoredGroup": "無視済み ({{count}})",
-      "ignoredDescription": "これらの組み合わせは無効のままになり、再提案されません。後から「常に置き換える」を選ぶこともできます。",
-      "actionError": "辞書を更新できませんでした。もう一度お試しください。",
-      "review": "確認",
-      "automatic": "自動",
-      "automaticHint": "登録済みの語彙から学習しました。一致する文脈の近くでのみ適用されます。",
-      "autoUndo": "元に戻す",
-      "allLanguages": "すべて",
-      "anyLanguage": "すべての言語",
-      "languageFilter": "言語で修正を絞り込む",
-      "languageTitle": "この修正を適用する言語",
-      "languageLabel": "{{wrong}} → {{right}} の言語"
+      "actionError": "修正を保存できませんでした。もう一度お試しください。",
+      "anyLanguage": "すべての言語"
     }
   },
   "footer": {

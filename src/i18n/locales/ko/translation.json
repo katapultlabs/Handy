@@ -22,7 +22,6 @@
     "history": "히스토리",
     "debug": "디버그",
     "about": "정보",
-    "dictionary": "사전",
     "dictionaryWaiting": "승인 대기 중인 제안: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "단어 추가",
         "add": "추가",
         "remove": "{{word}} 제거",
-        "duplicate": "\"{{word}}\"이(가) 이미 존재합니다"
+        "duplicate": "\"{{word}}\"이(가) 이미 존재합니다",
+        "formsFor": "{{word}}이(가) 잘못 들리는 방식",
+        "formsCount": "비슷한 소리 형태: {{count}}",
+        "soundsLike": "이렇게 들림",
+        "formPlaceholder": "이렇게 들림…",
+        "formLabel": "{{word}}(으)로 바뀌어야 할 형태",
+        "addForm": "{{form}}이(가) 들리면 {{word}}(으)로 쓰기",
+        "removeForm": "{{form}} 삭제",
+        "formDuplicate": "\"{{form}}\"에는 이미 대체 규칙이 있습니다",
+        "suggestions": "제안",
+        "accept": "{{wrong}}을(를) 항상 {{right}}(으)로 바꾸기",
+        "dismiss": "{{wrong}} → {{right}} 무시",
+        "seen": "수정 횟수: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "단어 대체",
+        "description": "단어나 구문을 항상 다른 것으로 바꿉니다. 정확히 일치하며 대소문자는 구분하지 않습니다. 단어를 지우려면 대체 값을 비워 두세요. 사용자 지정 단어를 쓰는 대체 규칙은 해당 단어 아래에 표시됩니다.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "찾을 단어",
+        "toLabel": "바꿀 단어",
+        "add": "추가",
+        "remove": "대체 규칙 {{from}} → {{to}} 삭제",
+        "emptyTarget": "(삭제됨)",
+        "duplicate": "\"{{word}}\"에 대한 대체 규칙이 이미 있습니다",
+        "edit": "{{from}} → {{to}} 편집",
+        "options": "{{from}} → {{to}} 옵션",
+        "matchCase": "대소문자 일치",
+        "language": "언어"
       },
       "voiceActivityDetection": {
         "title": "음성 활동 감지",
@@ -629,15 +656,6 @@
         "description": "전사에서 흔한 머뭇거림 표현을 제거합니다. 그대로 두려면 이 옵션을 끄세요."
       },
       "dictionary": {
-        "toggleLabel": "사전",
-        "toggleDescription": "등록한 어휘와 소리가 매우 비슷한 표현을 자동으로 학습합니다. 확실하지 않은 교정은 적용 전에 검토하세요.",
-        "title": "사전 항목",
-        "description": "자동 교정은 일치하는 문맥에서 적용됩니다. 승인한 교정은 항상 적용됩니다.",
-        "wrongPlaceholder": "잘못 인식된 표현",
-        "rightPlaceholder": "올바른 표현",
-        "add": "추가",
-        "remove": "{{wrong}} → {{right}} 제거",
-        "duplicate": "\"{{wrong}}\"에 대한 항목이 이미 있습니다",
         "captureLabel": "편집 내용에서 학습 (macOS)",
         "captureDescription": "Handy가 텍스트를 붙여넣은 뒤 주변 텍스트를 잠시 확인합니다. Handy에 등록한 어휘와 명확히 일치하는 내용은 실행 취소 옵션과 함께 자동으로 학습되며, 확실하지 않은 단어 쌍은 승인을 기다립니다. 교정 단어 쌍과 몇 개의 문맥 단어만 로컬에 저장됩니다."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "학습",
-      "entriesGroup": "내 교정 ({{count}})",
-      "search": "항목 검색",
-      "empty": "아직 교정이 없습니다. Handy에 단어를 등록하거나 제안을 검토하거나 직접 추가하세요.",
-      "noMatch": "검색과 일치하는 항목이 없습니다",
-      "source": {
-        "manual": "수동",
-        "history": "기록",
-        "capture": "캡처됨"
-      },
-      "edit": "편집",
       "save": "저장",
       "cancel": "취소",
-      "active": "활성",
-      "seen": "{{count}}회 감지",
-      "addTitle": "교정 추가",
-      "suggestedGroup": "제안됨 ({{count}})",
-      "suggestedDescription": "이 편집 내용은 확실성이 낮습니다. 이 교정을 매번 적용해야 할 때만 ‘항상 바꾸기’를 선택하세요.",
-      "noSuggestions": "검토할 제안이 없습니다.",
       "approve": "항상 바꾸기",
       "ignore": "무시",
-      "ignoredGroup": "무시됨 ({{count}})",
-      "ignoredDescription": "이 단어 쌍은 비활성 상태로 유지되며 다시 제안되지 않습니다. 나중에 ‘항상 바꾸기’를 선택할 수도 있습니다.",
-      "actionError": "사전을 업데이트하지 못했습니다. 다시 시도해 주세요.",
-      "review": "검토",
-      "automatic": "자동",
-      "automaticHint": "등록된 어휘에서 학습했습니다. 일치하는 문맥 주변에서만 적용됩니다.",
-      "autoUndo": "실행 취소",
-      "allLanguages": "전체",
-      "anyLanguage": "모든 언어",
-      "languageFilter": "언어별로 수정 항목 필터링",
-      "languageTitle": "이 수정이 적용되는 언어",
-      "languageLabel": "{{wrong}} → {{right}}의 언어"
+      "actionError": "수정 내용을 저장하지 못했습니다. 다시 시도해 주세요.",
+      "anyLanguage": "모든 언어"
     }
   },
   "footer": {

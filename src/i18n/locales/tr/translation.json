@@ -22,7 +22,6 @@
     "history": "Geçmiş",
     "debug": "Hata Ayıklama",
     "about": "Hakkında",
-    "dictionary": "Sözlük",
     "dictionaryWaiting": "Onay bekleyen öneriler: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Kelime ekle",
         "add": "Ekle",
         "remove": "{{word}} Kaldır",
-        "duplicate": "\"{{word}}\" zaten mevcut"
+        "duplicate": "\"{{word}}\" zaten mevcut",
+        "formsFor": "{{word}} nasıl yanlış duyuluyor",
+        "formsCount": "Benzer biçimler: {{count}}",
+        "soundsLike": "Şöyle duyuluyor",
+        "formPlaceholder": "Şöyle duyuldu…",
+        "formLabel": "{{word}} olması gereken bir biçim",
+        "addForm": "{{form}} duyulunca {{word}} yaz",
+        "removeForm": "{{form}} öğesini kaldır",
+        "formDuplicate": "\"{{form}}\" için zaten bir değiştirme var",
+        "suggestions": "Önerilen",
+        "accept": "{{wrong}} her zaman {{right}} ile değiştirilsin",
+        "dismiss": "{{wrong}} → {{right}} yok say",
+        "seen": "Düzeltme sayısı: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Kelime Değiştirmeleri",
+        "description": "Bir kelimeyi veya ifadeyi her zaman başka biriyle değiştirir; tam eşleşmeyle ve büyük/küçük harfe bakmadan. Bir kelimeyi silmek için değiştirmeyi boş bırakın. Özel kelimelerinizden birini yazan bir değiştirme o kelimenin altında görünür.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Aranacak kelime",
+        "toLabel": "Şununla değiştir",
+        "add": "Ekle",
+        "remove": "{{from}} → {{to}} değiştirmesini kaldır",
+        "emptyTarget": "(kaldırıldı)",
+        "duplicate": "\"{{word}}\" için zaten bir değiştirme var",
+        "edit": "{{from}} → {{to}} düzenle",
+        "options": "{{from}} → {{to}} seçenekleri",
+        "matchCase": "Büyük/küçük harf eşleşsin",
+        "language": "Dil"
       },
       "voiceActivityDetection": {
         "title": "Ses Etkinliği Algılama",
@@ -629,15 +656,6 @@
         "description": "Transkripsiyonlardaki yaygın duraksama sözcüklerini kaldırır. Bunları korumak için kapatın."
       },
       "dictionary": {
-        "toggleLabel": "Sözlük",
-        "toggleDescription": "Bilinen sözcük dağarcığınızdaki belirgin ses eşleşmelerini otomatik olarak öğrenin. Belirsiz düzeltmeleri uygulanmadan önce inceleyin.",
-        "title": "Sözlük girdileri",
-        "description": "Otomatik düzeltmeler eşleşen bağlamda uygulanır. Onayladığınız düzeltmeler her seferinde uygulanır.",
-        "wrongPlaceholder": "Yanlış duyulan",
-        "rightPlaceholder": "Doğrusu",
-        "add": "Ekle",
-        "remove": "{{wrong}} → {{right}} kaydını kaldır",
-        "duplicate": "\"{{wrong}}\" için bir girdi zaten var",
         "captureLabel": "Düzenlemelerden öğren (macOS)",
         "captureDescription": "Handy metni yapıştırdıktan sonra çevredeki metni kısa süre izler. Handy'ye öğrettiğiniz sözcük dağarcığıyla belirgin eşleşmeler Geri Al seçeneğiyle otomatik olarak öğrenilir; belirsiz çiftler onayınızı bekler. Yalnızca düzeltme çiftleri ve birkaç bağlam sözcüğü yerel olarak kaydedilir."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Öğrenme",
-      "entriesGroup": "Düzeltmeleriniz ({{count}})",
-      "search": "Girdilerde ara",
-      "empty": "Henüz düzeltme yok. Handy'ye bir sözcük öğretin, bir öneriyi inceleyin veya kendiniz ekleyin.",
-      "noMatch": "Aramanızla eşleşen girdi yok",
-      "source": {
-        "manual": "Manuel",
-        "history": "Geçmiş",
-        "capture": "Yakalandı"
-      },
-      "edit": "Düzenle",
       "save": "Kaydet",
       "cancel": "İptal",
-      "active": "Etkin",
-      "seen": "{{count}}× görüldü",
-      "addTitle": "Düzeltme ekle",
-      "suggestedGroup": "Önerilenler ({{count}})",
-      "suggestedDescription": "Bu düzenlemeler daha az kesindir. Bu düzeltme her seferinde uygulanmalıysa “Her zaman değiştir” seçeneğini belirleyin.",
-      "noSuggestions": "İncelenecek öneri yok.",
       "approve": "Her zaman değiştir",
       "ignore": "Yok say",
-      "ignoredGroup": "Yok sayılanlar ({{count}})",
-      "ignoredDescription": "Bu çiftler kapalı kalır ve yeniden önerilmez. Yine de “Her zaman değiştir” seçeneğini belirleyebilirsiniz.",
-      "actionError": "Sözlük güncellenemedi. Lütfen tekrar deneyin.",
-      "review": "İncele",
-      "automatic": "Otomatik",
-      "automaticHint": "Bilinen sözcük dağarcığından öğrenildi. Yalnızca eşleşen bağlamın yakınında uygulanır.",
-      "autoUndo": "Geri al",
-      "allLanguages": "Tümü",
-      "anyLanguage": "Her dil",
-      "languageFilter": "Düzeltmeleri dile göre filtrele",
-      "languageTitle": "Bu düzeltmenin uygulandığı dil",
-      "languageLabel": "{{wrong}} → {{right}} için dil"
+      "actionError": "Düzeltme kaydedilemedi. Lütfen tekrar deneyin.",
+      "anyLanguage": "Her dil"
     }
   },
   "footer": {

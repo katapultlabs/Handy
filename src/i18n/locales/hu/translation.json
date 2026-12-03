@@ -22,7 +22,6 @@
     "history": "Előzmények",
     "debug": "Hibakeresés",
     "about": "Névjegy",
-    "dictionary": "Szótár",
     "dictionaryWaiting": "Jóváhagyásra váró javaslatok: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Szó hozzáadása",
         "add": "Hozzáadás",
         "remove": "Eltávolítás: {{word}}",
-        "duplicate": "„{{word}}” már szerepel a listában"
+        "duplicate": "„{{word}}” már szerepel a listában",
+        "formsFor": "Hogyan hallja félre a(z) {{word}} szót",
+        "formsCount": "Hasonló hangzású alakok: {{count}}",
+        "soundsLike": "Úgy hangzik, mint",
+        "formPlaceholder": "Így hallva…",
+        "formLabel": "Alak, amelyből {{word}} legyen",
+        "addForm": "{{word}} írása, ha {{form}} hallatszik",
+        "removeForm": "{{form}} eltávolítása",
+        "formDuplicate": "A(z) \"{{form}}\" szónak már van cseréje",
+        "suggestions": "Javasolt",
+        "accept": "{{wrong}} mindig cseréje erre: {{right}}",
+        "dismiss": "{{wrong}} → {{right}} figyelmen kívül hagyása",
+        "seen": "Javítások száma: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Szócserék",
+        "description": "Egy szót vagy kifejezést mindig másikra cserél, pontosan és a kis- és nagybetűktől függetlenül. Hagyd üresen a cserét egy szó törléséhez. Az egyéni szavaid egyikét író csere az adott szó alatt jelenik meg.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Keresett szó",
+        "toLabel": "Csere erre",
+        "add": "Hozzáadás",
+        "remove": "A(z) {{from}} → {{to}} csere eltávolítása",
+        "emptyTarget": "(eltávolítva)",
+        "duplicate": "A(z) \"{{word}}\" szóhoz már van csere",
+        "edit": "{{from}} → {{to}} szerkesztése",
+        "options": "{{from}} → {{to}} beállításai",
+        "matchCase": "Kis- és nagybetű egyezése",
+        "language": "Nyelv"
       },
       "voiceActivityDetection": {
         "title": "Hangaktivitás-észlelés",
@@ -629,15 +656,6 @@
         "description": "Eltávolítja az átiratokból a gyakori töltelékszavakat. Kapcsold ki, ha meg akarod tartani őket."
       },
       "dictionary": {
-        "toggleLabel": "Szótár",
-        "toggleDescription": "Automatikusan megtanulja az ismert szókincsedhez közel álló szavakat. A bizonytalan javításokat alkalmazás előtt átnézheted.",
-        "title": "Szótárbejegyzések",
-        "description": "Az automatikus javítások egyező környezetben érvényesülnek. A jóváhagyott javítások minden alkalommal érvényesülnek.",
-        "wrongPlaceholder": "Félrehallott",
-        "rightPlaceholder": "Helyes",
-        "add": "Hozzáadás",
-        "remove": "Eltávolítás: {{wrong}} → {{right}}",
-        "duplicate": "„{{wrong}}” bejegyzése már létezik",
         "captureLabel": "Tanulás a szerkesztésekből (macOS)",
         "captureDescription": "A beillesztés után a Handy rövid ideig figyeli a közeli szöveget. A Handynek tanított szókincshez egyértelműen illeszkedő párokat automatikusan megtanulja, visszavonási lehetőséggel; a bizonytalan párok a jóváhagyásodra várnak. Csak a javítási párok és néhány környezeti szó tárolódik, helyben."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Tanulás",
-      "entriesGroup": "A javításaid ({{count}})",
-      "search": "Bejegyzések keresése",
-      "empty": "Még nincs javítás. Taníts a Handynek egy szót, nézz át egy javaslatot, vagy adj hozzá sajátot.",
-      "noMatch": "Nincs a keresésnek megfelelő bejegyzés",
-      "source": {
-        "manual": "Kézi",
-        "history": "Előzmények",
-        "capture": "Rögzített"
-      },
-      "edit": "Szerkesztés",
       "save": "Mentés",
       "cancel": "Mégse",
-      "active": "Aktív",
-      "seen": "{{count}}× előfordult",
-      "addTitle": "Javítás hozzáadása",
-      "suggestedGroup": "Javasolt ({{count}})",
-      "suggestedDescription": "Ezek a szerkesztések kevésbé biztosak. Csak akkor válaszd a Mindig cserél lehetőséget, ha a javításnak minden alkalommal érvényesülnie kell.",
-      "noSuggestions": "Nincs átnézendő javaslat.",
       "approve": "Mindig cserél",
       "ignore": "Mellőzés",
-      "ignoredGroup": "Mellőzött ({{count}})",
-      "ignoredDescription": "Ezek a párok kikapcsolva maradnak, és többé nem lesznek javasolva. A Mindig cserél lehetőséget továbbra is választhatod.",
-      "actionError": "A Szótár frissítése sikertelen. Próbáld újra.",
-      "review": "Átnézés",
-      "automatic": "Automatikus",
-      "automaticHint": "Az ismert szókincsből megtanulva. Csak egyező környezetben érvényesül.",
-      "autoUndo": "Visszavonás",
-      "allLanguages": "Mind",
-      "anyLanguage": "Bármely nyelv",
-      "languageFilter": "Javítások szűrése nyelv szerint",
-      "languageTitle": "Melyik nyelvre vonatkozik ez a javítás",
-      "languageLabel": "Nyelv: {{wrong}} → {{right}}"
+      "actionError": "A javítást nem sikerült menteni. Próbáld újra.",
+      "anyLanguage": "Bármely nyelv"
     }
   },
   "footer": {

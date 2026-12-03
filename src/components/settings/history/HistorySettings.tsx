@@ -30,6 +30,7 @@ import {
 } from "@/bindings";
 import { useOsType } from "@/hooks/useOsType";
 import { useSettings } from "@/hooks/useSettings";
+import { applyCorrections } from "@/hooks/useSuggestions";
 import { languageName } from "@/lib/constants/languages";
 import { useUiStore } from "@/stores/uiStore";
 import {
@@ -464,9 +465,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   }, [folded, editing, entry.transcription_text]);
 
   // --- Dictionary: edit this entry and learn corrections from the edit ---
-  const dictionaryEnabled = Boolean(
-    getSetting("experimental_enabled") && getSetting("dictionary_enabled"),
-  );
+  // Exact rules always apply now; learning from edits stays experimental.
+  const dictionaryEnabled = Boolean(getSetting("experimental_enabled"));
   // Diff against what Handy actually pasted (post-processed when it exists),
   // not the raw transcription — otherwise applied corrections re-learn.
   const pastedText = entry.post_processed_text ?? entry.transcription_text;
@@ -477,7 +477,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   // the button a correction the user made again would seem to do nothing.
   const [learnNote, setLearnNote] = useState<{
     text: string;
-    approve?: { ids: number[]; pairs: string };
+    approve?: { rows: DictionaryRow[]; pairs: string };
   } | null>(null);
   useEffect(() => {
     if (!learnNote || learnNote.approve) return;
@@ -485,9 +485,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     return () => clearTimeout(timer);
   }, [learnNote]);
 
-  const approveLearned = async (ids: number[], pairs: string) => {
+  const approveLearned = async (rows: DictionaryRow[], pairs: string) => {
     try {
-      for (const id of ids) {
+      // The rules apply from settings; the learner only records the answer.
+      await applyCorrections(rows);
+      for (const { id } of rows) {
         const result = await commands.confirmDictionaryEntry(id);
         if (result.status !== "ok") throw new Error(result.error);
       }
@@ -548,7 +550,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             pairs: pairList(pending),
           }),
           approve: {
-            ids: pending.map((row) => row.id),
+            rows: pending,
             pairs: pairList(pending),
           },
         });
@@ -778,11 +780,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               variant="primary-soft"
               size="sm"
               onClick={() => {
-                const { ids, pairs } = learnNote.approve ?? {
-                  ids: [],
+                const { rows, pairs } = learnNote.approve ?? {
+                  rows: [],
                   pairs: "",
                 };
-                void approveLearned(ids, pairs);
+                void approveLearned(rows, pairs);
               }}
             >
               {t("settings.dictionary.approve")}

@@ -116,7 +116,7 @@ test("keeps a failed action visible with a retry error", async ({ page }) => {
   ).toBeVisible();
   await page.getByRole("button", { name: "Always replace" }).click();
   await expect(page.getByRole("alert")).toHaveText(
-    "Could not update the Dictionary. Please try again.",
+    "Could not save the correction. Please try again.",
   );
   await expect(
     page.getByText("Always replace catapult with Katapult?", { exact: true }),

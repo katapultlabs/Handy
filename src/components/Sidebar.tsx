@@ -1,24 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { useTranslation } from "react-i18next";
-import { listen } from "@tauri-apps/api/event";
-import { commands } from "@/bindings";
-import {
-  BookA,
-  Cog,
-  FlaskConical,
-  History,
-  Info,
-  Sparkles,
-  Cpu,
-} from "lucide-react";
+import { Cog, FlaskConical, History, Info, Sparkles, Cpu } from "lucide-react";
 import HandyTextLogo from "./icons/HandyTextLogo";
 import HandyHand from "./icons/HandyHand";
 import { useSettings } from "../hooks/useSettings";
+import { useSuggestions } from "../hooks/useSuggestions";
 import {
   GeneralSettings,
   AdvancedSettings,
   HistorySettings,
-  DictionarySettings,
   AboutSettings,
   PostProcessingSettings,
   ModelsSettings,
@@ -54,16 +44,6 @@ export const SECTIONS_CONFIG = {
     icon: History,
     component: HistorySettings,
     enabled: () => true,
-  },
-  // Appears once the Dictionary is turned on (Advanced -> Experimental),
-  // the same way Debug appears with debug mode.
-  dictionary: {
-    labelKey: "sidebar.dictionary",
-    icon: BookA,
-    component: DictionarySettings,
-    enabled: (settings) =>
-      (settings?.experimental_enabled ?? false) &&
-      (settings?.dictionary_enabled ?? false),
   },
   models: {
     labelKey: "sidebar.models",
@@ -102,32 +82,6 @@ interface SidebarProps {
   onSectionChange: (section: SidebarSection) => void;
 }
 
-// Learned pairs waiting in Suggested. They never apply until approved, so the
-// sidebar shows how many there are instead of letting them pile up unseen.
-const useDictionarySuggestionCount = (enabled: boolean) => {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!enabled) {
-      setCount(0);
-      return;
-    }
-    let disposed = false;
-    const refresh = async () => {
-      const result = await commands.listDictionaryEntries();
-      if (!disposed && result.status === "ok") {
-        setCount(result.data.filter((row) => row.state === "proposed").length);
-      }
-    };
-    void refresh();
-    const unlisten = listen("dictionary-entries-changed", () => void refresh());
-    return () => {
-      disposed = true;
-      unlisten.then((fn) => fn());
-    };
-  }, [enabled]);
-  return count;
-};
-
 export const Sidebar: React.FC<SidebarProps> = ({
   activeSection,
   onSectionChange,
@@ -135,9 +89,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { t } = useTranslation();
   const { settings } = useSettings();
 
-  const suggestionCount = useDictionarySuggestionCount(
-    SECTIONS_CONFIG.dictionary.enabled(settings),
-  );
+  // Learned corrections wait for approval and never apply until then, so
+  // the section that holds Custom Words shows how many are waiting.
+  const suggestionCount = useSuggestions().suggestions.length;
 
   const availableSections = Object.entries(SECTIONS_CONFIG)
     .filter(([_, config]) => config.enabled(settings))
@@ -168,7 +122,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 {t(section.labelKey)}
               </p>
-              {section.id === "dictionary" && suggestionCount > 0 && (
+              {section.id === "advanced" && suggestionCount > 0 && (
                 <span
                   className="ms-auto shrink-0 rounded-full bg-logo-primary/30 px-1.5 text-xs font-medium tabular-nums"
                   title={t("sidebar.dictionaryWaiting", {

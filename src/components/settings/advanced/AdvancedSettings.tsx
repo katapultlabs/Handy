@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { ShowOverlay } from "../ShowOverlay";
 import { ModelUnloadTimeoutSetting } from "../ModelUnloadTimeout";
 import { CustomWords } from "../CustomWords";
-import { DictionaryToggle } from "../Dictionary";
+import { WordReplacements } from "../WordReplacements";
+import { DictionaryCaptureToggle } from "../DictionaryCapture";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { StartHidden } from "../StartHidden";
 import { AutostartToggle } from "../AutostartToggle";
@@ -58,6 +59,11 @@ export const AdvancedSettings: React.FC = () => {
         <LongFormChunking descriptionMode="tooltip" grouped={true} />
         <FillerWordRemoval descriptionMode="tooltip" grouped={true} />
         <CustomWords descriptionMode="tooltip" grouped />
+        <WordReplacements descriptionMode="tooltip" grouped />
+        {/* Learns corrections from edits after a paste; experimental. */}
+        {experimentalEnabled && (
+          <DictionaryCaptureToggle descriptionMode="tooltip" grouped={true} />
+        )}
         <AppendTrailingSpace descriptionMode="tooltip" grouped={true} />
       </SettingsGroup>
 
@@ -72,9 +78,6 @@ export const AdvancedSettings: React.FC = () => {
       {experimentalEnabled && (
         <SettingsGroup title={t("settings.advanced.groups.experimental")}>
           <PostProcessingToggle descriptionMode="tooltip" grouped={true} />
-          {/* Entries and in-place learning live in the Dictionary section,
-              which the sidebar shows once this toggle is on. */}
-          <DictionaryToggle descriptionMode="tooltip" grouped={true} />
           <KeyboardImplementationSelector
             descriptionMode="tooltip"
             grouped={true}

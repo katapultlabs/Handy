@@ -22,7 +22,6 @@
     "history": "Lịch sử",
     "debug": "Gỡ lỗi",
     "about": "Giới thiệu",
-    "dictionary": "Từ điển",
     "dictionaryWaiting": "Gợi ý đang chờ duyệt: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Thêm một từ",
         "add": "Thêm",
         "remove": "Xóa {{word}}",
-        "duplicate": "\"{{word}}\" đã tồn tại"
+        "duplicate": "\"{{word}}\" đã tồn tại",
+        "formsFor": "{{word}} bị nghe nhầm thế nào",
+        "formsCount": "Dạng nghe giống: {{count}}",
+        "soundsLike": "Nghe giống",
+        "formPlaceholder": "Nghe thành…",
+        "formLabel": "Một dạng cần trở thành {{word}}",
+        "addForm": "Viết {{word}} khi nghe {{form}}",
+        "removeForm": "Xóa {{form}}",
+        "formDuplicate": "\"{{form}}\" đã có thay thế",
+        "suggestions": "Gợi ý",
+        "accept": "Luôn thay {{wrong}} bằng {{right}}",
+        "dismiss": "Bỏ qua {{wrong}} → {{right}}",
+        "seen": "Số lần sửa: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Thay thế từ",
+        "description": "Luôn thay một từ hoặc cụm từ bằng từ khác, chính xác và không phân biệt chữ hoa chữ thường. Để trống phần thay thế để xóa một từ. Thay thế viết ra một trong các từ tùy chỉnh của bạn sẽ hiện dưới từ đó.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Từ cần tìm",
+        "toLabel": "Thay bằng",
+        "add": "Thêm",
+        "remove": "Xóa thay thế {{from}} → {{to}}",
+        "emptyTarget": "(đã xóa)",
+        "duplicate": "Đã có thay thế cho \"{{word}}\"",
+        "edit": "Sửa {{from}} → {{to}}",
+        "options": "Tùy chọn cho {{from}} → {{to}}",
+        "matchCase": "Khớp chữ hoa/thường",
+        "language": "Ngôn ngữ"
       },
       "voiceActivityDetection": {
         "title": "Phát hiện hoạt động giọng nói",
@@ -629,15 +656,6 @@
         "description": "Loại bỏ các từ ngập ngừng phổ biến khỏi bản chép lời. Tắt để giữ lại các từ này."
       },
       "dictionary": {
-        "toggleLabel": "Từ điển",
-        "toggleDescription": "Tự động học các từ có cách phát âm gần giống rõ ràng với vốn từ đã biết của bạn. Xem lại các bản sửa chưa chắc chắn trước khi áp dụng.",
-        "title": "Mục từ điển",
-        "description": "Các bản sửa tự động được áp dụng trong ngữ cảnh phù hợp. Các bản sửa bạn phê duyệt sẽ được áp dụng mọi lần.",
-        "wrongPlaceholder": "Nghe nhầm",
-        "rightPlaceholder": "Đúng",
-        "add": "Thêm",
-        "remove": "Xóa {{wrong}} → {{right}}",
-        "duplicate": "Đã có mục cho \"{{wrong}}\"",
         "captureLabel": "Học từ chỉnh sửa (macOS)",
         "captureDescription": "Sau khi Handy dán văn bản, ứng dụng sẽ theo dõi nhanh phần văn bản lân cận. Các kết quả khớp rõ ràng với vốn từ bạn đã dạy Handy sẽ được tự động học kèm tùy chọn Hoàn tác; các cặp chưa chắc chắn sẽ chờ bạn phê duyệt. Chỉ các cặp sửa và một vài từ ngữ cảnh được lưu cục bộ."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Học",
-      "entriesGroup": "Bản sửa của bạn ({{count}})",
-      "search": "Tìm mục",
-      "empty": "Chưa có bản sửa nào. Hãy dạy Handy một từ, xem lại đề xuất hoặc tự thêm bản sửa.",
-      "noMatch": "Không có mục nào khớp với tìm kiếm",
-      "source": {
-        "manual": "Thủ công",
-        "history": "Lịch sử",
-        "capture": "Đã ghi nhận"
-      },
-      "edit": "Sửa",
       "save": "Lưu",
       "cancel": "Hủy",
-      "active": "Đang bật",
-      "seen": "gặp {{count}}×",
-      "addTitle": "Thêm bản sửa",
-      "suggestedGroup": "Được đề xuất ({{count}})",
-      "suggestedDescription": "Các chỉnh sửa này ít chắc chắn hơn. Chỉ chọn “Luôn thay thế” nếu bản sửa này phải được áp dụng mọi lần.",
-      "noSuggestions": "Không có đề xuất nào để xem xét.",
       "approve": "Luôn thay thế",
       "ignore": "Bỏ qua",
-      "ignoredGroup": "Đã bỏ qua ({{count}})",
-      "ignoredDescription": "Các cặp này sẽ luôn tắt và không được đề xuất lại. Bạn vẫn có thể chọn “Luôn thay thế”.",
-      "actionError": "Không thể cập nhật Từ điển. Vui lòng thử lại.",
-      "review": "Xem xét",
-      "automatic": "Tự động",
-      "automaticHint": "Đã học từ vốn từ đã biết. Chỉ áp dụng gần ngữ cảnh phù hợp.",
-      "autoUndo": "Hoàn tác",
-      "allLanguages": "Tất cả",
-      "anyLanguage": "Mọi ngôn ngữ",
-      "languageFilter": "Lọc sửa lỗi theo ngôn ngữ",
-      "languageTitle": "Ngôn ngữ áp dụng cho sửa lỗi này",
-      "languageLabel": "Ngôn ngữ cho {{wrong}} → {{right}}"
+      "actionError": "Không thể lưu bản sửa. Vui lòng thử lại.",
+      "anyLanguage": "Mọi ngôn ngữ"
     }
   },
   "footer": {

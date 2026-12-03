@@ -22,7 +22,6 @@
     "history": "Historial",
     "debug": "Depuració",
     "about": "Quant a",
-    "dictionary": "Diccionari",
     "dictionaryWaiting": "Suggeriments pendents d'aprovació: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Afegiu una paraula",
         "add": "Afegiu",
         "remove": "Suprimiu {{word}}",
-        "duplicate": "«{{word}}» ja existeix"
+        "duplicate": "«{{word}}» ja existeix",
+        "formsFor": "Com s'entén malament {{word}}",
+        "formsCount": "Formes semblants: {{count}}",
+        "soundsLike": "Sona com",
+        "formPlaceholder": "Sentit com…",
+        "formLabel": "Una forma que s'ha de convertir en {{word}}",
+        "addForm": "Escriu {{word}} quan sentis {{form}}",
+        "removeForm": "Treu {{form}}",
+        "formDuplicate": "\"{{form}}\" ja té un reemplaçament",
+        "suggestions": "Suggerides",
+        "accept": "Reemplaça sempre {{wrong}} per {{right}}",
+        "dismiss": "Ignora {{wrong}} → {{right}}",
+        "seen": "Vegades corregit: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Reemplaçaments de paraules",
+        "description": "Reemplaça sempre una paraula o frase per una altra, de manera exacta i sense distingir majúscules. Deixa el reemplaçament buit per eliminar una paraula. Un reemplaçament que escriu una de les teves paraules personalitzades apareix sota aquesta paraula.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Paraula a cercar",
+        "toLabel": "Reemplaça per",
+        "add": "Afegeix",
+        "remove": "Treu el reemplaçament {{from}} → {{to}}",
+        "emptyTarget": "(eliminada)",
+        "duplicate": "Ja existeix un reemplaçament per a \"{{word}}\"",
+        "edit": "Edita {{from}} → {{to}}",
+        "options": "Opcions de {{from}} → {{to}}",
+        "matchCase": "Distingeix majúscules",
+        "language": "Idioma"
       },
       "voiceActivityDetection": {
         "title": "Detecció d'activitat de veu",
@@ -629,15 +656,6 @@
         "description": "Elimina les expressions de vacil·lació habituals de les transcripcions. Desactiveu aquesta opció per conservar-les."
       },
       "dictionary": {
-        "toggleLabel": "Diccionari",
-        "toggleDescription": "Aprèn automàticament coincidències fonètiques clares amb el teu vocabulari conegut. Revisa les correccions incertes abans que s'apliquin.",
-        "title": "Entrades del diccionari",
-        "description": "Les correccions automàtiques s'apliquen quan el context coincideix. Les correccions que aprovis s'apliquen sempre.",
-        "wrongPlaceholder": "Mal interpretat",
-        "rightPlaceholder": "Correcte",
-        "add": "Afegeix",
-        "remove": "Elimina {{wrong}} → {{right}}",
-        "duplicate": "Ja existeix una entrada per a \"{{wrong}}\"",
         "captureLabel": "Aprèn de les edicions (macOS)",
         "captureDescription": "Després que Handy enganxi el text, observa breument el text proper. Les coincidències clares amb el vocabulari que has ensenyat a Handy s'aprenen automàticament amb l'opció de desfer; les parelles incertes esperen la teva aprovació. Només es desen localment les parelles de correcció i unes quantes paraules de context."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Aprenentatge",
-      "entriesGroup": "Les teves correccions ({{count}})",
-      "search": "Cerca entrades",
-      "empty": "Encara no hi ha correccions. Ensenya una paraula a Handy, revisa un suggeriment o afegeix-ne una.",
-      "noMatch": "Cap entrada coincideix amb la cerca",
-      "source": {
-        "manual": "Manual",
-        "history": "Historial",
-        "capture": "Capturada"
-      },
-      "edit": "Edita",
       "save": "Desa",
       "cancel": "Cancel·la",
-      "active": "Actiu",
-      "seen": "vist {{count}}×",
-      "addTitle": "Afegeix una correcció",
-      "suggestedGroup": "Suggerides ({{count}})",
-      "suggestedDescription": "Aquestes edicions són menys segures. Tria «Substitueix sempre» només si aquesta correcció s'ha d'aplicar cada vegada.",
-      "noSuggestions": "No hi ha suggeriments per revisar.",
       "approve": "Substitueix sempre",
       "ignore": "Ignora",
-      "ignoredGroup": "Ignorades ({{count}})",
-      "ignoredDescription": "Aquestes parelles es mantenen desactivades i no es tornaran a suggerir. Encara pots triar «Substitueix sempre».",
-      "actionError": "No s'ha pogut actualitzar el Diccionari. Torna-ho a provar.",
-      "review": "Revisa",
-      "automatic": "Automàtic",
-      "automaticHint": "Apresa del vocabulari conegut. Només s'aplica a prop d'un context coincident.",
-      "autoUndo": "Desfés",
-      "allLanguages": "Totes",
-      "anyLanguage": "Qualsevol idioma",
-      "languageFilter": "Filtra les correccions per idioma",
-      "languageTitle": "A quin idioma s'aplica aquesta correcció",
-      "languageLabel": "Idioma de {{wrong}} → {{right}}"
+      "actionError": "No s'ha pogut desar la correcció. Torna-ho a provar.",
+      "anyLanguage": "Qualsevol idioma"
     }
   },
   "footer": {

@@ -22,7 +22,6 @@
     "history": "History",
     "debug": "Debug",
     "about": "About",
-    "dictionary": "Dictionary",
     "dictionaryWaiting": "Suggestions waiting for approval: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Add a word",
         "add": "Add",
         "remove": "Remove {{word}}",
-        "duplicate": "\"{{word}}\" already exists"
+        "duplicate": "\"{{word}}\" already exists",
+        "formsFor": "How {{word}} gets misheard",
+        "formsCount": "Sounds-like forms: {{count}}",
+        "soundsLike": "Sounds like",
+        "formPlaceholder": "Heard as…",
+        "formLabel": "A form that should become {{word}}",
+        "addForm": "Write {{word}} when you hear {{form}}",
+        "removeForm": "Remove {{form}}",
+        "formDuplicate": "\"{{form}}\" already has a replacement",
+        "suggestions": "Suggested",
+        "accept": "Always replace {{wrong}} with {{right}}",
+        "dismiss": "Ignore {{wrong}} → {{right}}",
+        "seen": "Times corrected: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Word Replacements",
+        "description": "Always replace a word or phrase with another, exactly and ignoring case. Leave the replacement blank to remove a word. A replacement that writes one of your Custom Words shows under that word.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Word to find",
+        "toLabel": "Replace with",
+        "add": "Add",
+        "remove": "Remove replacement {{from}} → {{to}}",
+        "emptyTarget": "(removed)",
+        "duplicate": "A replacement for \"{{word}}\" already exists",
+        "edit": "Edit {{from}} → {{to}}",
+        "options": "Options for {{from}} → {{to}}",
+        "matchCase": "Match case",
+        "language": "Language"
       },
       "voiceActivityDetection": {
         "title": "Voice Activity Detection",
@@ -629,15 +656,6 @@
         "description": "Removes common hesitation words from transcriptions. Turn off to keep them."
       },
       "dictionary": {
-        "toggleLabel": "Dictionary",
-        "toggleDescription": "Learn close matches to your known vocabulary automatically. Review uncertain corrections before they apply.",
-        "title": "Dictionary entries",
-        "description": "Automatic corrections apply in matching context. Corrections you approve apply every time.",
-        "wrongPlaceholder": "Misheard",
-        "rightPlaceholder": "Correct",
-        "add": "Add",
-        "remove": "Remove {{wrong}} → {{right}}",
-        "duplicate": "An entry for \"{{wrong}}\" already exists",
         "captureLabel": "Learn from edits (macOS)",
         "captureDescription": "After Handy pastes, it briefly watches nearby text. Clear matches to vocabulary you taught Handy are learned automatically with Undo; uncertain pairs wait for your approval. Only correction pairs and a few context words are stored locally."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Learning",
-      "entriesGroup": "Your corrections ({{count}})",
-      "search": "Search entries",
-      "empty": "No corrections yet. Teach Handy a word, review a suggestion, or add your own.",
-      "noMatch": "No entries match your search",
-      "source": {
-        "manual": "Manual",
-        "history": "History",
-        "capture": "Captured"
-      },
-      "edit": "Edit",
       "save": "Save",
       "cancel": "Cancel",
-      "active": "Active",
-      "seen": "seen {{count}}×",
-      "addTitle": "Add a correction",
-      "suggestedGroup": "Suggested ({{count}})",
-      "suggestedDescription": "These edits are less certain. Choose Always replace only if this correction should apply every time.",
-      "noSuggestions": "No suggestions to review.",
       "approve": "Always replace",
       "ignore": "Ignore",
-      "ignoredGroup": "Ignored ({{count}})",
-      "ignoredDescription": "These pairs stay off and will not be suggested again. You can still choose Always replace.",
-      "actionError": "Could not update the Dictionary. Please try again.",
-      "review": "Review",
-      "automatic": "Automatic",
-      "automaticHint": "Learned from known vocabulary. Applies only near matching context.",
-      "autoUndo": "Undo",
-      "allLanguages": "All",
-      "anyLanguage": "Any language",
-      "languageFilter": "Filter corrections by language",
-      "languageTitle": "Which language this correction applies to",
-      "languageLabel": "Language for {{wrong}} → {{right}}"
+      "actionError": "Could not save the correction. Please try again.",
+      "anyLanguage": "Any language"
     }
   },
   "footer": {

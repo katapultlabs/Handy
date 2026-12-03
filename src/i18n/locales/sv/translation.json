@@ -22,7 +22,6 @@
     "history": "Historik",
     "debug": "Felsökning",
     "about": "Om",
-    "dictionary": "Ordbok",
     "dictionaryWaiting": "Förslag som väntar på godkännande: {{count}}"
   },
   "onboarding": {
@@ -600,7 +599,35 @@
         "placeholder": "Lägg till ett ord",
         "add": "Lägg till",
         "remove": "Ta bort {{word}}",
-        "duplicate": "\"{{word}}\" finns redan"
+        "duplicate": "\"{{word}}\" finns redan",
+        "formsFor": "Hur {{word}} feltolkas",
+        "formsCount": "Liknande former: {{count}}",
+        "soundsLike": "Låter som",
+        "formPlaceholder": "Hörs som…",
+        "formLabel": "En form som ska bli {{word}}",
+        "addForm": "Skriv {{word}} när {{form}} hörs",
+        "removeForm": "Ta bort {{form}}",
+        "formDuplicate": "\"{{form}}\" har redan en ersättning",
+        "suggestions": "Förslag",
+        "accept": "Ersätt alltid {{wrong}} med {{right}}",
+        "dismiss": "Ignorera {{wrong}} → {{right}}",
+        "seen": "Antal rättelser: {{count}}"
+      },
+      "wordReplacements": {
+        "title": "Ordersättningar",
+        "description": "Ersätter alltid ett ord eller en fras med en annan, exakt och utan hänsyn till skiftläge. Lämna ersättningen tom för att ta bort ett ord. En ersättning som skriver ett av dina anpassade ord visas under det ordet.",
+        "fromPlaceholder": "Maine",
+        "toPlaceholder": "main",
+        "fromLabel": "Ord att hitta",
+        "toLabel": "Ersätt med",
+        "add": "Lägg till",
+        "remove": "Ta bort ersättningen {{from}} → {{to}}",
+        "emptyTarget": "(borttaget)",
+        "duplicate": "Det finns redan en ersättning för \"{{word}}\"",
+        "edit": "Redigera {{from}} → {{to}}",
+        "options": "Alternativ för {{from}} → {{to}}",
+        "matchCase": "Matcha skiftläge",
+        "language": "Språk"
       },
       "voiceActivityDetection": {
         "title": "Röstaktivitetsdetektering",
@@ -629,15 +656,6 @@
         "description": "Tar bort vanliga tvekljud från transkriberingar. Stäng av för att behålla dem."
       },
       "dictionary": {
-        "toggleLabel": "Ordbok",
-        "toggleDescription": "Lär automatiskt in tydliga ljudmässiga matchningar mot ditt kända ordförråd. Granska osäkra korrigeringar innan de används.",
-        "title": "Ordboksposter",
-        "description": "Automatiska korrigeringar används i matchande sammanhang. Korrigeringar som du godkänner används varje gång.",
-        "wrongPlaceholder": "Felhört",
-        "rightPlaceholder": "Korrekt",
-        "add": "Lägg till",
-        "remove": "Ta bort {{wrong}} → {{right}}",
-        "duplicate": "Det finns redan en post för \"{{wrong}}\"",
         "captureLabel": "Lär från ändringar (macOS)",
         "captureDescription": "När Handy har klistrat in text tittar appen kort på texten i närheten. Tydliga matchningar mot ordförråd som du har lärt Handy lärs in automatiskt med möjlighet att ångra; osäkra par väntar på ditt godkännande. Endast korrigeringspar och några få sammanhangsord sparas lokalt."
       },
@@ -948,39 +966,12 @@
       }
     },
     "dictionary": {
-      "learningGroup": "Inlärning",
-      "entriesGroup": "Dina korrigeringar ({{count}})",
-      "search": "Sök poster",
-      "empty": "Det finns inga korrigeringar ännu. Lär Handy ett ord, granska ett förslag eller lägg till ett eget.",
-      "noMatch": "Inga poster matchar din sökning",
-      "source": {
-        "manual": "Manuell",
-        "history": "Historik",
-        "capture": "Fångad"
-      },
-      "edit": "Redigera",
       "save": "Spara",
       "cancel": "Avbryt",
-      "active": "Aktiv",
-      "seen": "sedd {{count}}×",
-      "addTitle": "Lägg till en korrigering",
-      "suggestedGroup": "Föreslagna ({{count}})",
-      "suggestedDescription": "Dessa ändringar är mindre säkra. Välj ”Ersätt alltid” endast om korrigeringen ska tillämpas varje gång.",
-      "noSuggestions": "Inga förslag att granska.",
       "approve": "Ersätt alltid",
       "ignore": "Ignorera",
-      "ignoredGroup": "Ignorerade ({{count}})",
-      "ignoredDescription": "Dessa par förblir avstängda och föreslås inte igen. Du kan fortfarande välja ”Ersätt alltid”.",
-      "actionError": "Ordboken kunde inte uppdateras. Försök igen.",
-      "review": "Granska",
-      "automatic": "Automatiskt",
-      "automaticHint": "Inlärt från känt ordförråd. Används endast nära ett matchande sammanhang.",
-      "autoUndo": "Ångra",
-      "allLanguages": "Alla",
-      "anyLanguage": "Alla språk",
-      "languageFilter": "Filtrera rättelser efter språk",
-      "languageTitle": "Vilket språk rättelsen gäller",
-      "languageLabel": "Språk för {{wrong}} → {{right}}"
+      "actionError": "Det gick inte att spara rättelsen. Försök igen.",
+      "anyLanguage": "Alla språk"
     }
   },
   "footer": {
