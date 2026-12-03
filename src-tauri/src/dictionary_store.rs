@@ -22,7 +22,7 @@
 //! days without use.
 
 use crate::correction_notices::NoticeRequest;
-use crate::dictionary::{classify_edit, classify_pair, LearnContext, LearnedPair, Verdict};
+use crate::dictionary::{classify_pair, explain_edit, LearnContext, LearnedPair, Verdict};
 use crate::settings::{AppSettings, WordReplacement};
 use anyhow::{anyhow, Result};
 use log::{info, warn};
@@ -472,7 +472,21 @@ pub(crate) fn observe_edit_as(
         Vec::new()
     };
 
-    let mut pairs = classify_edit(original, corrected, &ctx);
+    count(conn, now, &format!("judged_{source}"), 1)?;
+    let mut pairs = Vec::new();
+    for trace in explain_edit(original, corrected, &ctx) {
+        match trace.pair {
+            Some(pair) => pairs.push(pair),
+            None => {
+                // Pure insertions and deletions are edits, not corrections:
+                // no drop to count.
+                let failed = trace.steps.iter().rev().find(|step| !step.passed);
+                if let Some(step) = failed.filter(|step| step.gate != "diff") {
+                    count(conn, now, &format!("drop_{}", step.reason), 1)?;
+                }
+            }
+        }
+    }
     let set_aside = &mut outcome.set_aside;
     pairs.retain(|pair| {
         let (from, to) = (key(&pair.from), key(&pair.to));
@@ -494,6 +508,9 @@ pub(crate) fn observe_edit_as(
         for pair in pairs.drain(MAX_CAPTURE_PAIRS..) {
             outcome.set_aside.push((pair, "capture_limit"));
         }
+    }
+    for (_, why) in &outcome.set_aside {
+        count(conn, now, &format!("drop_{why}"), 1)?;
     }
     outcome.reverted = reverted.clone();
     #[cfg(debug_assertions)]
@@ -522,7 +539,18 @@ pub(crate) fn observe_edit_as(
             &mut outcome,
         )?;
     }
+    count_notices(conn, now, &outcome)?;
     Ok(outcome)
+}
+
+/// Counts the questions and the rules learned without a click that one call
+/// raised.
+fn count_notices(conn: &Connection, now: i64, outcome: &Outcome) -> Result<()> {
+    use crate::correction_notices::CorrectionNoticeKind;
+    let of = |kind| outcome.notices.iter().filter(|n| n.kind == kind).count() as i64;
+    count(conn, now, "ask_shown", of(CorrectionNoticeKind::Ask))?;
+    count(conn, now, "learned_auto", of(CorrectionNoticeKind::Learned))?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -651,6 +679,7 @@ fn demote_reverted(
             outcome.settings_changed = true;
         }
         set_state(conn, row.id, "proposed", false, now)?;
+        count(conn, now, "demoted", 1)?;
         let row = require(conn, row.id)?;
         info!("dictionary: a learned rule was put back by the person; it waits for an answer");
         outcome.notices.push(NoticeRequest::ask(row.clone(), None));
@@ -672,6 +701,9 @@ pub(crate) fn confirm(
     now: i64,
 ) -> Result<Outcome> {
     let row = require(conn, id)?;
+    if row.state == "proposed" {
+        count(conn, now, "ask_accepted", 1)?;
+    }
     let language = match scope {
         Scope::Everywhere => None,
         Scope::Language(code) => Some(language_key(&code)).filter(|code| !code.is_empty()),
@@ -729,6 +761,11 @@ pub(crate) fn reject(
 ) -> Result<Outcome> {
     let row = require(conn, id)?;
     let mut outcome = Outcome::default();
+    match row.state.as_str() {
+        "proposed" => count(conn, now, "ask_rejected", 1)?,
+        "active" if !user_owned(conn, id)? => count(conn, now, "learned_undone", 1)?,
+        _ => {}
+    }
     if row.state == "active" {
         outcome.settings_changed |= remove_rule(settings, &row.wrong, &row.right);
         outcome.settings_changed |= remove_learned_term(conn, settings, &row.right)?;
@@ -942,6 +979,20 @@ fn add_corrections(conn: &Connection, now: i64, count: i64) -> Result<()> {
     Ok(())
 }
 
+/// Adds `n` to the counter `name` for the local day of `now`. Counters hold
+/// no text: `name` is a fixed machine code such as `ask_shown`.
+pub(crate) fn count(conn: &Connection, now: i64, name: &str, n: i64) -> Result<()> {
+    if n == 0 {
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT INTO counters (day, name, n) VALUES (?1, ?2, ?3)
+         ON CONFLICT(day, name) DO UPDATE SET n = n + excluded.n",
+        params![local_day(now), name, n],
+    )?;
+    Ok(())
+}
+
 /// Counts one pasted dictation: its words, the Custom Words in it, and the
 /// replacements that fired (each pair once per dictation).
 pub(crate) fn record_usage(
@@ -1022,11 +1073,39 @@ pub struct DayUsage {
     pub corrections: i64,
 }
 
+/// One learner counter on one local day.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
+pub struct DayCounter {
+    /// `YYYY-MM-DD`, local time.
+    pub day: String,
+    /// Machine code, e.g. "ask_shown", "hold", "drop_cut_start".
+    pub name: String,
+    pub n: i64,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Type)]
 pub struct UsageReport {
     pub entries: Vec<UsageCount>,
     /// The last 30 days with any activity, newest first.
     pub days: Vec<DayUsage>,
+    /// Learner counters of the last 30 days, newest day first.
+    pub counters: Vec<DayCounter>,
+}
+
+/// Learner counters from `since_day` (`YYYY-MM-DD`) on, newest day first.
+pub(crate) fn counters_since(conn: &Connection, since_day: &str) -> Result<Vec<DayCounter>> {
+    let mut stmt =
+        conn.prepare("SELECT day, name, n FROM counters WHERE day >= ?1 ORDER BY day DESC, name")?;
+    let rows = stmt
+        .query_map(params![since_day], |row| {
+            Ok(DayCounter {
+                day: row.get(0)?,
+                name: row.get(1)?,
+                n: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }
 
 fn usage_report(conn: &Connection, now: i64) -> Result<UsageReport> {
@@ -1071,7 +1150,12 @@ fn usage_report(conn: &Connection, now: i64) -> Result<UsageReport> {
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(UsageReport { entries, days })
+    let counters = counters_since(conn, &local_day(now - 29 * 24 * 60 * 60))?;
+    Ok(UsageReport {
+        entries,
+        days,
+        counters,
+    })
 }
 
 /// Counts a pasted dictation on a background thread, while learning is on.
@@ -1632,6 +1716,72 @@ mod tests {
         let snapshot = load_usage_snapshot(&conn, now).unwrap();
         assert_eq!(snapshot.last_seen("katapult"), Some(now));
         assert_eq!(snapshot.last_seen("Vercel"), None);
+    }
+
+    fn counter(conn: &Connection, name: &str) -> i64 {
+        conn.query_row(
+            "SELECT COALESCE(SUM(n), 0) FROM counters WHERE name = ?1",
+            params![name],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn counters_record_each_learner_event_without_text() {
+        let (conn, mut s) = (fresh(), settings());
+        // Learned without a click, then undone.
+        let out = edit(
+            &conn,
+            &mut s,
+            "we use Catapult",
+            "we use Katapult",
+            "history",
+        );
+        reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
+        // A mid-edit read, dropped at its gate.
+        edit(
+            &conn,
+            &mut s,
+            "Something broke",
+            "omething broke",
+            "capture",
+        );
+        // A pure insertion is an edit, not a dropped correction.
+        edit(
+            &conn,
+            &mut s,
+            "push the branch",
+            "push the new branch",
+            "history",
+        );
+
+        assert_eq!(counter(&conn, "judged_history"), 2);
+        assert_eq!(counter(&conn, "judged_capture"), 1);
+        assert_eq!(counter(&conn, "learned_auto"), 1);
+        assert_eq!(counter(&conn, "learned_undone"), 1);
+        assert_eq!(counter(&conn, "drop_cut_start"), 1);
+        assert_eq!(counter(&conn, "drop_inserted"), 0);
+
+        // Only names and numbers are stored.
+        let names: Vec<String> = {
+            let mut stmt = conn.prepare("SELECT name FROM counters").unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        for name in &names {
+            assert!(
+                name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+                "{name}"
+            );
+        }
+        let report = usage_report(&conn, 1_000).unwrap();
+        assert!(report
+            .counters
+            .iter()
+            .any(|c| c.name == "judged_history" && c.n == 2));
     }
 
     #[test]

@@ -734,7 +734,9 @@ pub fn explain_edit(original: &str, corrected: &str, ctx: &LearnContext) -> Vec<
 /// `original` is the text Handy produced (what was pasted); `corrected` is
 /// the text after the user's edit. Returns deduplicated pairs that passed
 /// every gate; what a pair's verdict lets the learner do depends on where
-/// the edit came from (see `dictionary_store`).
+/// the edit came from (see `dictionary_store`). The learner itself calls
+/// [`explain_edit`], which also counts why a run was dropped.
+#[cfg(test)]
 pub fn classify_edit(original: &str, corrected: &str, ctx: &LearnContext) -> Vec<LearnedPair> {
     let mut out: Vec<LearnedPair> = Vec::new();
     for run in changed_runs(original, corrected) {

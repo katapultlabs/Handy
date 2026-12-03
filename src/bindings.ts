@@ -1617,6 +1617,18 @@ export type CorrectionNoticeKind =
 export type CorrectionNoticeSnapshot = { revision: number; recording: boolean; notice: CorrectionNotice | null }
 export type CustomSounds = { start: boolean; stop: boolean }
 /**
+ * One learner counter on one local day.
+ */
+export type DayCounter = { 
+/**
+ * `YYYY-MM-DD`, local time.
+ */
+day: string; 
+/**
+ * Machine code, e.g. "ask_shown", "hold", "drop_cut_start".
+ */
+name: string; n: number }
+/**
  * One local day of dictation, for the live metric.
  */
 export type DayUsage = { 
@@ -2088,7 +2100,11 @@ export type UsageReport = { entries: UsageCount[];
 /**
  * The last 30 days with any activity, newest first.
  */
-days: DayUsage[] }
+days: DayUsage[]; 
+/**
+ * Learner counters of the last 30 days, newest day first.
+ */
+counters: DayCounter[] }
 export type VadBackend = "silero" | "earshot"
 export type WindowsMicrophonePermissionStatus = { supported: boolean; overall_access: PermissionAccess; device_access: PermissionAccess; app_access: PermissionAccess; desktop_app_access: PermissionAccess }
 /**
