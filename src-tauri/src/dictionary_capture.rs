@@ -66,6 +66,15 @@ const FOCUS_CHECK_MS: u64 = 500;
 /// Only applications without AX value notifications use this active-anchor
 /// fallback. It stops with the anchor and never runs while capture is idle.
 const FALLBACK_CHECK_MS: u64 = 750;
+/// Right after the paste, and for a while after the text last changed, the
+/// fallback reads this often instead. A chat application (WhatsApp) sends
+/// and clears the field a moment after the last fix; at 750 ms the fix was
+/// often never read.
+const FALLBACK_FAST_MS: u64 = 200;
+/// How long after the paste the fallback reads fast.
+const FALLBACK_FAST_AFTER_PASTE_MS: u64 = 20_000;
+/// How long after a change the fallback reads fast.
+const FALLBACK_FAST_AFTER_CHANGE_MS: u64 = 10_000;
 /// Snapshots kept per anchor; older ones are dropped first.
 const MAX_SNAPSHOTS: usize = 32;
 /// The channel cannot wake a CFRunLoop directly. Short run-loop slices keep
@@ -135,6 +144,8 @@ struct CaptureTemporalState {
     unresolved: bool,
     /// The text of the last judgement, so the same text is not judged twice.
     judged: Option<String>,
+    /// Until then, fallback reads come every [`FALLBACK_FAST_MS`].
+    fast_until: std::time::Instant,
 }
 
 impl CaptureTemporalState {
@@ -144,7 +155,7 @@ impl CaptureTemporalState {
             start: now,
             pasted: pasted.trim().to_string(),
             next_read: (!observer_supported)
-                .then_some(now + std::time::Duration::from_millis(FALLBACK_CHECK_MS)),
+                .then_some(now + std::time::Duration::from_millis(FALLBACK_FAST_MS)),
             burst_start: None,
             stable_at: None,
             focus_check_at: None,
@@ -152,7 +163,18 @@ impl CaptureTemporalState {
             from_paste: true,
             unresolved: false,
             judged: None,
+            fast_until: now + std::time::Duration::from_millis(FALLBACK_FAST_AFTER_PASTE_MS),
         }
+    }
+
+    /// When the next fallback read is due after a read at `now`.
+    fn fallback_after(&self, now: std::time::Instant) -> std::time::Instant {
+        let interval = if now < self.fast_until {
+            FALLBACK_FAST_MS
+        } else {
+            FALLBACK_CHECK_MS
+        };
+        now + std::time::Duration::from_millis(interval)
     }
 
     fn value_changed(&mut self, now: std::time::Instant) {
@@ -235,8 +257,19 @@ impl CaptureTemporalState {
         now: std::time::Instant,
         observation: SettledObservation,
     ) -> Option<TemporalAction> {
+        // New text: the person is at work in the field, read it closely.
+        let new_text = match &observation {
+            SettledObservation::Edited { text, .. } => {
+                self.snapshots.last().map(|snap| &snap.text) != Some(text)
+            }
+            _ => false,
+        };
+        if new_text {
+            let fast = now + std::time::Duration::from_millis(FALLBACK_FAST_AFTER_CHANGE_MS);
+            self.fast_until = self.fast_until.max(fast);
+        }
         if !self.observer_supported {
-            self.next_read = Some(now + std::time::Duration::from_millis(FALLBACK_CHECK_MS));
+            self.next_read = Some(self.fallback_after(now));
         }
         match observation {
             SettledObservation::Unchanged => {
@@ -352,15 +385,25 @@ fn utf16_offset_to_char_index(text: &str, offset: usize) -> Option<usize> {
 /// suffix fixes the end in linear work. Shorter text uses prefix Levenshtein
 /// alignment under a fixed cell budget. Weak or equally-good alignments are
 /// rejected so surrounding application text never becomes a dictionary pair.
+#[cfg(test)]
 fn align_captured_edit(pasted: &str, window: &str, expected_start_u16: usize) -> Option<String> {
     let pasted_chars: Vec<char> = pasted.chars().collect();
     let window_chars: Vec<char> = window.chars().collect();
-    if pasted_chars.is_empty() {
-        return None;
-    }
     let start = utf16_offset_to_char_index(window, expected_start_u16)?;
     let tail = window_chars.get(start..)?;
-    if tail.is_empty() {
+    let end = align_end(&pasted_chars, tail, &|index| tail[index] == '\n')?;
+    Some(tail[..end].iter().collect())
+}
+
+/// Where the edited paste ends in `tail`, which starts where the paste
+/// started. See [`align_captured_edit`]. `line_break(i)` says whether
+/// `tail[i]` ends a line.
+fn align_end(
+    pasted_chars: &[char],
+    tail: &[char],
+    line_break: &dyn Fn(usize) -> bool,
+) -> Option<usize> {
+    if pasted_chars.is_empty() || tail.is_empty() {
         return None;
     }
 
@@ -381,7 +424,7 @@ fn align_captured_edit(pasted: &str, window: &str, expected_start_u16: usize) ->
             let min_len = pasted_chars.len().saturating_mul(2) / 5;
             let max_len = pasted_chars.len().saturating_mul(8) / 5;
             if (min_len..=max_len).contains(&end) {
-                return Some(tail[..end].iter().collect());
+                return Some(end);
             }
             return None;
         }
@@ -428,7 +471,7 @@ fn align_captured_edit(pasted: &str, window: &str, expected_start_u16: usize) ->
             let from = *ends.first()?;
             let limit = (from + MAX_END_EXTENSION_CHARS).min(tail.len());
             let mark = (from..limit)
-                .take_while(|&index| tail[index] != '\n')
+                .take_while(|&index| !line_break(index))
                 .find(|&index| {
                     tail[index] == last && tail.get(index + 1).is_none_or(|c| c.is_whitespace())
                 })?;
@@ -441,51 +484,158 @@ fn align_captured_edit(pasted: &str, window: &str, expected_start_u16: usize) ->
     if (best_cost as f64) / (longer as f64) > MAX_ALIGNMENT_EDIT_RATIO {
         return None;
     }
-    Some(tail[..end].iter().collect())
+    Some(end)
+}
+
+/// The form a character is compared in. Applications reformat pasted text:
+/// smart quotes and dashes, non-breaking spaces, emoji variation selectors.
+/// `None` drops the character from the comparison.
+fn canonical_char(c: char) -> Option<char> {
+    Some(match c {
+        '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' | '\u{2032}' => '\'',
+        '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{201F}' | '\u{2033}' => '"',
+        '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => '-',
+        // Variation selectors and zero-width characters that some
+        // applications add to or strip from emoji and text.
+        '\u{FE0E}' | '\u{FE0F}' | '\u{200B}' | '\u{2060}' | '\u{FEFF}' => return None,
+        c if c.is_whitespace() => ' ',
+        c => c,
+    })
+}
+
+/// Text in its compared form, with the index of each character in the raw
+/// text it came from.
+struct Canonical {
+    chars: Vec<char>,
+    source: Vec<usize>,
+    /// The space at this index stands for a run with a line break in it.
+    breaks: Vec<bool>,
+}
+
+/// The compared form of `raw`: every run of whitespace, line breaks
+/// included, is one space. A terminal or chat field that wraps or reflows
+/// the paste then still shows the same text.
+fn canonicalize(raw: &[char]) -> Canonical {
+    let mut chars = Vec::with_capacity(raw.len());
+    let mut source = Vec::with_capacity(raw.len());
+    let mut breaks = Vec::with_capacity(raw.len());
+    for (index, &c) in raw.iter().enumerate() {
+        let Some(canon) = canonical_char(c) else {
+            continue;
+        };
+        let is_break = matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
+        if canon == ' ' && chars.last() == Some(&' ') {
+            if is_break {
+                *breaks.last_mut().expect("a space was pushed") = true;
+            }
+            continue;
+        }
+        chars.push(canon);
+        source.push(index);
+        breaks.push(is_break);
+    }
+    Canonical {
+        chars,
+        source,
+        breaks,
+    }
+}
+
+fn contains_chars(haystack: &[char], needle: &[char]) -> bool {
+    needle.is_empty() || haystack.windows(needle.len()).any(|w| w == needle)
 }
 
 /// What one read of the anchored field shows, from the text read around the
 /// anchor. `expected_start_u16` is where the paste starts in `window`, and
 /// `caret_u16` where the caret stands in it, when known.
+///
+/// The comparison ignores how the application laid the text out (see
+/// [`canonicalize`]). The edited text comes back with single spaces, and
+/// with the paste's own quote and dash characters where the application
+/// only changed their style, so the learner sees only the person's change.
 fn settle_window(
     pasted: &str,
     window: &str,
     expected_start_u16: usize,
     caret_u16: Option<usize>,
 ) -> SettledObservation {
+    settle_window_detailed(pasted, window, expected_start_u16, caret_u16).0
+}
+
+/// [`settle_window`], and whether the observation needed the compared form:
+/// the raw text alone would have matched or aligned nothing. Capture counts
+/// these (`aligned_reformatted`) to show what the compared form gains.
+fn settle_window_detailed(
+    pasted: &str,
+    window: &str,
+    expected_start_u16: usize,
+    caret_u16: Option<usize>,
+) -> (SettledObservation, bool) {
     if window.trim().is_empty() {
-        return SettledObservation::Cleared;
+        return (SettledObservation::Cleared, false);
     }
     let pasted = pasted.trim_end();
     if window.contains(pasted) {
-        return SettledObservation::Unchanged;
+        return (SettledObservation::Unchanged, false);
     }
-    let Some(aligned) = align_captured_edit(pasted, window, expected_start_u16) else {
-        return SettledObservation::Unresolved;
+    let window_chars: Vec<char> = window.chars().collect();
+    let pasted_raw: Vec<char> = pasted.chars().collect();
+    let pasted_canon = canonicalize(&pasted_raw).chars;
+    if contains_chars(&canonicalize(&window_chars).chars, &pasted_canon) {
+        return (SettledObservation::Unchanged, true);
+    }
+    let Some(start) = utf16_offset_to_char_index(window, expected_start_u16) else {
+        return (SettledObservation::Unresolved, false);
     };
-    let corrected = aligned.trim();
-    if corrected == pasted {
-        return SettledObservation::Unchanged;
+    let tail_raw = &window_chars[start..];
+    let tail = canonicalize(tail_raw);
+    let Some(end) = align_end(&pasted_canon, &tail.chars, &|index| tail.breaks[index]) else {
+        return (SettledObservation::Unresolved, false);
+    };
+    let raw_aligns = align_end(&pasted_raw, tail_raw, &|index| tail_raw[index] == '\n').is_some();
+    // Back to characters the person would recognise: the application's
+    // quote style stays only where the paste used it too.
+    let span: String = (0..end)
+        .map(|index| {
+            let raw = tail_raw[tail.source[index]];
+            if !raw.is_whitespace() && pasted_raw.contains(&raw) {
+                raw
+            } else {
+                tail.chars[index]
+            }
+        })
+        .collect();
+    let corrected = span.trim();
+    let corrected_chars: Vec<char> = corrected.chars().collect();
+    if canonicalize(&corrected_chars).chars == pasted_canon {
+        return (SettledObservation::Unchanged, !raw_aligns);
     }
     let caret = match caret_u16 {
         None => Caret::Unknown,
         Some(caret_u16) => {
-            let span_start = utf16_offset_to_char_index(window, expected_start_u16);
-            let at = utf16_offset_to_char_index(window, caret_u16);
-            let lead = aligned.chars().take_while(|c| c.is_whitespace()).count();
-            let len = corrected.chars().count();
-            match (span_start, at) {
-                (Some(start), Some(at)) if at >= start + lead && at - start - lead <= len => {
-                    Caret::At(at - start - lead)
+            let lead = span.chars().take_while(|c| c.is_whitespace()).count();
+            let len = corrected_chars.len();
+            match utf16_offset_to_char_index(window, caret_u16) {
+                Some(at) if at >= start => {
+                    // Compared characters before the caret.
+                    let before = tail.source.partition_point(|&src| src < at - start);
+                    if before >= lead && before - lead <= len {
+                        Caret::At(before - lead)
+                    } else {
+                        Caret::Outside
+                    }
                 }
                 _ => Caret::Outside,
             }
         }
     };
-    SettledObservation::Edited {
-        text: corrected.to_string(),
-        caret,
-    }
+    (
+        SettledObservation::Edited {
+            text: corrected.to_string(),
+            caret,
+        },
+        !raw_aligns,
+    )
 }
 
 /// How a replayed anchor closes.
@@ -1700,15 +1850,35 @@ mod tests {
     fn unsupported_app_fallback_schedules_bounded_single_reads() {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, false, PASTED);
-        for step in 1..=4 {
-            let due = start + std::time::Duration::from_millis(FALLBACK_CHECK_MS * step);
+        // Fast right after the paste, then the slow pace.
+        let mut due = ms(start, FALLBACK_FAST_MS);
+        while due < ms(start, FALLBACK_FAST_AFTER_PASTE_MS + 2 * FALLBACK_CHECK_MS) {
             assert_eq!(state.due_action(due), Some(TemporalAction::Read));
             assert_eq!(state.observed(due, SettledObservation::Unchanged), None);
-            assert_eq!(
-                state.next_deadline(),
-                Some(due + std::time::Duration::from_millis(FALLBACK_CHECK_MS))
-            );
+            let interval = if due < ms(start, FALLBACK_FAST_AFTER_PASTE_MS) {
+                FALLBACK_FAST_MS
+            } else {
+                FALLBACK_CHECK_MS
+            };
+            assert_eq!(state.next_deadline(), Some(ms(due, interval)));
+            due = ms(due, interval);
         }
+    }
+
+    #[test]
+    fn a_new_edit_brings_back_fast_fallback_reads() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
+        let late = ms(start, 60_000);
+        state.observed(late, SettledObservation::Unchanged);
+        assert_eq!(state.next_deadline(), Some(ms(late, FALLBACK_CHECK_MS)));
+        let edit = ms(late, FALLBACK_CHECK_MS);
+        state.observed(edit, edited("we use Katapult daily"));
+        assert_eq!(state.next_read, Some(ms(edit, FALLBACK_FAST_MS)));
+        // The same text again is no new work.
+        let quiet = ms(edit, FALLBACK_FAST_AFTER_CHANGE_MS);
+        state.observed(quiet, edited("we use Katapult daily"));
+        assert_eq!(state.next_read, Some(ms(quiet, FALLBACK_CHECK_MS)));
     }
 
     #[test]
@@ -1786,6 +1956,158 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    const LONG: &str = "we use catapult for releases every single day of the week";
+
+    #[test]
+    fn a_paste_the_field_wrapped_onto_new_lines_is_unchanged() {
+        // A terminal prompt (Claude Code in Rex) breaks the paste at its
+        // width and indents the next line.
+        let window = "> we use catapult for releases every\n  single day of the week\n";
+        assert_eq!(
+            settle_window_detailed(LONG, window, 2, None),
+            (SettledObservation::Unchanged, true)
+        );
+    }
+
+    #[test]
+    fn an_edit_in_a_wrapped_paste_aligns_with_single_spaces() {
+        let window = "> we use Katapult for releases every\n  single day of the week\n───";
+        assert_eq!(
+            settle_window_detailed(LONG, window, 2, None),
+            (
+                SettledObservation::Edited {
+                    text: "we use Katapult for releases every single day of the week".into(),
+                    caret: Caret::Unknown,
+                },
+                // Short enough that the raw text aligns too.
+                false
+            )
+        );
+    }
+
+    /// `text` broken into lines of at most `width` characters at spaces,
+    /// each new line indented by two spaces, as a terminal prompt does.
+    fn wrap(text: &str, width: usize) -> String {
+        let mut out = String::new();
+        let mut line = 0;
+        for word in text.split(' ') {
+            if line > 0 && line + 1 + word.len() > width {
+                out.push_str("\n  ");
+                line = 2;
+            } else if line > 0 {
+                out.push(' ');
+                line += 1;
+            }
+            out.push_str(word);
+            line += word.len();
+        }
+        out
+    }
+
+    #[test]
+    fn a_long_wrapped_paste_aligns_only_in_the_compared_form() {
+        let pasted = "so the plan for tomorrow is that we use catapult for the releases, \
+            then we ask the design team for the new icons, after that we review the \
+            onboarding copy with the writers, and on friday we send the build to the \
+            testers so they can tell us what still feels slow, which pages break on small \
+            screens, and what we should cut before the launch next week."
+            .to_string();
+        assert!(pasted.chars().count() > 300);
+        let fixed = pasted.replacen("catapult", "Katapult", 1);
+        // A line break in the last 24 characters.
+        let window = format!(
+            "{}\n\n",
+            wrap(&fixed, 52).replace(" the launch", "\n  the launch")
+        );
+        assert!(window.contains("\n  the launch"));
+        // Too long for the edit-distance budget, and a line break falls in
+        // the unchanged ending: the raw text cannot be aligned.
+        let raw = align_captured_edit(&pasted, &window, 0);
+        assert_eq!(raw, None);
+        assert_eq!(
+            settle_window_detailed(&pasted, &window, 0, None),
+            (edited(&fixed), true)
+        );
+        // Not edited: the wrapped paste is the paste.
+        let window = wrap(&pasted, 52);
+        assert_eq!(
+            settle_window_detailed(&pasted, &window, 0, None),
+            (SettledObservation::Unchanged, true)
+        );
+    }
+
+    #[test]
+    fn smart_quotes_and_dashes_from_the_app_are_not_an_edit() {
+        let pasted = "don't ship it - say \"no\" to catapult";
+        let window = "don\u{2019}t ship it \u{2013} say \u{201C}no\u{201D} to catapult";
+        assert_eq!(
+            settle_window(pasted, window, 0, None),
+            SettledObservation::Unchanged
+        );
+        // The person's fix comes back in the paste's own quote style.
+        let window = "don\u{2019}t ship it \u{2013} say \u{201C}no\u{201D} to Katapult";
+        assert_eq!(
+            settle_window(pasted, window, 0, None),
+            edited("don't ship it - say \"no\" to Katapult")
+        );
+        // A curly quote the paste had is kept.
+        let pasted = "don\u{2019}t use catapult";
+        assert_eq!(
+            settle_window(pasted, "don\u{2019}t use Katapult", 0, None),
+            edited("don\u{2019}t use Katapult")
+        );
+    }
+
+    #[test]
+    fn non_breaking_spaces_and_emoji_selectors_are_not_an_edit() {
+        let pasted = "see you at 5 \u{2764} catapult";
+        let window = "see\u{00A0}you at 5 \u{2764}\u{FE0F} catapult";
+        assert_eq!(
+            settle_window(pasted, window, 0, None),
+            SettledObservation::Unchanged
+        );
+    }
+
+    #[test]
+    fn a_wrapped_line_break_still_stops_the_end_search() {
+        // As with a raw newline: never borrow the final mark from the next
+        // line.
+        let pasted = "We're gonna eat some great lunch and then I'm gonna grab the SLN.";
+        let window =
+            "We're gonna eat some great lunch and then I'm gonna grab the asadón\n  Next line.";
+        assert_eq!(
+            settle_window(pasted, window, 0, None),
+            SettledObservation::Unresolved
+        );
+    }
+
+    #[test]
+    fn the_caret_counts_collapsed_whitespace_once() {
+        let pasted = "we use catapult daily";
+        let window = "we use\n   Katap daily";
+        let caret = "we use\n   Katap".encode_utf16().count();
+        assert_eq!(
+            settle_window(pasted, window, 0, Some(caret)),
+            SettledObservation::Edited {
+                text: "we use Katap daily".into(),
+                caret: Caret::At("we use Katap".len()),
+            }
+        );
+    }
+
+    #[test]
+    fn plain_text_needs_no_compared_form() {
+        let window = "we use Katapult daily";
+        assert_eq!(
+            settle_window_detailed(PASTED, window, 0, None),
+            (edited("we use Katapult daily"), false)
+        );
+        assert_eq!(
+            settle_window_detailed(PASTED, PASTED, 0, None),
+            (SettledObservation::Unchanged, false)
+        );
     }
 
     fn typed(steps: &[&str]) -> Vec<String> {
