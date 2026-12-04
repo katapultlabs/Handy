@@ -20,8 +20,10 @@
 //!   not expose that notification get an anchor-scoped bounded fallback
 //!   read.
 //! - **Judging** happens when the anchor closes: the next dictation, or the
-//!   text standing still for 30 s. Both are final reads. The field being
-//!   cleared or the anchor expiring (180 s) judges as not final. Focus
+//!   text standing still for 30 s. Both are final reads. The field emptied
+//!   after the text settled (read standing twice) is a sent message, also
+//!   final. Any other clear, or the anchor expiring (180 s), judges as not
+//!   final. No close is judged before a read has shown the paste. Focus
 //!   leaving the field reads once and keeps the anchor. The learner gets the
 //!   snapshots and the close, and its Final, Still typing, In progress,
 //!   Bulk, and Scope rules decide (`dictionary::judge`). The anchor stays
@@ -127,6 +129,10 @@ enum TemporalAction {
 /// A field emptied within this long of the last read counts as a sent
 /// message: that read showed what was sent.
 const SENT_FRESH_MS: u64 = 1_500;
+/// With notifications, a read comes only when the text changes. This long
+/// after a read that showed new text, read once more, so text that stands
+/// still is read twice: settled, which a send needs (see [`Close::Sent`]).
+const SETTLE_CONFIRM_MS: u64 = 300;
 /// Until a read shows the paste, an empty field is the paste not landed
 /// yet, not a field cleared. After this long, it is: the anchor drops.
 const PASTE_LANDS_WITHIN_MS: u64 = 2_000;
@@ -160,6 +166,9 @@ struct CaptureTemporalState {
     /// close is judged and an empty field does not end the anchor: the
     /// first read can come before the paste lands.
     seen_paste: bool,
+    /// Reads in a row that showed the last snapshot's text. Two or more:
+    /// the text settled. Only a clear of settled text is a send.
+    stand_reads: u32,
 }
 
 impl CaptureTemporalState {
@@ -180,6 +189,7 @@ impl CaptureTemporalState {
             fast_until: now + std::time::Duration::from_millis(FALLBACK_FAST_AFTER_PASTE_MS),
             last_read: None,
             seen_paste: false,
+            stand_reads: 0,
         }
     }
 
@@ -299,6 +309,7 @@ impl CaptureTemporalState {
                 // The person put the paste back, or this is the paste's own
                 // notification: nothing waits to be judged.
                 self.unresolved = false;
+                self.stand_reads = 0;
                 if self.snapshots.last().is_some_and(|s| s.text != self.pasted) {
                     let pasted = self.pasted.clone();
                     self.push(now, pasted, Caret::Unknown);
@@ -311,9 +322,17 @@ impl CaptureTemporalState {
                 self.unresolved = false;
                 match self.snapshots.last_mut() {
                     // The same text: only the caret may have moved.
-                    Some(last) if last.text == text => last.caret = caret,
+                    Some(last) if last.text == text => {
+                        last.caret = caret;
+                        self.stand_reads += 1;
+                    }
                     _ => {
                         self.push(now, text, caret);
+                        self.stand_reads = 1;
+                        if self.observer_supported && self.next_read.is_none() {
+                            self.next_read =
+                                Some(now + std::time::Duration::from_millis(SETTLE_CONFIRM_MS));
+                        }
                         self.stable_at =
                             Some(now + std::time::Duration::from_millis(STABLE_CLOSE_MS));
                         self.focus_check_at =
@@ -335,9 +354,11 @@ impl CaptureTemporalState {
                 None
             }
             SettledObservation::Cleared => match self.pending() {
-                // The field was emptied right after a read that showed the
-                // edit: a message sent. That is the person saying the text is
-                // done. An older read may not be what was sent: not final.
+                // The field was emptied after the edit settled: a message
+                // sent. That is the person saying the text is done. Text read
+                // only once may be half-typed (Enter right after a key), or
+                // the person wiped the field (select-all and delete, a cut):
+                // not final. An older read may not be what was sent either.
                 Some(_) if !self.unresolved => {
                     // With notifications, any change since the last read
                     // would have been read; without, the last poll must be
@@ -347,8 +368,13 @@ impl CaptureTemporalState {
                             now.saturating_duration_since(read)
                                 <= std::time::Duration::from_millis(SENT_FRESH_MS)
                         });
+                    let settled = self.stand_reads >= 2;
                     Some(TemporalAction::Judge {
-                        close: if fresh { Close::Sent } else { Close::Unknown },
+                        close: if fresh && settled {
+                            Close::Sent
+                        } else {
+                            Close::Unknown
+                        },
                         then_drop: true,
                     })
                 }
@@ -358,6 +384,7 @@ impl CaptureTemporalState {
                 // Do not judge after a newer value that cannot be aligned:
                 // the last snapshot may not be what the field holds.
                 self.unresolved = true;
+                self.stand_reads = 0;
                 self.stable_at = None;
                 None
             }
@@ -894,6 +921,44 @@ pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> 
             }
             finish(&state, steps, None, now)
         }
+    }
+}
+
+/// For the trace bars: `reads` are polled reads of the pasted span (ms
+/// since the paste, text, caret) in an app without notifications, then the
+/// field empties at `cleared_at_ms`. The snapshots and the close capture
+/// hands to the learner, or `None` when it judges nothing.
+#[cfg(test)]
+pub(crate) fn judge_on_clear(
+    pasted: &str,
+    reads: &[(u64, String, Caret)],
+    cleared_at_ms: u64,
+) -> Option<(Vec<Snapshot>, Close)> {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let mut state = CaptureTemporalState::new(start, false, pasted);
+    for (at_ms, text, caret) in reads {
+        let observation = if text.trim() == pasted.trim() {
+            SettledObservation::Unchanged
+        } else {
+            SettledObservation::Edited {
+                text: text.clone(),
+                caret: *caret,
+            }
+        };
+        if state
+            .observed(start + Duration::from_millis(*at_ms), observation)
+            .is_some()
+        {
+            return None;
+        }
+    }
+    match state.observed(
+        start + Duration::from_millis(cleared_at_ms),
+        SettledObservation::Cleared,
+    ) {
+        Some(TemporalAction::Judge { close, .. }) => Some((state.snapshots.clone(), close)),
+        _ => None,
     }
 }
 
@@ -1871,6 +1936,13 @@ mod tests {
 
     const PASTED: &str = "we use catapult daily";
 
+    /// With notifications, the read that confirms new text stood still.
+    fn confirm(state: &mut CaptureTemporalState, read_at: std::time::Instant, text: &str) {
+        let at = ms(read_at, SETTLE_CONFIRM_MS);
+        assert_eq!(state.due_action(at), Some(TemporalAction::Read));
+        assert_eq!(state.observed(at, edited(text)), None);
+    }
+
     /// The judgement due at `now`, after any reads and focus checks due.
     fn judge_due(
         state: &mut CaptureTemporalState,
@@ -1921,6 +1993,7 @@ mod tests {
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         let read = ms(start, 1_000);
         assert_eq!(state.observed(read, edited("we use Katapult daily")), None);
+        confirm(&mut state, read, "we use Katapult daily");
         // The old 5 s idle close is gone: focus checks run, nothing judges.
         let mut now = read;
         while now < ms(read, STABLE_CLOSE_MS - FOCUS_CHECK_MS) {
@@ -1960,6 +2033,7 @@ mod tests {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.observed(start, edited("we use Kat daily"));
+        confirm(&mut state, start, "we use Kat daily");
         assert_eq!(
             state.due_action(ms(start, FOCUS_CHECK_MS)),
             Some(TemporalAction::CheckFocus)
@@ -1984,6 +2058,7 @@ mod tests {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.observed(start, edited("we use Katapult daily"));
+        confirm(&mut state, start, "we use Katapult daily");
         assert_eq!(
             state.close_now(Close::NextDictation, false),
             Some(TemporalAction::Judge {
@@ -2016,14 +2091,34 @@ mod tests {
     }
 
     #[test]
-    fn clearing_the_field_right_after_a_read_is_a_sent_message() {
+    fn clearing_the_field_after_the_text_settled_is_a_sent_message() {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.observed(start, edited("we use Katapult daily"));
+        // With notifications, a second read confirms the text stood still.
+        assert_eq!(state.next_read, Some(ms(start, SETTLE_CONFIRM_MS)));
         assert_eq!(
-            state.observed(ms(start, 500), SettledObservation::Cleared),
+            state.due_action(ms(start, SETTLE_CONFIRM_MS)),
+            Some(TemporalAction::Read)
+        );
+        state.observed(
+            ms(start, SETTLE_CONFIRM_MS),
+            edited("we use Katapult daily"),
+        );
+        assert_eq!(
+            state.observed(ms(start, 900), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
                 close: Close::Sent,
+                then_drop: true
+            })
+        );
+        // Read once, then emptied: maybe half-typed. Judged, not final.
+        let mut once = CaptureTemporalState::new(start, true, PASTED);
+        once.observed(start, edited("we use Katapult daily"));
+        assert_eq!(
+            once.observed(ms(start, 250), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
                 then_drop: true
             })
         );
@@ -2042,8 +2137,9 @@ mod tests {
         // A polled app (WhatsApp sends no value notifications).
         let mut polled = CaptureTemporalState::new(start, false, PASTED);
         polled.observed(start, edited("we use Katapult daily"));
+        polled.observed(ms(start, 200), edited("we use Katapult daily"));
         assert_eq!(
-            polled.observed(ms(start, 200), SettledObservation::Cleared),
+            polled.observed(ms(start, 400), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
                 close: Close::Sent,
                 then_drop: true
@@ -2053,8 +2149,9 @@ mod tests {
         // was sent.
         let mut stale = CaptureTemporalState::new(start, false, PASTED);
         stale.observed(start, edited("we use Katapult daily"));
+        stale.observed(ms(start, 200), edited("we use Katapult daily"));
         assert_eq!(
-            stale.observed(ms(start, SENT_FRESH_MS + 500), SettledObservation::Cleared),
+            stale.observed(ms(start, SENT_FRESH_MS + 700), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
                 close: Close::Unknown,
                 then_drop: true
@@ -2109,6 +2206,7 @@ mod tests {
         assert_eq!(state.close_now(Close::NextDictation, false), None);
         // Edited, then put back: nothing waits.
         state.observed(start, edited("we use Katapul daily"));
+        assert_eq!(state.due_action(ms(start, 700)), Some(TemporalAction::Read));
         state.observed(ms(start, 700), SettledObservation::Unchanged);
         assert_eq!(state.next_deadline(), None);
         assert_eq!(state.close_now(Close::NextDictation, false), None);
@@ -2561,6 +2659,103 @@ mod tests {
                 None
             ),
             SettledObservation::Unresolved
+        );
+    }
+
+    /// Review finding 3, reproduced: keys 100 ms apart, Enter 100 ms after
+    /// the last one, in an app with notifications. The clear is read with
+    /// "open the Supab console" as the last text. It used to be judged as a
+    /// send, and the learner acted on the half-typed word.
+    #[test]
+    fn a_quick_send_after_typing_is_not_a_send() {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let pasted = "open the super base console";
+        let word = "Supabase";
+        let mut state = CaptureTemporalState::new(start, false, pasted);
+        state.value_changed(at(100)); // the paste's own notification
+        assert_eq!(state.due_action(at(350)), Some(TemporalAction::Read));
+        assert_eq!(
+            state.observed(at(350), settle_window(pasted, pasted, 0, None)),
+            None
+        );
+        let field = |t: u64| -> String {
+            if t < 3_000 {
+                pasted.to_string()
+            } else if t >= 3_800 {
+                String::new()
+            } else {
+                format!(
+                    "open the {} console",
+                    &word[..((t - 3_000) / 100 + 1) as usize]
+                )
+            }
+        };
+        let mut judged = None;
+        for t in (3_000..=4_500u64).step_by(10) {
+            if t <= 3_800 && t % 100 == 0 {
+                state.value_changed(at(t));
+            }
+            if state.due_action(at(t)) == Some(TemporalAction::Read) {
+                let action = state.observed(at(t), settle_window(pasted, &field(t), 0, None));
+                if action.is_some() {
+                    judged = Some((action, state.snapshots.last().unwrap().text.clone()));
+                    break;
+                }
+            }
+        }
+        let (action, text) = judged.expect("the clear is judged");
+        assert_eq!(text, "open the Supab console");
+        assert_eq!(
+            action,
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            }),
+            "a half-typed word read once is not a sent message"
+        );
+    }
+
+    /// Select-all and delete, or a cut, empties the field like a send. Mid-
+    /// edit, the text had not settled: not final.
+    #[test]
+    fn wiping_the_field_mid_edit_is_not_a_send() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
+        state.observed(ms(start, 200), edited("we use K daily"));
+        state.observed(ms(start, 400), edited("we use Ka daily"));
+        assert_eq!(
+            state.observed(ms(start, 600), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
+        );
+        // Settled, then changed again and emptied: the text before the
+        // clear is not the settled one.
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
+        state.observed(ms(start, 200), edited("we use Katapult daily"));
+        state.observed(ms(start, 400), edited("we use Katapult daily"));
+        state.observed(ms(start, 600), edited("we use Katapult dail"));
+        assert_eq!(
+            state.observed(ms(start, 800), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
+        );
+        // A newer value that could not be aligned resets the count.
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
+        state.observed(ms(start, 200), edited("we use Katapult daily"));
+        state.observed(ms(start, 400), SettledObservation::Unresolved);
+        state.observed(ms(start, 600), edited("we use Katapult daily"));
+        assert_eq!(
+            state.observed(ms(start, 800), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
         );
     }
 }

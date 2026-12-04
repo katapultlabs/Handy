@@ -181,9 +181,12 @@ pub enum Close {
     NextDictation,
     /// Capture saw the text stand still for [`STABLE_CLOSE_MS`].
     Stable,
-    /// The field emptied right after a read that showed the edit: a chat
-    /// message sent. Sending says the person was done, so the timing and
-    /// caret rules do not apply; the others do.
+    /// The field emptied right after the edit had settled: capture read the
+    /// same text standing at least twice, and the clear followed the last
+    /// read. A chat message sent. A clear after text read only once (a quick
+    /// Enter mid-word, select-all and delete, a cut) is [`Close::Unknown`].
+    /// Settled text was not still being typed, so the Still typing rule
+    /// does not apply; a caret left on the word still holds (In progress).
     Sent,
     /// Anything else: the field cleared, the anchor expiring, or a machine
     /// guess. The text may be mid-edit.
@@ -1327,6 +1330,8 @@ fn reading_rules(
 
     // Still typing: the final text was first read less than a second before
     // the close. A read lags its change, so this errs toward "still typing".
+    // A send is judged only on text that settled (see [`Close::Sent`]): the
+    // person had stopped typing, however soon the send came.
     let since = trajectory
         .close_at_ms
         .saturating_sub(snaps[first_final].at_ms);
@@ -1337,7 +1342,7 @@ fn reading_rules(
         fired: typing,
         reason: if typing { "still_typing" } else { "ok" },
         detail: if sent {
-            format!("sent {since} ms after the final text was first read")
+            format!("sent {since} ms after the final text was first read; it had settled")
         } else {
             format!("the final text was first read {since} ms before the close")
         },
@@ -1352,17 +1357,14 @@ fn reading_rules(
         Caret::Outside => None,
         Caret::Unknown => before_final.and_then(|old| change_end(old, &snaps[last].text)),
     };
-    // A sent message leaves the caret where it was: not a sign of a word
-    // still being typed.
-    let word = caret
-        .filter(|_| !sent)
-        .and_then(|at| word_at_caret(&snaps[last].text, at));
+    // A send counts too: a caret on a half-typed word ("Supab") looks the
+    // same when Enter comes next.
+    let word = caret.and_then(|at| word_at_caret(&snaps[last].text, at));
     rules.push(RuleCheck {
         rule: "in_progress",
         fired: false,
         reason: "ok",
         detail: match (&word, snaps[last].caret) {
-            _ if sent => "the message was sent".to_string(),
             (Some(word), _) => format!("the caret stands on \"{word}\""),
             (None, Caret::Outside) => "the caret left the pasted text".to_string(),
             (None, _) => "the caret stands between words".to_string(),
@@ -2379,16 +2381,27 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_sent_message_acts_even_with_the_caret_on_the_word_and_a_quick_send() {
-        // Fix the name, press Enter at once: the caret is still on the word
-        // and the final text was read a moment before the field emptied.
+    fn a_sent_message_skips_still_typing_but_not_a_caret_on_the_word() {
+        // Review finding 3: a send used to switch off the caret rule, so a
+        // half-typed "Supab" sent with Enter acted at first sight.
+        let mut snapshots = typing(TEMPLATE, "Supab");
+        snapshots.last_mut().unwrap().caret = Caret::At("open the Supab".len());
+        let j = judged_reading(PHRASE, &snapshots, Close::Sent, 200);
+        assert_eq!(decisions_of(&j), [("Supab".to_string(), Decision::Hold)]);
+        assert_eq!(fired(&j), ["in_progress"]);
+        // The finished name with the caret still on it waits too.
         let mut snapshots = typing(TEMPLATE, "Supabase");
         snapshots.last_mut().unwrap().caret = Caret::At("open the Supabase".len());
         let j = judged_reading(PHRASE, &snapshots, Close::Sent, 200);
+        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Hold)]);
+        // Settled and sent with the caret moved on: acts, however quick the
+        // send (capture sends Sent only for settled text).
+        snapshots.last_mut().unwrap().caret = Caret::Outside;
+        let j = judged_reading(PHRASE, &snapshots, Close::Sent, 200);
         assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Act)]);
         assert!(fired(&j).is_empty(), "{:?}", j.rules);
-        // With no send, the same read still waits.
-        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 200);
+        // A clear that capture could not call a send is not final.
+        let j = judged_reading(PHRASE, &snapshots, Close::Unknown, 200);
         assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Hold)]);
     }
 
