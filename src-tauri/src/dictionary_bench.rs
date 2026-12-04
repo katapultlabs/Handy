@@ -7,7 +7,10 @@
 //! `confirm`, `reject`, the gates in `dictionary`, the exact tier in
 //! `managers::transcription::word_corrections`), then explains what
 //! happened. Nothing here opens `dictionary.db`, writes settings, or sends a
-//! notice or event. Only the debug-mode Correction lab card calls it.
+//! notice or event. Only the debug-mode Correction Lab and the playground
+//! call it, each on its own sandbox ([`BenchSandbox`]), so what one learns
+//! never shows in the other, and the playground's "Keep" copies only what
+//! the playground learned.
 
 use crate::correction_notices::{CorrectionNoticeKind, NoticeRequest};
 use crate::dictionary::{Close, Decision, LearnedPair, RunTrace, Trajectory, Verdict};
@@ -19,7 +22,7 @@ use crate::dictionary_store::{
 use crate::settings::{AppSettings, WordReplacement};
 use anyhow::{anyhow, Result};
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -723,15 +726,39 @@ fn fate(
     Ok(out)
 }
 
-/// The sandbox, held in app state. Created on first use.
+/// Which debug tool's sandbox a command works on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BenchSandbox {
+    /// The Correction Lab. Nothing in it ever reaches the real settings.
+    Lab,
+    /// The playground. Its "Keep" copies its additions to the settings.
+    Playground,
+}
+
+/// The two sandboxes, held in app state. Each is created on first use.
 #[derive(Default)]
-pub struct BenchState(Mutex<Option<Sandbox>>);
+pub struct BenchState {
+    lab: Mutex<Option<Sandbox>>,
+    playground: Mutex<Option<Sandbox>>,
+}
 
 impl BenchState {
+    fn slot(&self, which: BenchSandbox) -> &Mutex<Option<Sandbox>> {
+        match which {
+            BenchSandbox::Lab => &self.lab,
+            BenchSandbox::Playground => &self.playground,
+        }
+    }
+
     /// Runs `f` on the sandbox, creating an empty one first if needed.
-    pub fn with<R>(&self, f: impl FnOnce(&mut Sandbox) -> Result<R>) -> Result<R> {
+    pub fn with<R>(
+        &self,
+        which: BenchSandbox,
+        f: impl FnOnce(&mut Sandbox) -> Result<R>,
+    ) -> Result<R> {
         let mut guard = self
-            .0
+            .slot(which)
             .lock()
             .map_err(|_| anyhow!("correction lab lock poisoned"))?;
         if guard.is_none() {
@@ -741,11 +768,11 @@ impl BenchState {
     }
 
     /// Replaces the sandbox with a new one.
-    pub fn reset(&self, seed: Option<&AppSettings>) -> Result<BenchSnapshot> {
+    pub fn reset(&self, which: BenchSandbox, seed: Option<&AppSettings>) -> Result<BenchSnapshot> {
         let sandbox = Sandbox::new(seed)?;
         let snapshot = sandbox.snapshot()?;
         *self
-            .0
+            .slot(which)
             .lock()
             .map_err(|_| anyhow!("correction lab lock poisoned"))? = Some(sandbox);
         Ok(snapshot)
@@ -851,6 +878,34 @@ mod tests {
         assert_eq!(
             marked,
             vec![("Vercel", "verselle", "form"), ("main", "maine", "rule")]
+        );
+    }
+
+    /// The Correction Lab and the playground learn in separate sandboxes,
+    /// so the playground's "Keep" can copy only what the playground learned.
+    #[test]
+    fn the_lab_and_the_playground_never_share_a_sandbox() {
+        let real = seeded();
+        let bench = BenchState::default();
+        bench.reset(BenchSandbox::Lab, Some(&real)).unwrap();
+        bench.reset(BenchSandbox::Playground, Some(&real)).unwrap();
+        bench
+            .with(BenchSandbox::Lab, |lab| {
+                lab.settings.custom_words.push("Katapult".into());
+                Ok(())
+            })
+            .unwrap();
+        let additions = |which| bench.with(which, |s| Ok(s.additions(&real))).unwrap();
+        assert_eq!(additions(BenchSandbox::Playground), (vec![], vec![]));
+        assert_eq!(
+            additions(BenchSandbox::Lab),
+            (vec!["Katapult".to_string()], vec![])
+        );
+        // Resetting one leaves the other alone.
+        bench.reset(BenchSandbox::Playground, None).unwrap();
+        assert_eq!(
+            additions(BenchSandbox::Lab),
+            (vec!["Katapult".to_string()], vec![])
         );
     }
 

@@ -20,8 +20,10 @@
 //!   not expose that notification get an anchor-scoped bounded fallback
 //!   read.
 //! - **Judging** happens when the anchor closes: the next dictation, or the
-//!   text standing still for 30 s. Both are final reads. The field being
-//!   cleared or the anchor expiring (180 s) judges as not final. Focus
+//!   text standing still for 30 s. Both are final reads. The field emptied
+//!   after the text settled (read standing twice) is a sent message, also
+//!   final. Any other clear, or the anchor expiring (180 s), judges as not
+//!   final. No close is judged before a read has shown the paste. Focus
 //!   leaving the field reads once and keeps the anchor. The learner gets the
 //!   snapshots and the close, and its Final, Still typing, In progress,
 //!   Bulk, and Scope rules decide (`dictionary::judge`). The anchor stays
@@ -127,6 +129,13 @@ enum TemporalAction {
 /// A field emptied within this long of the last read counts as a sent
 /// message: that read showed what was sent.
 const SENT_FRESH_MS: u64 = 1_500;
+/// With notifications, a read comes only when the text changes. This long
+/// after a read that showed new text, read once more, so text that stands
+/// still is read twice: settled, which a send needs (see [`Close::Sent`]).
+const SETTLE_CONFIRM_MS: u64 = 300;
+/// Until a read shows the paste, an empty field is the paste not landed
+/// yet, not a field cleared. After this long, it is: the anchor drops.
+const PASTE_LANDS_WITHIN_MS: u64 = 2_000;
 
 struct CaptureTemporalState {
     observer_supported: bool,
@@ -153,6 +162,13 @@ struct CaptureTemporalState {
     /// When the field was last read, to tell a sent message from a field
     /// emptied long after the last look.
     last_read: Option<std::time::Instant>,
+    /// A read has shown the paste, as pasted or edited. Before that, no
+    /// close is judged and an empty field does not end the anchor: the
+    /// first read can come before the paste lands.
+    seen_paste: bool,
+    /// Reads in a row that showed the last snapshot's text. Two or more:
+    /// the text settled. Only a clear of settled text is a send.
+    stand_reads: u32,
 }
 
 impl CaptureTemporalState {
@@ -172,6 +188,8 @@ impl CaptureTemporalState {
             judged: None,
             fast_until: now + std::time::Duration::from_millis(FALLBACK_FAST_AFTER_PASTE_MS),
             last_read: None,
+            seen_paste: false,
+            stand_reads: 0,
         }
     }
 
@@ -280,11 +298,18 @@ impl CaptureTemporalState {
         if !self.observer_supported {
             self.next_read = Some(self.fallback_after(now));
         }
+        if matches!(
+            observation,
+            SettledObservation::Unchanged | SettledObservation::Edited { .. }
+        ) {
+            self.seen_paste = true;
+        }
         match observation {
             SettledObservation::Unchanged => {
                 // The person put the paste back, or this is the paste's own
                 // notification: nothing waits to be judged.
                 self.unresolved = false;
+                self.stand_reads = 0;
                 if self.snapshots.last().is_some_and(|s| s.text != self.pasted) {
                     let pasted = self.pasted.clone();
                     self.push(now, pasted, Caret::Unknown);
@@ -297,9 +322,17 @@ impl CaptureTemporalState {
                 self.unresolved = false;
                 match self.snapshots.last_mut() {
                     // The same text: only the caret may have moved.
-                    Some(last) if last.text == text => last.caret = caret,
+                    Some(last) if last.text == text => {
+                        last.caret = caret;
+                        self.stand_reads += 1;
+                    }
                     _ => {
                         self.push(now, text, caret);
+                        self.stand_reads = 1;
+                        if self.observer_supported && self.next_read.is_none() {
+                            self.next_read =
+                                Some(now + std::time::Duration::from_millis(SETTLE_CONFIRM_MS));
+                        }
                         self.stable_at =
                             Some(now + std::time::Duration::from_millis(STABLE_CLOSE_MS));
                         self.focus_check_at =
@@ -312,10 +345,20 @@ impl CaptureTemporalState {
                 }
                 None
             }
+            // The paste has not landed yet: keep the anchor and read again.
+            SettledObservation::Cleared
+                if !self.seen_paste
+                    && now.saturating_duration_since(self.start)
+                        < std::time::Duration::from_millis(PASTE_LANDS_WITHIN_MS) =>
+            {
+                None
+            }
             SettledObservation::Cleared => match self.pending() {
-                // The field was emptied right after a read that showed the
-                // edit: a message sent. That is the person saying the text is
-                // done. An older read may not be what was sent: not final.
+                // The field was emptied after the edit settled: a message
+                // sent. That is the person saying the text is done. Text read
+                // only once may be half-typed (Enter right after a key), or
+                // the person wiped the field (select-all and delete, a cut):
+                // not final. An older read may not be what was sent either.
                 Some(_) if !self.unresolved => {
                     // With notifications, any change since the last read
                     // would have been read; without, the last poll must be
@@ -325,8 +368,13 @@ impl CaptureTemporalState {
                             now.saturating_duration_since(read)
                                 <= std::time::Duration::from_millis(SENT_FRESH_MS)
                         });
+                    let settled = self.stand_reads >= 2;
                     Some(TemporalAction::Judge {
-                        close: if fresh { Close::Sent } else { Close::Unknown },
+                        close: if fresh && settled {
+                            Close::Sent
+                        } else {
+                            Close::Unknown
+                        },
                         then_drop: true,
                     })
                 }
@@ -336,6 +384,7 @@ impl CaptureTemporalState {
                 // Do not judge after a newer value that cannot be aligned:
                 // the last snapshot may not be what the field holds.
                 self.unresolved = true;
+                self.stand_reads = 0;
                 self.stable_at = None;
                 None
             }
@@ -349,6 +398,9 @@ impl CaptureTemporalState {
     fn close_now(&mut self, close: Close, then_drop: bool) -> Option<TemporalAction> {
         self.stable_at = None;
         self.focus_check_at = None;
+        if !self.seen_paste {
+            return None;
+        }
         self.pending()?;
         Some(TemporalAction::Judge {
             close: if self.unresolved {
@@ -499,16 +551,25 @@ fn align_end(
         // A fix that lengthens the last word ("the SLN." -> "the asadón.")
         // aligns best as a deletion that stops early, often with ties. When
         // the paste ended in punctuation, its end is the first such mark at a
-        // word boundary after the best match, on the same line. Without that
-        // mark the span stays ambiguous.
+        // word boundary after the best match, on the same line. The search
+        // stops at the first sentence mark: text after it is not Handy's,
+        // even when the person changed the paste's own final mark ("Jon." ->
+        // "John!"). Without such a mark the span stays ambiguous.
         ends if sentence_end => {
             let from = *ends.first()?;
             let limit = (from + MAX_END_EXTENSION_CHARS).min(tail.len());
             let mark = (from..limit)
                 .take_while(|&index| !line_break(index))
                 .find(|&index| {
-                    tail[index] == last && tail.get(index + 1).is_none_or(|c| c.is_whitespace())
+                    (tail[index] == last || is_sentence_mark(tail[index]))
+                        && tail.get(index + 1).is_none_or(|c| c.is_whitespace())
                 })?;
+            // A different sentence mark ends the span only when the paste
+            // itself ended a sentence; after a closing quote or bracket it
+            // is ambiguous.
+            if tail[mark] != last && !is_sentence_mark(last) {
+                return None;
+            }
             mark + 1
         }
         _ => return None,
@@ -519,6 +580,14 @@ fn align_end(
         return None;
     }
     Some(end)
+}
+
+/// A mark that ends a sentence.
+fn is_sentence_mark(c: char) -> bool {
+    matches!(
+        c,
+        '.' | '!' | '?' | '\u{2026}' | '\u{3002}' | '\u{FF01}' | '\u{FF1F}'
+    )
 }
 
 /// The form a character is compared in. Applications reformat pasted text:
@@ -855,6 +924,44 @@ pub(crate) fn replay(pasted: &str, snapshots: &[String], close: ReplayClose) -> 
     }
 }
 
+/// For the trace bars: `reads` are polled reads of the pasted span (ms
+/// since the paste, text, caret) in an app without notifications, then the
+/// field empties at `cleared_at_ms`. The snapshots and the close capture
+/// hands to the learner, or `None` when it judges nothing.
+#[cfg(test)]
+pub(crate) fn judge_on_clear(
+    pasted: &str,
+    reads: &[(u64, String, Caret)],
+    cleared_at_ms: u64,
+) -> Option<(Vec<Snapshot>, Close)> {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let mut state = CaptureTemporalState::new(start, false, pasted);
+    for (at_ms, text, caret) in reads {
+        let observation = if text.trim() == pasted.trim() {
+            SettledObservation::Unchanged
+        } else {
+            SettledObservation::Edited {
+                text: text.clone(),
+                caret: *caret,
+            }
+        };
+        if state
+            .observed(start + Duration::from_millis(*at_ms), observation)
+            .is_some()
+        {
+            return None;
+        }
+    }
+    match state.observed(
+        start + Duration::from_millis(cleared_at_ms),
+        SettledObservation::Cleared,
+    ) {
+        Some(TemporalAction::Judge { close, .. }) => Some((state.snapshots.clone(), close)),
+        _ => None,
+    }
+}
+
 pub struct CaptureManager {
     #[cfg(target_os = "macos")]
     tx: std::sync::mpsc::Sender<macos_impl::Msg>,
@@ -945,6 +1052,24 @@ mod macos_impl {
     /// kAXValueCFRangeType (AXValue.h). accessibility-sys spells it as an enum
     /// constant; the numeric value is stable ABI.
     const AX_VALUE_CFRANGE_TYPE: u32 = 4;
+
+    /// Messaging timeout (seconds) of each AX call made while the paste
+    /// waits. Well under [`SNAPSHOT_BUDGET_MS`], so one slow answer cannot
+    /// use the whole budget.
+    const SNAPSHOT_AX_TIMEOUT_S: f32 = 0.04;
+    /// Messaging timeout of the reads after the paste. The paste does not
+    /// wait on them.
+    const READ_AX_TIMEOUT_S: f32 = 0.1;
+
+    thread_local! {
+        /// Applications (bundle identifiers) whose focused element was asked
+        /// for twice and both times refused with the same error, other than
+        /// "cannot complete" (which a waking application answers). Their next
+        /// paste skips the retry wait. An element found removes the entry.
+        /// Lives for the session, on the AX thread.
+        static NO_ELEMENT: RefCell<std::collections::HashMap<String, AXError>> =
+            RefCell::new(std::collections::HashMap::new());
+    }
 
     pub enum Msg {
         Snapshot {
@@ -1126,72 +1251,106 @@ mod macos_impl {
         tx
     }
 
+    /// What one turn of the capture loop says to do next.
+    enum Turn {
+        Continue,
+        /// The paste side hung up: the app is quitting.
+        Exit,
+    }
+
     fn run(app: AppHandle, rx: Receiver<Msg>) {
         let mut anchor: Option<Anchor> = None;
         loop {
-            // With no anchor there is no timer and no run-loop polling. The
-            // thread sleeps until the next paste asks for a snapshot.
-            if anchor.is_none() {
-                match rx.recv() {
-                    Ok(msg) => handle_msg(&app, msg, &mut anchor),
-                    Err(_) => return,
-                }
-                continue;
-            }
-
-            loop {
-                match rx.try_recv() {
-                    Ok(msg) => handle_msg(&app, msg, &mut anchor),
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
-                }
-            }
-            let Some(a) = anchor.as_mut() else {
-                continue;
-            };
-
-            let now = Instant::now();
-            if a.created.elapsed() > Duration::from_secs(ANCHOR_TTL_SECS) {
-                // An edit still waiting is judged, but not as a final read.
-                debug!("capture: anchor expired");
-                close_anchor(&app, &mut anchor, Close::Unknown, true);
-                anchor = None;
-                continue;
-            }
-
-            if a.observer.as_mut().is_some_and(ValueObserver::take_change) {
-                a.temporal.value_changed(now);
-            }
-
-            if let Some(action) = a.temporal.due_action(now) {
-                apply_temporal_action(&app, action, &mut anchor);
-                continue;
-            }
-
-            let Some(a) = anchor.as_ref() else {
-                continue;
-            };
-            let ttl_deadline = a.created + Duration::from_secs(ANCHOR_TTL_SECS);
-            let next_deadline = a.temporal.next_deadline().unwrap_or(ttl_deadline);
-            let wait = next_deadline.saturating_duration_since(Instant::now());
-            if a.observer.is_some() {
-                // Pumping delivers AX callbacks on this dedicated thread.
-                // Slice the wait because mpsc sends cannot wake a CFRunLoop.
-                CFRunLoop::run_in_mode(
-                    unsafe { kCFRunLoopDefaultMode },
-                    wait.min(Duration::from_millis(RUN_LOOP_SLICE_MS)),
-                    true,
-                );
-            } else {
-                // recv_timeout is interruptible by snapshot/check/cancel, so
-                // the unsupported-app fallback does no extra channel polling.
-                match rx.recv_timeout(wait) {
-                    Ok(msg) => handle_msg(&app, msg, &mut anchor),
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+            // One bad read (an application answering with something
+            // unexpected) must not stop capture until Handy restarts. A
+            // panic drops only the current anchor. The paste never waits on
+            // this: a snapshot request whose turn panics drops its ack, and
+            // the paste goes ahead at once.
+            let turn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_turn(&app, &rx, &mut anchor)
+            }));
+            match turn {
+                Ok(Turn::Continue) => {}
+                Ok(Turn::Exit) => return,
+                Err(_) => {
+                    warn!("capture: a read failed unexpectedly; dropping this anchor");
+                    let stale = anchor.take();
+                    let app = &app;
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                        drop(stale);
+                        count(app, "capture_panic", None);
+                    }));
                 }
             }
         }
+    }
+
+    fn run_turn(app: &AppHandle, rx: &Receiver<Msg>, anchor: &mut Option<Anchor>) -> Turn {
+        // With no anchor there is no timer and no run-loop polling. The
+        // thread sleeps until the next paste asks for a snapshot.
+        if anchor.is_none() {
+            return match rx.recv() {
+                Ok(msg) => {
+                    handle_msg(app, msg, anchor);
+                    Turn::Continue
+                }
+                Err(_) => Turn::Exit,
+            };
+        }
+
+        loop {
+            match rx.try_recv() {
+                Ok(msg) => handle_msg(app, msg, anchor),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return Turn::Exit,
+            }
+        }
+        let Some(a) = anchor.as_mut() else {
+            return Turn::Continue;
+        };
+
+        let now = Instant::now();
+        if a.created.elapsed() > Duration::from_secs(ANCHOR_TTL_SECS) {
+            // An edit still waiting is judged, but not as a final read.
+            debug!("capture: anchor expired");
+            close_anchor(app, anchor, Close::Unknown, true);
+            *anchor = None;
+            return Turn::Continue;
+        }
+
+        if a.observer.as_mut().is_some_and(ValueObserver::take_change) {
+            a.temporal.value_changed(now);
+        }
+
+        if let Some(action) = a.temporal.due_action(now) {
+            apply_temporal_action(app, action, anchor);
+            return Turn::Continue;
+        }
+
+        let Some(a) = anchor.as_ref() else {
+            return Turn::Continue;
+        };
+        let ttl_deadline = a.created + Duration::from_secs(ANCHOR_TTL_SECS);
+        let next_deadline = a.temporal.next_deadline().unwrap_or(ttl_deadline);
+        let wait = next_deadline.saturating_duration_since(Instant::now());
+        if a.observer.is_some() {
+            // Pumping delivers AX callbacks on this dedicated thread.
+            // Slice the wait because mpsc sends cannot wake a CFRunLoop.
+            CFRunLoop::run_in_mode(
+                unsafe { kCFRunLoopDefaultMode },
+                wait.min(Duration::from_millis(RUN_LOOP_SLICE_MS)),
+                true,
+            );
+        } else {
+            // recv_timeout is interruptible by snapshot/check/cancel, so
+            // the unsupported-app fallback does no extra channel polling.
+            match rx.recv_timeout(wait) {
+                Ok(msg) => handle_msg(app, msg, anchor),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Turn::Exit,
+            }
+        }
+        Turn::Continue
     }
 
     fn handle_msg(app: &AppHandle, msg: Msg, anchor: &mut Option<Anchor>) {
@@ -1282,12 +1441,39 @@ mod macos_impl {
         }
     }
 
-    fn cf_to_string(v: &Retained) -> Option<String> {
-        if v.0.is_null() {
+    /// The UTF-16 units of a CFString value, or `None` when the value is not
+    /// a string. AX text is UTF-16 and can hold a lone surrogate: a window
+    /// cut inside an emoji. `CFString::to_string` asserts on that and would
+    /// stop the capture thread, so the units are copied as they are.
+    pub(super) fn cf_utf16(v: CFTypeRef) -> Option<Vec<u16>> {
+        use core_foundation::base::CFGetTypeID;
+        use core_foundation::string::{
+            CFStringGetCharacters, CFStringGetLength, CFStringGetTypeID,
+        };
+        if v.is_null() || unsafe { CFGetTypeID(v) } != unsafe { CFStringGetTypeID() } {
             return None;
         }
-        let s = unsafe { CFString::wrap_under_get_rule(v.0 as CFStringRef) };
-        Some(s.to_string())
+        let s = v as CFStringRef;
+        let len = unsafe { CFStringGetLength(s) }.max(0);
+        let mut units = vec![0u16; len as usize];
+        if len > 0 {
+            unsafe {
+                CFStringGetCharacters(
+                    s,
+                    CFRange {
+                        location: 0,
+                        length: len,
+                    },
+                    units.as_mut_ptr(),
+                )
+            };
+        }
+        Some(units)
+    }
+
+    /// A CFString value as text; a lone surrogate becomes U+FFFD.
+    fn cf_to_string(v: &Retained) -> Option<String> {
+        cf_utf16(v.0).map(|units| String::from_utf16_lossy(&units))
     }
 
     /// The focused element and its process. Ask the frontmost application
@@ -1300,10 +1486,10 @@ mod macos_impl {
     /// application's answer (0 when there is none).
     fn focused_element(pid: Option<i32>) -> Result<(Retained, i32), AXError> {
         let in_app = match pid {
-            Some(pid) => focused_in_application(pid),
+            Some(pid) => focused_in_application(pid, SNAPSHOT_AX_TIMEOUT_S),
             None => Err(0),
         };
-        in_app.or_else(|err| focused_system_wide().ok_or(err))
+        in_app.or_else(|err| focused_system_wide(SNAPSHOT_AX_TIMEOUT_S).ok_or(err))
     }
 
     fn frontmost_pid() -> Option<i32> {
@@ -1311,13 +1497,13 @@ mod macos_impl {
         Some(app.processIdentifier())
     }
 
-    fn focused_in_application(pid: i32) -> Result<(Retained, i32), AXError> {
+    fn focused_in_application(pid: i32, timeout: f32) -> Result<(Retained, i32), AXError> {
         unsafe {
             let app = AXUIElementCreateApplication(pid);
             if app.is_null() {
                 return Err(0);
             }
-            AXUIElementSetMessagingTimeout(app, 0.1);
+            AXUIElementSetMessagingTimeout(app, timeout);
             let app = Retained(app as CFTypeRef);
             let app_ref = app.0 as AXUIElementRef;
             // Chromium and Electron apps (Slack, Superhuman) answer only after
@@ -1325,21 +1511,21 @@ mod macos_impl {
             // keeps its full accessibility tree until it quits, which made
             // Slack visibly slower. Such apps are skipped.
             let elem = ax_attr_err(app_ref, "AXFocusedUIElement")?;
-            AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, 0.1);
+            AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, timeout);
             Ok((elem, pid))
         }
     }
 
-    fn focused_system_wide() -> Option<(Retained, i32)> {
+    fn focused_system_wide(timeout: f32) -> Option<(Retained, i32)> {
         unsafe {
             let system = AXUIElementCreateSystemWide();
             if system.is_null() {
                 return None;
             }
-            AXUIElementSetMessagingTimeout(system, 0.1);
+            AXUIElementSetMessagingTimeout(system, timeout);
             let system = Retained(system as CFTypeRef);
             let elem = ax_attr(system.0 as AXUIElementRef, "AXFocusedUIElement")?;
-            AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, 0.1);
+            AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, timeout);
             let mut pid: i32 = 0;
             if AXUIElementGetPid(elem.0 as AXUIElementRef, &mut pid) != kAXErrorSuccess {
                 return None;
@@ -1381,6 +1567,13 @@ mod macos_impl {
 
     fn char_count(element: AXUIElementRef) -> Option<i64> {
         let v = ax_attr(element, "AXNumberOfCharacters")?;
+        // An application can answer with another type; never read it as a
+        // number.
+        if unsafe { core_foundation::base::CFGetTypeID(v.0) }
+            != unsafe { core_foundation::number::CFNumberGetTypeID() }
+        {
+            return None;
+        }
         let n = unsafe { CFNumber::wrap_under_get_rule(v.0 as _) };
         n.to_i64()
     }
@@ -1426,9 +1619,8 @@ mod macos_impl {
         // Fallback: full value read, truncated to a window at once. The rest
         // of the value is dropped here and never leaves this function.
         let v = ax_attr(element, "AXValue")?;
-        let full = cf_to_string(&v)?;
-        let units: Vec<u16> = full.encode_utf16().collect();
-        drop(full);
+        let units = cf_utf16(v.0)?;
+        drop(v);
         let end = (start + len).min(units.len()).min(start + FALLBACK_WINDOW);
         let start = start.min(units.len());
         Some(String::from_utf16_lossy(&units[start..end]))
@@ -1455,28 +1647,68 @@ mod macos_impl {
     /// A first failed lookup that answered this fast is asked again once,
     /// after [`ELEMENT_RETRY_DELAY_MS`]. Applications can refuse the first
     /// question while they wake their accessibility server. Slower failures
-    /// are not retried: the paste waits at most [`SNAPSHOT_BUDGET_MS`].
+    /// are not retried: the paste waits at most [`SNAPSHOT_BUDGET_MS`]. An
+    /// application that refused the same way twice before is not retried
+    /// either ([`NO_ELEMENT`]).
     const ELEMENT_RETRY_WITHIN_MS: u64 = 40;
     const ELEMENT_RETRY_DELAY_MS: u64 = 15;
 
     fn take_snapshot(pasted: String, language: Option<String>) -> TakenSnapshot {
         let started = Instant::now();
         let front = frontmost_pid();
+        let front_id = front.and_then(bundle_id_of);
         let mut found = focused_element(front);
         let mut retried = false;
-        if found.is_err() && started.elapsed() < Duration::from_millis(ELEMENT_RETRY_WITHIN_MS) {
-            std::thread::sleep(Duration::from_millis(ELEMENT_RETRY_DELAY_MS));
-            retried = true;
-            found = focused_element(front);
+        if let Err(&first) = found.as_ref() {
+            if should_retry(front_id.as_deref(), first, started.elapsed()) {
+                std::thread::sleep(Duration::from_millis(ELEMENT_RETRY_DELAY_MS));
+                retried = true;
+                found = focused_element(front);
+                if let (Err(again), Some(id)) = (found.as_ref(), front_id.as_deref()) {
+                    note_no_element(id, first, *again);
+                }
+            }
+        }
+        if let (Ok(_), Some(id)) = (found.as_ref(), front_id.as_deref()) {
+            note_element_found(id);
         }
         let pid = found.as_ref().map(|(_, pid)| *pid).ok().or(front);
         let ax_error = found.as_ref().err().copied();
+        let app_id = if pid == front {
+            front_id
+        } else {
+            pid.and_then(bundle_id_of)
+        };
         TakenSnapshot {
-            taken: anchor_for(found, pasted, language),
+            taken: anchor_for(found, pasted, language, app_id.clone()),
             pid,
-            app_id: pid.and_then(bundle_id_of),
+            app_id,
             ax_error,
             retried,
+        }
+    }
+
+    /// Whether a first failed lookup is asked again: it answered fast, and
+    /// the application has not refused the same way twice before.
+    /// An element was found: the application answers again.
+    pub(super) fn note_element_found(app_id: &str) {
+        NO_ELEMENT.with(|known| known.borrow_mut().remove(app_id));
+    }
+
+    pub(super) fn should_retry(app_id: Option<&str>, first: AXError, elapsed: Duration) -> bool {
+        if elapsed >= Duration::from_millis(ELEMENT_RETRY_WITHIN_MS) {
+            return false;
+        }
+        let known = app_id
+            .is_some_and(|id| NO_ELEMENT.with(|known| known.borrow().get(id) == Some(&first)));
+        !known
+    }
+
+    /// The retry failed too. The same error twice, other than "cannot
+    /// complete", is the application's answer: remember it.
+    pub(super) fn note_no_element(app_id: &str, first: AXError, again: AXError) {
+        if first == again && first != accessibility_sys::kAXErrorCannotComplete {
+            NO_ELEMENT.with(|known| known.borrow_mut().insert(app_id.to_string(), first));
         }
     }
 
@@ -1484,6 +1716,7 @@ mod macos_impl {
         found: Result<(Retained, i32), AXError>,
         pasted: String,
         language: Option<String>,
+        app_id: Option<String>,
     ) -> Result<Anchor, &'static str> {
         let Ok((element, pid)) = found else {
             return Err("skip_no_element");
@@ -1504,6 +1737,8 @@ mod macos_impl {
         }
         let pasted_u16 = pasted.encode_utf16().count();
         let observer = ValueObserver::register(element.0 as AXUIElementRef, pid);
+        // The paste no longer waits: later reads may take longer.
+        unsafe { AXUIElementSetMessagingTimeout(element.0 as AXUIElementRef, READ_AX_TIMEOUT_S) };
         let now = Instant::now();
         debug!("capture: anchored at {} in pid {}", range.location, pid);
         Ok(Anchor {
@@ -1518,7 +1753,7 @@ mod macos_impl {
             pasted_u16,
             language,
             created: now,
-            app_id: bundle_id_of(pid),
+            app_id,
             noted_unaligned: false,
             noted_reformatted: false,
         })
@@ -1586,7 +1821,7 @@ mod macos_impl {
         extern "C" {
             fn CFEqual(cf1: CFTypeRef, cf2: CFTypeRef) -> u8;
         }
-        match focused_in_application(a.pid) {
+        match focused_in_application(a.pid, READ_AX_TIMEOUT_S) {
             Ok((element, _)) => unsafe { CFEqual(element.0, a.element.0) != 0 },
             Err(_) => frontmost_pid().is_none_or(|pid| pid == a.pid),
         }
@@ -1762,6 +1997,13 @@ mod tests {
 
     const PASTED: &str = "we use catapult daily";
 
+    /// With notifications, the read that confirms new text stood still.
+    fn confirm(state: &mut CaptureTemporalState, read_at: std::time::Instant, text: &str) {
+        let at = ms(read_at, SETTLE_CONFIRM_MS);
+        assert_eq!(state.due_action(at), Some(TemporalAction::Read));
+        assert_eq!(state.observed(at, edited(text)), None);
+    }
+
     /// The judgement due at `now`, after any reads and focus checks due.
     fn judge_due(
         state: &mut CaptureTemporalState,
@@ -1812,6 +2054,7 @@ mod tests {
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         let read = ms(start, 1_000);
         assert_eq!(state.observed(read, edited("we use Katapult daily")), None);
+        confirm(&mut state, read, "we use Katapult daily");
         // The old 5 s idle close is gone: focus checks run, nothing judges.
         let mut now = read;
         while now < ms(read, STABLE_CLOSE_MS - FOCUS_CHECK_MS) {
@@ -1851,6 +2094,7 @@ mod tests {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.observed(start, edited("we use Kat daily"));
+        confirm(&mut state, start, "we use Kat daily");
         assert_eq!(
             state.due_action(ms(start, FOCUS_CHECK_MS)),
             Some(TemporalAction::CheckFocus)
@@ -1875,6 +2119,7 @@ mod tests {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.observed(start, edited("we use Katapult daily"));
+        confirm(&mut state, start, "we use Katapult daily");
         assert_eq!(
             state.close_now(Close::NextDictation, false),
             Some(TemporalAction::Judge {
@@ -1907,20 +2152,42 @@ mod tests {
     }
 
     #[test]
-    fn clearing_the_field_right_after_a_read_is_a_sent_message() {
+    fn clearing_the_field_after_the_text_settled_is_a_sent_message() {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.observed(start, edited("we use Katapult daily"));
+        // With notifications, a second read confirms the text stood still.
+        assert_eq!(state.next_read, Some(ms(start, SETTLE_CONFIRM_MS)));
         assert_eq!(
-            state.observed(ms(start, 500), SettledObservation::Cleared),
+            state.due_action(ms(start, SETTLE_CONFIRM_MS)),
+            Some(TemporalAction::Read)
+        );
+        state.observed(
+            ms(start, SETTLE_CONFIRM_MS),
+            edited("we use Katapult daily"),
+        );
+        assert_eq!(
+            state.observed(ms(start, 900), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
                 close: Close::Sent,
                 then_drop: true
             })
         );
-        let mut quiet = CaptureTemporalState::new(start, true, PASTED);
+        // Read once, then emptied: maybe half-typed. Judged, not final.
+        let mut once = CaptureTemporalState::new(start, true, PASTED);
+        once.observed(start, edited("we use Katapult daily"));
         assert_eq!(
-            quiet.observed(start, SettledObservation::Cleared),
+            once.observed(ms(start, 250), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
+        );
+        // The paste was seen and never edited: nothing to judge.
+        let mut quiet = CaptureTemporalState::new(start, true, PASTED);
+        quiet.observed(start, SettledObservation::Unchanged);
+        assert_eq!(
+            quiet.observed(ms(start, 300), SettledObservation::Cleared),
             Some(TemporalAction::Drop)
         );
     }
@@ -1931,8 +2198,9 @@ mod tests {
         // A polled app (WhatsApp sends no value notifications).
         let mut polled = CaptureTemporalState::new(start, false, PASTED);
         polled.observed(start, edited("we use Katapult daily"));
+        polled.observed(ms(start, 200), edited("we use Katapult daily"));
         assert_eq!(
-            polled.observed(ms(start, 200), SettledObservation::Cleared),
+            polled.observed(ms(start, 400), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
                 close: Close::Sent,
                 then_drop: true
@@ -1942,8 +2210,9 @@ mod tests {
         // was sent.
         let mut stale = CaptureTemporalState::new(start, false, PASTED);
         stale.observed(start, edited("we use Katapult daily"));
+        stale.observed(ms(start, 200), edited("we use Katapult daily"));
         assert_eq!(
-            stale.observed(ms(start, SENT_FRESH_MS + 500), SettledObservation::Cleared),
+            stale.observed(ms(start, SENT_FRESH_MS + 700), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
                 close: Close::Unknown,
                 then_drop: true
@@ -1998,6 +2267,7 @@ mod tests {
         assert_eq!(state.close_now(Close::NextDictation, false), None);
         // Edited, then put back: nothing waits.
         state.observed(start, edited("we use Katapul daily"));
+        assert_eq!(state.due_action(ms(start, 700)), Some(TemporalAction::Read));
         state.observed(ms(start, 700), SettledObservation::Unchanged);
         assert_eq!(state.next_deadline(), None);
         assert_eq!(state.close_now(Close::NextDictation, false), None);
@@ -2345,5 +2615,243 @@ mod tests {
         // Nothing changed: nothing waits.
         let replay = super::replay(PASTED, &[], ReplayClose::Idle);
         assert_eq!(replay.outcome, "nothing_waiting");
+    }
+
+    /// Finding 9: AX text cut inside an emoji used to panic the capture
+    /// thread in `CFString::to_string`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn ax_text_with_a_lone_surrogate_reads_with_a_replacement_character() {
+        use core_foundation::base::{kCFAllocatorDefault, CFRelease, TCFType};
+        use core_foundation::string::CFStringCreateWithCharacters;
+        let read = |units: &[u16]| unsafe {
+            let s = CFStringCreateWithCharacters(
+                kCFAllocatorDefault,
+                units.as_ptr(),
+                units.len() as isize,
+            );
+            let out = macos_impl::cf_utf16(s as _).map(|u| String::from_utf16_lossy(&u));
+            CFRelease(s as _);
+            out
+        };
+        let head: Vec<u16> = "\u{1F642} hello".encode_utf16().collect();
+        assert_eq!(read(&head).as_deref(), Some("\u{1F642} hello"));
+        // The window starts on the low surrogate.
+        assert_eq!(read(&head[1..]).as_deref(), Some("\u{FFFD} hello"));
+        // The window ends on the high surrogate.
+        let tail: Vec<u16> = "hello \u{1F642}".encode_utf16().collect();
+        assert_eq!(
+            read(&tail[..tail.len() - 1]).as_deref(),
+            Some("hello \u{FFFD}")
+        );
+        assert_eq!(read(&[]).as_deref(), Some(""));
+        // A value that is not a string is not read as one.
+        let number = core_foundation::number::CFNumber::from(7);
+        assert_eq!(macos_impl::cf_utf16(number.as_CFTypeRef()), None);
+        // The cut text still settles: the paste is seen, nothing panics.
+        let window = read(&head[1..]).unwrap();
+        assert_eq!(
+            settle_window("hello", &window, 0, None),
+            SettledObservation::Unchanged
+        );
+    }
+
+    /// Finding 10: the first fallback read comes 200 ms after the snapshot
+    /// and can come before the paste lands. An empty field then is not a
+    /// cleared one.
+    #[test]
+    fn an_empty_field_before_the_paste_lands_keeps_the_anchor() {
+        let start = std::time::Instant::now();
+        let pasted = "hello there";
+        let mut state = CaptureTemporalState::new(start, false, pasted);
+        let early = ms(start, FALLBACK_FAST_MS);
+        assert_eq!(state.due_action(early), Some(TemporalAction::Read));
+        let seen = settle_window(pasted, "", 0, None);
+        assert_eq!(seen, SettledObservation::Cleared);
+        assert_eq!(state.observed(early, seen), None, "the anchor stays");
+        assert_eq!(state.close_now(Close::NextDictation, false), None);
+        // The paste lands, the person fixes it and sends: judged as usual.
+        state.observed(ms(start, 400), SettledObservation::Unchanged);
+        state.observed(ms(start, 1_000), edited("hello their"));
+        assert!(matches!(
+            state.observed(ms(start, 1_200), SettledObservation::Cleared),
+            Some(TemporalAction::Judge { .. })
+        ));
+        // A paste that never shows up ends the anchor once it is overdue.
+        let mut never = CaptureTemporalState::new(start, false, pasted);
+        assert_eq!(never.observed(early, SettledObservation::Cleared), None);
+        assert_eq!(
+            never.observed(
+                ms(start, PASTE_LANDS_WITHIN_MS),
+                SettledObservation::Cleared
+            ),
+            Some(TemporalAction::Drop)
+        );
+    }
+
+    /// Finding 10: a changed final mark used to extend the span to the next
+    /// matching mark, taking in text Handy did not paste.
+    #[test]
+    fn the_end_search_stops_at_the_first_sentence_mark() {
+        let pasted = "I will call Jon.";
+        let window = "I will call John! Then we go. More text here.";
+        assert_eq!(
+            settle_window(pasted, window, 0, None),
+            SettledObservation::Edited {
+                text: "I will call John!".into(),
+                caret: Caret::Unknown
+            }
+        );
+        // The same mark still ends the span where it did.
+        assert_eq!(
+            settle_window(pasted, "I will call John. Then we go.", 0, None),
+            SettledObservation::Edited {
+                text: "I will call John.".into(),
+                caret: Caret::Unknown
+            }
+        );
+        // After a closing bracket, a sentence mark before the bracket comes
+        // back is ambiguous: not aligned.
+        assert_eq!(
+            settle_window(
+                "call Jon (the new hire)",
+                "call John (the new higher. Then more)",
+                0,
+                None
+            ),
+            SettledObservation::Unresolved
+        );
+    }
+
+    /// Review finding 3, reproduced: keys 100 ms apart, Enter 100 ms after
+    /// the last one, in an app with notifications. The clear is read with
+    /// "open the Supab console" as the last text. It used to be judged as a
+    /// send, and the learner acted on the half-typed word.
+    #[test]
+    fn a_quick_send_after_typing_is_not_a_send() {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let pasted = "open the super base console";
+        let word = "Supabase";
+        let mut state = CaptureTemporalState::new(start, false, pasted);
+        state.value_changed(at(100)); // the paste's own notification
+        assert_eq!(state.due_action(at(350)), Some(TemporalAction::Read));
+        assert_eq!(
+            state.observed(at(350), settle_window(pasted, pasted, 0, None)),
+            None
+        );
+        let field = |t: u64| -> String {
+            if t < 3_000 {
+                pasted.to_string()
+            } else if t >= 3_800 {
+                String::new()
+            } else {
+                format!(
+                    "open the {} console",
+                    &word[..((t - 3_000) / 100 + 1) as usize]
+                )
+            }
+        };
+        let mut judged = None;
+        for t in (3_000..=4_500u64).step_by(10) {
+            if t <= 3_800 && t % 100 == 0 {
+                state.value_changed(at(t));
+            }
+            if state.due_action(at(t)) == Some(TemporalAction::Read) {
+                let action = state.observed(at(t), settle_window(pasted, &field(t), 0, None));
+                if action.is_some() {
+                    judged = Some((action, state.snapshots.last().unwrap().text.clone()));
+                    break;
+                }
+            }
+        }
+        let (action, text) = judged.expect("the clear is judged");
+        assert_eq!(text, "open the Supab console");
+        assert_eq!(
+            action,
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            }),
+            "a half-typed word read once is not a sent message"
+        );
+    }
+
+    /// Select-all and delete, or a cut, empties the field like a send. Mid-
+    /// edit, the text had not settled: not final.
+    #[test]
+    fn wiping_the_field_mid_edit_is_not_a_send() {
+        let start = std::time::Instant::now();
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
+        state.observed(ms(start, 200), edited("we use K daily"));
+        state.observed(ms(start, 400), edited("we use Ka daily"));
+        assert_eq!(
+            state.observed(ms(start, 600), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
+        );
+        // Settled, then changed again and emptied: the text before the
+        // clear is not the settled one.
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
+        state.observed(ms(start, 200), edited("we use Katapult daily"));
+        state.observed(ms(start, 400), edited("we use Katapult daily"));
+        state.observed(ms(start, 600), edited("we use Katapult dail"));
+        assert_eq!(
+            state.observed(ms(start, 800), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
+        );
+        // A newer value that could not be aligned resets the count.
+        let mut state = CaptureTemporalState::new(start, false, PASTED);
+        state.observed(ms(start, 200), edited("we use Katapult daily"));
+        state.observed(ms(start, 400), SettledObservation::Unresolved);
+        state.observed(ms(start, 600), edited("we use Katapult daily"));
+        assert_eq!(
+            state.observed(ms(start, 800), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
+        );
+    }
+
+    /// The paste waits 15 ms for a retry only where it can help: not for an
+    /// application that already refused the same way twice.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_element_retry_is_skipped_for_an_app_that_never_answers() {
+        use accessibility_sys::{kAXErrorCannotComplete, kAXErrorNoValue};
+        use macos_impl::{note_element_found, note_no_element, should_retry};
+        use std::time::Duration;
+        let fast = Duration::from_millis(5);
+        let app = "com.example.terminal";
+        assert!(should_retry(Some(app), kAXErrorNoValue, fast));
+        assert!(
+            !should_retry(Some(app), kAXErrorNoValue, Duration::from_millis(40)),
+            "a slow first failure is never retried"
+        );
+        // A waking application answers "cannot complete": never remembered.
+        note_no_element(app, kAXErrorCannotComplete, kAXErrorCannotComplete);
+        assert!(should_retry(Some(app), kAXErrorCannotComplete, fast));
+        // Two different answers: not remembered either.
+        note_no_element(app, kAXErrorNoValue, kAXErrorCannotComplete);
+        assert!(should_retry(Some(app), kAXErrorNoValue, fast));
+        // The same refusal twice: the next paste does not wait.
+        note_no_element(app, kAXErrorNoValue, kAXErrorNoValue);
+        assert!(!should_retry(Some(app), kAXErrorNoValue, fast));
+        assert!(should_retry(Some(app), kAXErrorCannotComplete, fast));
+        assert!(should_retry(
+            Some("com.example.other"),
+            kAXErrorNoValue,
+            fast
+        ));
+        // Once it answers, it gets the retry again.
+        note_element_found(app);
+        assert!(should_retry(Some(app), kAXErrorNoValue, fast));
     }
 }

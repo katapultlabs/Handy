@@ -50,9 +50,43 @@ fn close(code: &str) -> Close {
     match code {
         "next_dictation" => Close::NextDictation,
         "stable" => Close::Stable,
+        "sent" => Close::Sent,
         "unknown" => Close::Unknown,
         other => panic!("bad close {other}"),
     }
+}
+
+/// The snapshots and close the learner gets for `case`. A "cleared" or
+/// "sent" trace goes through capture's own rule for an emptied field
+/// ([`crate::dictionary_capture::judge_on_clear`]): only text read standing
+/// twice is a send. A "sent" trace must be one.
+fn reading(case: &TraceCase) -> (Vec<Snapshot>, Close) {
+    let steps = || case.steps.iter();
+    if !matches!(case.close.as_str(), "cleared" | "sent") {
+        let snapshots = steps()
+            .map(|step| Snapshot {
+                at_ms: step.at_ms,
+                text: step.text.clone(),
+                caret: caret(&step.caret),
+            })
+            .collect();
+        return (snapshots, close(&case.close));
+    }
+    let reads: Vec<(u64, String, Caret)> = steps()
+        .map(|step| (step.at_ms, step.text.clone(), caret(&step.caret)))
+        .collect();
+    let (snapshots, judged) =
+        crate::dictionary_capture::judge_on_clear(&case.original, &reads, case.close_at_ms)
+            .unwrap_or_else(|| panic!("{}: capture judged nothing", case.name));
+    if case.close == "sent" {
+        assert_eq!(
+            judged,
+            Close::Sent,
+            "{}: capture does not call this a send",
+            case.name
+        );
+    }
+    (snapshots, judged)
 }
 
 fn fresh() -> Connection {
@@ -96,15 +130,7 @@ fn observe_trace(
     case: &TraceCase,
     dictation: &str,
 ) -> Outcome {
-    let snapshots: Vec<Snapshot> = case
-        .steps
-        .iter()
-        .map(|step| Snapshot {
-            at_ms: step.at_ms,
-            text: step.text.clone(),
-            caret: caret(&step.caret),
-        })
-        .collect();
+    let (snapshots, close) = reading(case);
     let trajectory = Trajectory {
         snapshots: &snapshots,
         close_at_ms: case.close_at_ms,
@@ -116,7 +142,7 @@ fn observe_trace(
         &case.original,
         &trajectory,
         Some(&case.language),
-        close(&case.close),
+        close,
         dictation,
         1_000,
     )
@@ -164,6 +190,43 @@ fn a_half_typed_name_shows_nothing_and_needs_the_same_half_word_twice() {
     assert_eq!(out.notices.len(), 1);
     assert!(s.word_replacements.iter().any(|r| r.to == "Supabase"));
     assert!(!s.word_replacements.iter().any(|r| r.to == "Supa"));
+}
+
+/// The owner's case: fix a name in a chat app and send it. Sent quickly,
+/// before the fix was read twice, or with the caret still on the name, the
+/// first send holds; the same fix sent in a second dictation is learned.
+/// Sent after it settled with the caret moved on, the first is learned.
+#[test]
+fn a_name_fixed_and_sent_is_learned_by_the_second_send_at_the_latest() {
+    let cases = traces();
+    let find = |prefix: &str| {
+        cases
+            .iter()
+            .find(|c| c.name.starts_with(prefix))
+            .unwrap_or_else(|| panic!("no trace {prefix}"))
+            .clone()
+    };
+    let learned = |s: &AppSettings| s.word_replacements.iter().any(|r| r.to == "Supabase");
+    for name in [
+        "select-all and delete right after a fix",
+        "fix, pause, Enter with the caret still on the name",
+    ] {
+        let case = find(name);
+        let (conn, mut s) = (fresh(), settings());
+        observe_trace(&conn, &mut s, &case, "d1");
+        assert!(!learned(&s), "{name}: nothing at the first send");
+        observe_trace(&conn, &mut s, &case, "d2");
+        assert!(learned(&s), "{name}: learned at the second send");
+    }
+    let case = find("fix, pause, caret to the end, Enter");
+    let (conn, mut s) = (fresh(), settings());
+    observe_trace(&conn, &mut s, &case, "d1");
+    assert!(learned(&s), "settled and sent: learned at once");
+    // A half-typed word sent at once never becomes a rule.
+    let case = find("half-typed name, then Enter");
+    let (conn, mut s) = (fresh(), settings());
+    observe_trace(&conn, &mut s, &case, "d1");
+    assert!(s.word_replacements.is_empty());
 }
 
 fn counter(conn: &Connection, name: &str) -> i64 {

@@ -70,7 +70,11 @@ test("a dictation lands at the caret with its changes highlighted", async ({
   expect(await callsOf(page, "bench_apply_traced")).toEqual([
     {
       command: "bench_apply_traced",
-      payload: { heard: "we shipped the catapult build today", language: "en" },
+      payload: {
+        sandbox: "playground",
+        heard: "we shipped the catapult build today",
+        language: "en",
+      },
     },
   ]);
   // Mid-morph: the heard word lifts away as the written word settles.
@@ -151,6 +155,7 @@ test("a fix shows in the feed, then teaches a rule that can be undone", async ({
   );
   const first = (await callsOf(page, "bench_observe"))[0];
   expect(first.payload).toMatchObject({
+    sandbox: "playground",
     original: "ask verselle about it",
     corrected: "ask Vercel about it",
     source: "capture",
@@ -187,6 +192,7 @@ test("a fix shows in the feed, then teaches a rule that can be undone", async ({
 
   await feed.getByRole("button", { name: "Undo" }).click();
   expect((await callsOf(page, "bench_act"))[0].payload).toEqual({
+    sandbox: "playground",
     pairId: 7,
     action: "undo",
   });
@@ -229,7 +235,10 @@ test("Keep asks inline, then copies; Start over resets the practice copy", async
   await page.getByRole("button", { name: "Start over" }).click();
   const after = await callsOf(page, "bench_reset");
   expect(after).toHaveLength(resets + 1);
-  expect(after[after.length - 1].payload).toEqual({ seedFromSettings: true });
+  expect(after[after.length - 1].payload).toEqual({
+    sandbox: "playground",
+    seedFromSettings: true,
+  });
   await expect(box).toHaveValue("");
 });
 
@@ -238,6 +247,7 @@ test("a chip's × removes it from the practice copy only", async ({ page }) => {
     .getByRole("button", { name: "Remove Vercel from the practice copy" })
     .click();
   expect((await callsOf(page, "bench_remove_word"))[0].payload).toEqual({
+    sandbox: "playground",
     word: "Vercel",
   });
   await expect(
@@ -277,6 +287,7 @@ test("a question shows the overlay's choices inline", async ({ page }) => {
   });
   await feed.getByRole("button", { name: "Ignore" }).click();
   expect((await callsOf(page, "bench_act"))[0].payload).toEqual({
+    sandbox: "playground",
     pairId: 9,
     action: "reject",
   });

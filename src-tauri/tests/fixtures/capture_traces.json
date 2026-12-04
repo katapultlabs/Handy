@@ -1,5 +1,5 @@
 {
-  "about": "Invented capture traces for the observation rules (learning review 3.2, 4.4). Each step is one read of the pasted span: ms since the paste, the aligned text, and the caret (a character index into the text, \"outside\" when it left the pasted span, or absent when unknown: the judge then takes the end of the last change). close is how the anchor closed; close_at_ms when. expect: the decisions of the pairs joined with +, or drop. fired: the rules on the whole reading that found what they look for. Names and places are invented.",
+  "about": "Invented capture traces for the observation rules (learning review 3.2, 4.4). Each step is one read of the pasted span: ms since the paste, the aligned text, and the caret (a character index into the text, \"outside\" when it left the pasted span, or absent when unknown: the judge then takes the end of the last change). close is how the anchor closed; close_at_ms when. \"cleared\": the field emptied at close_at_ms, and the steps are every poll of an app without notifications (a repeated text is a second read); capture decides whether that was a send (the text read standing twice) or not final. \"sent\": the same, and capture must call it a send. expect: the decisions of the pairs joined with +, or drop. fired: the rules on the whole reading that found what they look for. Names and places are invented.",
   "traces": [
     {
       "name": "recase of a first letter",
@@ -27,10 +27,22 @@
       "language": "en",
       "original": "open the super base console",
       "steps": [
-        { "at_ms": 1000, "text": "open the S console" },
-        { "at_ms": 1400, "text": "open the Su console" },
-        { "at_ms": 1800, "text": "open the Sup console" },
-        { "at_ms": 2200, "text": "open the Supa console" }
+        {
+          "at_ms": 1000,
+          "text": "open the S console"
+        },
+        {
+          "at_ms": 1400,
+          "text": "open the Su console"
+        },
+        {
+          "at_ms": 1800,
+          "text": "open the Sup console"
+        },
+        {
+          "at_ms": 2200,
+          "text": "open the Supa console"
+        }
       ],
       "close": "next_dictation",
       "close_at_ms": 9000,
@@ -42,10 +54,22 @@
       "language": "en",
       "original": "we deploy on Versell every day",
       "steps": [
-        { "at_ms": 1000, "text": "we deploy on V every day" },
-        { "at_ms": 1400, "text": "we deploy on Ve every day" },
-        { "at_ms": 1800, "text": "we deploy on Ver every day" },
-        { "at_ms": 2200, "text": "we deploy on Verc every day" }
+        {
+          "at_ms": 1000,
+          "text": "we deploy on V every day"
+        },
+        {
+          "at_ms": 1400,
+          "text": "we deploy on Ve every day"
+        },
+        {
+          "at_ms": 1800,
+          "text": "we deploy on Ver every day"
+        },
+        {
+          "at_ms": 2200,
+          "text": "we deploy on Verc every day"
+        }
       ],
       "close": "next_dictation",
       "close_at_ms": 9000,
@@ -57,9 +81,18 @@
       "language": "en",
       "original": "open the super base console",
       "steps": [
-        { "at_ms": 1000, "text": "open the S console" },
-        { "at_ms": 1400, "text": "open the Su console" },
-        { "at_ms": 1800, "text": "open the Supa console" }
+        {
+          "at_ms": 1000,
+          "text": "open the S console"
+        },
+        {
+          "at_ms": 1400,
+          "text": "open the Su console"
+        },
+        {
+          "at_ms": 1800,
+          "text": "open the Supa console"
+        }
       ],
       "close": "stable",
       "close_at_ms": 31800,
@@ -71,11 +104,26 @@
       "language": "en",
       "original": "open the super base console",
       "steps": [
-        { "at_ms": 1000, "text": "open the S console" },
-        { "at_ms": 1400, "text": "open the Su console" },
-        { "at_ms": 1800, "text": "open the Supa console" },
-        { "at_ms": 20000, "text": "open the Supab console" },
-        { "at_ms": 20400, "text": "open the Supabas console" },
+        {
+          "at_ms": 1000,
+          "text": "open the S console"
+        },
+        {
+          "at_ms": 1400,
+          "text": "open the Su console"
+        },
+        {
+          "at_ms": 1800,
+          "text": "open the Supa console"
+        },
+        {
+          "at_ms": 20000,
+          "text": "open the Supab console"
+        },
+        {
+          "at_ms": 20400,
+          "text": "open the Supabas console"
+        },
         {
           "at_ms": 20800,
           "text": "open the Supabase console",
@@ -92,9 +140,19 @@
       "language": "en",
       "original": "open the super base console",
       "steps": [
-        { "at_ms": 1000, "text": "open the Sup console" },
-        { "at_ms": 1400, "text": "open the Supaba console" },
-        { "at_ms": 1800, "text": "open the Supabase console", "caret": 25 }
+        {
+          "at_ms": 1000,
+          "text": "open the Sup console"
+        },
+        {
+          "at_ms": 1400,
+          "text": "open the Supaba console"
+        },
+        {
+          "at_ms": 1800,
+          "text": "open the Supabase console",
+          "caret": 25
+        }
       ],
       "close": "next_dictation",
       "close_at_ms": 7000,
@@ -106,9 +164,18 @@
       "language": "en",
       "original": "open the super base console",
       "steps": [
-        { "at_ms": 1000, "text": "open the Sup console" },
-        { "at_ms": 1400, "text": "open the Supaba console" },
-        { "at_ms": 1800, "text": "open the Supabase console" }
+        {
+          "at_ms": 1000,
+          "text": "open the Sup console"
+        },
+        {
+          "at_ms": 1400,
+          "text": "open the Supaba console"
+        },
+        {
+          "at_ms": 1800,
+          "text": "open the Supabase console"
+        }
       ],
       "close": "next_dictation",
       "close_at_ms": 7000,
@@ -120,7 +187,10 @@
       "language": "en",
       "original": "open the super base console",
       "steps": [
-        { "at_ms": 1000, "text": "open the Sup console" },
+        {
+          "at_ms": 1000,
+          "text": "open the Sup console"
+        },
         {
           "at_ms": 1400,
           "text": "open the Supabase console",
@@ -221,8 +291,14 @@
       "language": "en",
       "original": "run the super base migration",
       "steps": [
-        { "at_ms": 600, "text": "run the super base migration ✓ done" },
-        { "at_ms": 900, "text": "run the Supabase migration ✓ done in 2s" }
+        {
+          "at_ms": 600,
+          "text": "run the super base migration ✓ done"
+        },
+        {
+          "at_ms": 900,
+          "text": "run the Supabase migration ✓ done in 2s"
+        }
       ],
       "close": "next_dictation",
       "close_at_ms": 9000,
@@ -234,8 +310,14 @@
       "language": "en",
       "original": "open the super base console",
       "steps": [
-        { "at_ms": 1000, "text": "open the Supa console" },
-        { "at_ms": 2000, "text": "open the super base console" }
+        {
+          "at_ms": 1000,
+          "text": "open the Supa console"
+        },
+        {
+          "at_ms": 2000,
+          "text": "open the super base console"
+        }
       ],
       "close": "next_dictation",
       "close_at_ms": 8000,
@@ -243,21 +325,144 @@
       "fired": ["bulk"]
     },
     {
-      "name": "message sent: the field cleared after the fix",
+      "name": "message sent: the fix stood for two reads, then the field emptied",
       "language": "en",
       "original": "open the super base console",
       "steps": [
-        { "at_ms": 1000, "text": "open the Sup console" },
+        {
+          "at_ms": 1000,
+          "text": "open the Sup console"
+        },
+        {
+          "at_ms": 1400,
+          "text": "open the Supabase console",
+          "caret": "outside"
+        },
+        {
+          "at_ms": 1600,
+          "text": "open the Supabase console",
+          "caret": "outside"
+        }
+      ],
+      "close": "sent",
+      "close_at_ms": 1800,
+      "expect": "act",
+      "fired": []
+    },
+    {
+      "name": "half-typed name, then Enter right after the last key",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        {
+          "at_ms": 1000,
+          "text": "open the Sup console"
+        },
+        {
+          "at_ms": 1200,
+          "text": "open the Supab console"
+        }
+      ],
+      "close": "cleared",
+      "close_at_ms": 1300,
+      "expect": "hold",
+      "fired": ["final", "still_typing", "in_progress"]
+    },
+    {
+      "name": "fix, pause, caret to the end, Enter",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        {
+          "at_ms": 1000,
+          "text": "open the Sup console"
+        },
+        {
+          "at_ms": 1400,
+          "text": "open the Supabase console",
+          "caret": 25
+        },
+        {
+          "at_ms": 1600,
+          "text": "open the Supabase console",
+          "caret": 25
+        }
+      ],
+      "close": "cleared",
+      "close_at_ms": 1800,
+      "expect": "act",
+      "fired": []
+    },
+    {
+      "name": "fix, pause, Enter with the caret still on the name",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        {
+          "at_ms": 1000,
+          "text": "open the Sup console"
+        },
+        {
+          "at_ms": 1400,
+          "text": "open the Supabase console",
+          "caret": 17
+        },
+        {
+          "at_ms": 1600,
+          "text": "open the Supabase console",
+          "caret": 17
+        }
+      ],
+      "close": "sent",
+      "close_at_ms": 1800,
+      "expect": "hold",
+      "fired": ["in_progress"]
+    },
+    {
+      "name": "select-all and delete right after a fix",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        {
+          "at_ms": 1000,
+          "text": "open the Sup console"
+        },
         {
           "at_ms": 1400,
           "text": "open the Supabase console",
           "caret": "outside"
         }
       ],
-      "close": "unknown",
-      "close_at_ms": 4000,
+      "close": "cleared",
+      "close_at_ms": 1500,
       "expect": "hold",
-      "fired": ["final"]
+      "fired": ["final", "still_typing"]
+    },
+    {
+      "name": "settled, typed again, then the field emptied",
+      "language": "en",
+      "original": "open the super base console",
+      "steps": [
+        {
+          "at_ms": 1000,
+          "text": "open the Supabase console",
+          "caret": "outside"
+        },
+        {
+          "at_ms": 1200,
+          "text": "open the Supabase console",
+          "caret": "outside"
+        },
+        {
+          "at_ms": 3000,
+          "text": "open the Supabase consol",
+          "caret": "outside"
+        }
+      ],
+      "close": "cleared",
+      "close_at_ms": 3100,
+      "expect": "hold",
+      "fired": ["final", "still_typing"]
     }
   ]
 }

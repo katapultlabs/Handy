@@ -4,10 +4,12 @@
 //!
 //! Playground mode is a lease, not a switch. The frontend renews it every
 //! few seconds while the box has focus. The lease ends when the frontend
-//! turns it off, when the main window loses focus or closes, or when
-//! nobody renews it for [`LEASE`]. So a frozen or closed window can never
-//! keep Handy from pasting. When the mode is off, the paste path is the
-//! same as before: [`route`] returns [`Route::Paste`].
+//! turns it off, when the main window loses focus or closes, when debug
+//! mode is turned off, or when nobody renews it for [`LEASE`]. The backend
+//! grants a lease only while debug mode is on and the main window has
+//! focus, whatever the frontend asks. So a frozen, hidden, or closed window
+//! can never keep Handy from pasting. When the mode is off, the paste path
+//! is the same as before: [`route`] returns [`Route::Paste`].
 
 use crate::audio_toolkit::replacements::{AppliedSpan, ChangeKind};
 use crate::settings::AppSettings;
@@ -17,7 +19,7 @@ use specta::Type;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 /// How long one renewal keeps playground mode on.
@@ -106,13 +108,47 @@ pub fn clear() {
     MODE.set(false, Instant::now());
 }
 
-/// Turns playground mode on (one lease) or off. The playground calls it
-/// on focus, every few seconds while focused, and with `false` on blur
-/// and unmount.
+/// Debug mode is on. The Debug page's tools (the playground, the
+/// Correction Lab) work only then.
+pub fn debug_mode_on(app: &AppHandle) -> bool {
+    crate::settings::get_settings(app).debug_mode
+}
+
+/// Refuses a debug-only command while debug mode is off.
+pub fn require_debug_mode(app: &AppHandle) -> Result<(), String> {
+    if debug_mode_on(app) {
+        Ok(())
+    } else {
+        Err("debug mode is off".to_string())
+    }
+}
+
+/// Whether a request to turn playground mode on is granted: only while
+/// debug mode is on and the main window has focus. Turning it off is
+/// always granted.
+fn may_activate(active: bool, debug_mode: bool, main_focused: bool) -> bool {
+    active && debug_mode && main_focused
+}
+
+/// Turns playground mode on (one lease) or off, and says whether it is on.
+/// The playground calls it on focus, every few seconds while focused, and
+/// with `false` on blur and unmount. A request to turn it on while debug
+/// mode is off or the main window has no focus turns it off.
 #[tauri::command]
 #[specta::specta]
-pub fn playground_set_active(active: bool) {
-    MODE.set(active, Instant::now());
+pub fn playground_set_active(app: AppHandle, active: bool) -> bool {
+    // Check focus only when it matters: turning the mode off needs no
+    // window call.
+    let granted = active
+        && may_activate(
+            active,
+            debug_mode_on(&app),
+            app.get_webview_window("main")
+                .and_then(|window| window.is_focused().ok())
+                .unwrap_or(false),
+        );
+    MODE.set(granted, Instant::now());
+    granted
 }
 
 /// One change in a dictation's text, in UTF-16 code units of that text, as
@@ -309,6 +345,14 @@ mod tests {
         mode.set(true, now);
         mode.set(false, now);
         assert_eq!(route(&mode, "hello", now), Route::Paste);
+    }
+
+    #[test]
+    fn only_debug_mode_and_a_focused_main_window_turn_the_mode_on() {
+        assert!(may_activate(true, true, true));
+        assert!(!may_activate(true, false, true), "debug mode is off");
+        assert!(!may_activate(true, true, false), "the window has no focus");
+        assert!(!may_activate(false, true, true), "asked to turn off");
     }
 
     #[test]
