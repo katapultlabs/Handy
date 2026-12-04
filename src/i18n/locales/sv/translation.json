@@ -635,6 +635,7 @@
         "fromLabel": "Ord att hitta",
         "toLabel": "Ersätt med",
         "add": "Lägg till",
+        "addRemoval": "Ta bort ordet",
         "remove": "Ta bort ersättningen {{from}} → {{to}}",
         "emptyTarget": "(borttaget)",
         "duplicate": "Det finns redan en ersättning för \"{{word}}\"",

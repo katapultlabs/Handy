@@ -635,6 +635,7 @@
         "fromLabel": "Aranacak kelime",
         "toLabel": "Şununla değiştir",
         "add": "Ekle",
+        "addRemoval": "Kelimeyi kaldır",
         "remove": "{{from}} → {{to}} değiştirmesini kaldır",
         "emptyTarget": "(kaldırıldı)",
         "duplicate": "\"{{word}}\" için zaten bir değiştirme var",

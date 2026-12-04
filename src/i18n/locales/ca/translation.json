@@ -635,6 +635,7 @@
         "fromLabel": "Paraula a cercar",
         "toLabel": "Reemplaça per",
         "add": "Afegeix",
+        "addRemoval": "Elimina la paraula",
         "remove": "Treu el reemplaçament {{from}} → {{to}}",
         "emptyTarget": "(eliminada)",
         "duplicate": "Ja existeix un reemplaçament per a \"{{word}}\"",

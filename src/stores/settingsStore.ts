@@ -11,10 +11,12 @@ import type {
   VadBackend,
   QuitShortcutAction,
   LanguageDetectionMode,
-  WordReplacement,
+  CustomWordEdit,
+  WordReplacementEdit,
 } from "@/bindings";
 import { commands } from "@/bindings";
 import { notify } from "@/stores/noticeStore";
+import i18n from "@/i18n";
 
 interface SettingsStore {
   settings: Settings | null;
@@ -37,6 +39,8 @@ interface SettingsStore {
     value: Settings[K],
   ) => Promise<void>;
   resetSetting: (key: keyof Settings) => Promise<void>;
+  editCustomWords: (edit: CustomWordEdit) => Promise<boolean>;
+  editWordReplacements: (edit: WordReplacementEdit) => Promise<boolean>;
   refreshSettings: () => Promise<void>;
   refreshAudioDevices: () => Promise<void>;
   refreshOutputDevices: () => Promise<void>;
@@ -147,9 +151,6 @@ const settingUpdaters: {
   overlay_position: (value) =>
     commands.changeOverlayPositionSetting(value as string),
   debug_mode: (value) => commands.changeDebugModeSetting(value as boolean),
-  custom_words: (value) => commands.updateCustomWords(value as string[]),
-  word_replacements: (value) =>
-    commands.updateWordReplacements(value as WordReplacement[]),
   dictionary_capture_enabled: (value) =>
     commands.changeDictionaryCaptureEnabledSetting(value as boolean),
   word_correction_threshold: (value) =>
@@ -371,6 +372,54 @@ export const useSettingsStore = create<SettingsStore>()(
         }
       } finally {
         setUpdating(updateKey, false);
+      }
+    },
+
+    // The Custom Words and word replacements change one item at a time,
+    // under the learner's lock, so a learned rule written meanwhile is never
+    // overwritten by an older copy of the list. The backend returns the
+    // lists as they stand; on an error the window reloads them.
+    editCustomWords: async (edit) => {
+      const { setUpdating, refreshSettings } = get();
+      setUpdating("custom_words", true);
+      try {
+        const result = await commands.updateCustomWords(edit);
+        if (result.status === "ok") {
+          set((state) => ({
+            settings: state.settings
+              ? { ...state.settings, custom_words: result.data }
+              : null,
+          }));
+          return true;
+        }
+        console.error("Failed to change Custom Words:", result.error);
+        notify({ title: i18n.t("settings.dictionary.actionError") });
+        await refreshSettings();
+        return false;
+      } finally {
+        setUpdating("custom_words", false);
+      }
+    },
+
+    editWordReplacements: async (edit) => {
+      const { setUpdating, refreshSettings } = get();
+      setUpdating("word_replacements", true);
+      try {
+        const result = await commands.updateWordReplacements(edit);
+        if (result.status === "ok") {
+          set((state) => ({
+            settings: state.settings
+              ? { ...state.settings, ...result.data }
+              : null,
+          }));
+          return true;
+        }
+        console.error("Failed to change word replacements:", result.error);
+        notify({ title: i18n.t("settings.dictionary.actionError") });
+        await refreshSettings();
+        return false;
+      } finally {
+        setUpdating("word_replacements", false);
       }
     },
 

@@ -635,6 +635,7 @@
         "fromLabel": "Te zoeken woord",
         "toLabel": "Vervangen door",
         "add": "Toevoegen",
+        "addRemoval": "Woord verwijderen",
         "remove": "Vervanging {{from}} → {{to}} verwijderen",
         "emptyTarget": "(verwijderd)",
         "duplicate": "Er bestaat al een vervanging voor \"{{word}}\"",

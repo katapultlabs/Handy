@@ -635,6 +635,7 @@
         "fromLabel": "Parola da cercare",
         "toLabel": "Sostituisci con",
         "add": "Aggiungi",
+        "addRemoval": "Rimuovi parola",
         "remove": "Rimuovi la sostituzione {{from}} → {{to}}",
         "emptyTarget": "(rimossa)",
         "duplicate": "Esiste già una sostituzione per \"{{word}}\"",

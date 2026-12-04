@@ -635,6 +635,7 @@
         "fromLabel": "要查找的词",
         "toLabel": "替换为",
         "add": "添加",
+        "addRemoval": "删除该词",
         "remove": "删除替换 {{from}} → {{to}}",
         "emptyTarget": "（已删除）",
         "duplicate": "“{{word}}”的替换已存在",

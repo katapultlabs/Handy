@@ -6,9 +6,11 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type {
   AppSettings,
+  CustomWordEdit,
   DictationStats,
   DictionaryRow,
   WordReplacement,
+  WordReplacementEdit,
 } from "../../src/bindings";
 import "../../src/App.css";
 
@@ -55,6 +57,47 @@ Object.assign(window, {
   },
 });
 
+// The backend's one-item edits, as `dictionary_store::edit_*` applies them:
+// a change the list no longer fits fails and changes nothing.
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const sameRule = (a: WordReplacement, b: WordReplacement) =>
+  same(a.from, b.from) &&
+  same(a.to, b.to) &&
+  (a.language ?? null) === (b.language ?? null);
+const editWords = (edit: CustomWordEdit) => {
+  const words = settings.custom_words!;
+  const at = words.findIndex((word) => same(word, edit.word));
+  if (edit.kind === "add") {
+    if (at >= 0) throw "already a Custom Word";
+    settings.custom_words = [...words, edit.word];
+  } else {
+    if (at < 0) throw "not a Custom Word";
+    settings.custom_words = words.filter((_, i) => i !== at);
+  }
+  return structuredClone(settings.custom_words);
+};
+const editRules = (edit: WordReplacementEdit) => {
+  const rules = settings.word_replacements!;
+  const find = (rule: WordReplacement) =>
+    rules.findIndex((r) => sameRule(r, rule));
+  if (edit.kind === "add") {
+    if (find(edit.rule) >= 0) throw "already a rule";
+    settings.word_replacements = [...rules, edit.rule];
+  } else if (edit.kind === "remove") {
+    const at = find(edit.rule);
+    if (at < 0) throw "no such rule";
+    settings.word_replacements = rules.filter((_, i) => i !== at);
+  } else {
+    const at = find(edit.old);
+    if (at < 0) throw "no such rule";
+    settings.word_replacements = rules.map((r, i) => (i === at ? edit.new : r));
+  }
+  return structuredClone({
+    word_replacements: settings.word_replacements,
+    custom_words: settings.custom_words,
+  });
+};
+
 type Call = { command: string; payload: Record<string, unknown> | undefined };
 const calls: Call[] = [];
 Object.assign(window, { dictionaryCalls: calls });
@@ -67,12 +110,10 @@ mockIPC(
       return structuredClone(rows.filter((row) => row.state === "proposed"));
     }
     if (command === "update_custom_words") {
-      settings.custom_words = payload?.words as string[];
-      return null;
+      return editWords(payload?.edit as CustomWordEdit);
     }
     if (command === "update_word_replacements") {
-      settings.word_replacements = payload?.replacements as WordReplacement[];
-      return null;
+      return editRules(payload?.edit as WordReplacementEdit);
     }
     if (
       command === "confirm_dictionary_entry" ||
@@ -88,6 +129,13 @@ mockIPC(
 );
 
 const { useSettingsStore } = await import("../../src/stores/settingsStore");
+const { useNoticeStore } = await import("../../src/stores/noticeStore");
+Object.assign(window, {
+  /** The frontend's own notices, by title. */
+  localNotices: () => useNoticeStore.getState().local.map((n) => n.title),
+  /** A change made by another window or by the learner meanwhile. */
+  editRulesElsewhere: editRules,
+});
 useSettingsStore.setState({
   isLoading: false,
   settings: structuredClone(settings) as AppSettings,

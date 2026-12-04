@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { WordReplacement } from "@/bindings";
+import type { WordReplacement, WordReplacementEdit } from "@/bindings";
 import { notify } from "@/stores/noticeStore";
 import { languageName } from "@/lib/constants/languages";
 import {
@@ -46,9 +46,10 @@ const iconButton =
 export const WordReplacements: React.FC<WordReplacementsProps> = React.memo(
   ({ descriptionMode = "tooltip", grouped = false }) => {
     const { t } = useTranslation();
-    const { getSetting, updateSetting, isUpdating } = useSettings();
+    const { getSetting, editWordReplacements, isUpdating } = useSettings();
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
+    const toId = useId();
     const replacements = getSetting("word_replacements") || [];
     const customWords = getSetting("custom_words") || [];
     const spoken = getSetting("spoken_languages") ?? [];
@@ -71,10 +72,13 @@ export const WordReplacements: React.FC<WordReplacementsProps> = React.memo(
       return [...codes];
     }, [spoken, replacements]);
 
-    const save = (next: WordReplacement[]) =>
-      updateSetting("word_replacements", next);
+    const save = (edit: WordReplacementEdit) => editWordReplacements(edit);
 
-    const handleAdd = () => {
+    // A blank "Replace with" deletes the word. That needs the button, which
+    // then reads "Remove word"; Enter never saves a deletion.
+    const removes = toClean.length === 0;
+
+    const handleAdd = async () => {
       if (!canAdd) return;
       if (hasReplacementFor(replacements, fromClean, null)) {
         notify({
@@ -84,19 +88,22 @@ export const WordReplacements: React.FC<WordReplacementsProps> = React.memo(
         });
         return;
       }
-      save([
-        ...replacements,
-        { from: fromClean, to: toClean, match_case: false },
-      ]);
-      setFrom("");
-      setTo("");
+      const added = await save({
+        kind: "add",
+        rule: { from: fromClean, to: toClean, match_case: false },
+      });
+      if (added) {
+        setFrom("");
+        setTo("");
+      }
     };
 
     const handleKey = (e: React.KeyboardEvent) => {
       if (isComposingKeyEvent(e.nativeEvent)) return;
       if (e.key === "Enter") {
         e.preventDefault();
-        handleAdd();
+        if (removes) document.getElementById(toId)?.focus();
+        else void handleAdd();
       }
     };
 
@@ -127,6 +134,7 @@ export const WordReplacements: React.FC<WordReplacementsProps> = React.memo(
               aria-hidden="true"
             />
             <Input
+              id={toId}
               type="text"
               className="w-28"
               value={to}
@@ -140,12 +148,14 @@ export const WordReplacements: React.FC<WordReplacementsProps> = React.memo(
               disabled={updating}
             />
             <Button
-              onClick={handleAdd}
+              onClick={() => void handleAdd()}
               disabled={!canAdd}
               variant="primary"
               size="md"
             >
-              {t("settings.advanced.wordReplacements.add")}
+              {removes
+                ? t("settings.advanced.wordReplacements.addRemoval")
+                : t("settings.advanced.wordReplacements.add")}
             </Button>
           </div>
         </SettingContainer>
@@ -179,7 +189,7 @@ interface RuleRowProps {
   languages: string[];
   showLanguages: boolean;
   disabled: boolean;
-  onSave: (next: WordReplacement[]) => void;
+  onSave: (edit: WordReplacementEdit) => Promise<boolean>;
 }
 
 const RuleRow: React.FC<RuleRowProps> = ({
@@ -200,7 +210,7 @@ const RuleRow: React.FC<RuleRowProps> = ({
   const optionsId = `word-replacement-options-${index}`;
 
   const replaceWith = (next: WordReplacement) =>
-    onSave(replacements.map((r, i) => (i === index ? next : r)));
+    onSave({ kind: "replace", old: replacement, new: next });
 
   const startEdit = () => {
     setDraftFrom(replacement.from);
@@ -208,11 +218,16 @@ const RuleRow: React.FC<RuleRowProps> = ({
     setEditing(true);
   };
 
-  const saveEdit = () => {
+  // An edit keeps a rule's kind: a rule that writes a word cannot become a
+  // deletion by a cleared field. Remove it and add a deletion instead.
+  const draftValid = (nextFrom: string, nextTo: string) =>
+    nextFrom.length > 0 && (nextTo.length > 0 || replacement.to === "");
+
+  const saveEdit = async () => {
     const nextFrom = normalizeTerm(draftFrom);
     const nextTo = normalizeTerm(draftTo);
     if (
-      !nextFrom ||
+      !draftValid(nextFrom, nextTo) ||
       nextFrom.length > MAX_TERM_LENGTH ||
       nextTo.length > MAX_TERM_LENGTH
     ) {
@@ -228,15 +243,20 @@ const RuleRow: React.FC<RuleRowProps> = ({
       });
       return;
     }
-    replaceWith({ ...replacement, from: nextFrom, to: nextTo });
-    setEditing(false);
+    if (nextFrom === replacement.from && nextTo === replacement.to) {
+      setEditing(false);
+      return;
+    }
+    if (await replaceWith({ ...replacement, from: nextFrom, to: nextTo })) {
+      setEditing(false);
+    }
   };
 
   const onEditKey = (e: React.KeyboardEvent) => {
     if (isComposingKeyEvent(e.nativeEvent)) return;
     if (e.key === "Enter") {
       e.preventDefault();
-      saveEdit();
+      void saveEdit();
     } else if (e.key === "Escape") {
       e.preventDefault();
       setEditing(false);
@@ -256,7 +276,7 @@ const RuleRow: React.FC<RuleRowProps> = ({
     const next: WordReplacement = { ...replacement };
     if (language) next.language = language;
     else delete next.language;
-    replaceWith(next);
+    void replaceWith(next);
   };
 
   const removed = (
@@ -298,8 +318,11 @@ const RuleRow: React.FC<RuleRowProps> = ({
             <span className="ms-auto flex items-center">
               <button
                 type="button"
-                onClick={saveEdit}
-                disabled={disabled || !normalizeTerm(draftFrom)}
+                onClick={() => void saveEdit()}
+                disabled={
+                  disabled ||
+                  !draftValid(normalizeTerm(draftFrom), normalizeTerm(draftTo))
+                }
                 className={`${iconButton} hover:text-moss`}
                 aria-label={t("settings.dictionary.save")}
                 title={t("settings.dictionary.save")}
@@ -374,7 +397,7 @@ const RuleRow: React.FC<RuleRowProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onSave(replacements.filter((_, i) => i !== index))
+                  void onSave({ kind: "remove", rule: replacement })
                 }
                 disabled={disabled}
                 className={`${iconButton} hover:text-error`}
@@ -400,9 +423,9 @@ const RuleRow: React.FC<RuleRowProps> = ({
               {t("settings.advanced.wordReplacements.matchCase")}
             </span>
             <Switch
-              checked={replacement.match_case}
+              checked={replacement.match_case ?? false}
               onChange={(match_case) =>
-                replaceWith({ ...replacement, match_case })
+                void replaceWith({ ...replacement, match_case })
               }
               disabled={disabled}
               ariaLabelledBy={`${optionsId}-case`}

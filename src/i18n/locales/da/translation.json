@@ -635,6 +635,7 @@
         "fromLabel": "Ord at finde",
         "toLabel": "Erstat med",
         "add": "Tilføj",
+        "addRemoval": "Fjern ordet",
         "remove": "Fjern erstatningen {{from}} → {{to}}",
         "emptyTarget": "(fjernet)",
         "duplicate": "Der findes allerede en erstatning for \"{{word}}\"",

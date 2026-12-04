@@ -36,7 +36,7 @@ const iconButton =
 export const CustomWords: React.FC<CustomWordsProps> = React.memo(
   ({ descriptionMode = "tooltip", grouped = false }) => {
     const { t } = useTranslation();
-    const { getSetting, updateSetting, isUpdating } = useSettings();
+    const { getSetting, editCustomWords, isUpdating } = useSettings();
     const [newWord, setNewWord] = useState("");
     const [openWord, setOpenWord] = useState<string | null>(null);
     const customWords = getSetting("custom_words") || [];
@@ -44,7 +44,7 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
     const normalizedWord = normalizeTerm(newWord);
     const updatingWords = isUpdating("custom_words");
 
-    const handleAddWord = () => {
+    const handleAddWord = async () => {
       if (!normalizedWord || normalizedWord.length > MAX_TERM_LENGTH) return;
       if (customWords.some((word) => sameTerm(word, normalizedWord))) {
         notify({
@@ -54,25 +54,23 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
         });
         return;
       }
-      updateSetting("custom_words", [...customWords, normalizedWord]);
-      setNewWord("");
+      if (await editCustomWords({ kind: "add", word: normalizedWord })) {
+        setNewWord("");
+      }
     };
 
     // The word's forms stay as plain rules below, so nothing applies
     // silently and nothing is lost by a stray click.
     const handleRemoveWord = (wordToRemove: string) => {
       if (openWord === wordToRemove) setOpenWord(null);
-      updateSetting(
-        "custom_words",
-        customWords.filter((word) => word !== wordToRemove),
-      );
+      void editCustomWords({ kind: "remove", word: wordToRemove });
     };
 
     const handleKeyPress = (e: React.KeyboardEvent) => {
       if (isComposingKeyEvent(e.nativeEvent)) return;
       if (e.key === "Enter") {
         e.preventDefault();
-        handleAddWord();
+        void handleAddWord();
       }
     };
 
@@ -96,7 +94,7 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
               disabled={updatingWords}
             />
             <Button
-              onClick={handleAddWord}
+              onClick={() => void handleAddWord()}
               disabled={
                 !normalizedWord ||
                 normalizedWord.length > MAX_TERM_LENGTH ||
@@ -158,14 +156,14 @@ const WordChip: React.FC<WordChipProps> = ({
   disabled,
 }) => {
   const { t } = useTranslation();
-  const { updateSetting, isUpdating } = useSettings();
+  const { editWordReplacements, isUpdating } = useSettings();
   const [newForm, setNewForm] = useState("");
   const forms = formsOf(word, replacements);
   const panelId = `custom-word-forms-${word.replace(/\W+/g, "-")}`;
   const updating = isUpdating("word_replacements");
   const normalizedForm = normalizeTerm(newForm);
 
-  const addForm = () => {
+  const addForm = async () => {
     if (!normalizedForm || normalizedForm.length > MAX_TERM_LENGTH) return;
     if (sameTerm(normalizedForm, word)) {
       setNewForm("");
@@ -179,24 +177,21 @@ const WordChip: React.FC<WordChipProps> = ({
       });
       return;
     }
-    updateSetting("word_replacements", [
-      ...replacements,
-      { from: normalizedForm, to: word, match_case: false },
-    ]);
-    setNewForm("");
+    const added = await editWordReplacements({
+      kind: "add",
+      rule: { from: normalizedForm, to: word, match_case: false },
+    });
+    if (added) setNewForm("");
   };
 
-  const removeForm = (index: number) =>
-    updateSetting(
-      "word_replacements",
-      replacements.filter((_, i) => i !== index),
-    );
+  const removeForm = (rule: WordReplacement) =>
+    void editWordReplacements({ kind: "remove", rule });
 
   const onFormKey = (e: React.KeyboardEvent) => {
     if (isComposingKeyEvent(e.nativeEvent)) return;
     if (e.key === "Enter") {
       e.preventDefault();
-      addForm();
+      void addForm();
     } else if (e.key === "Escape") {
       e.preventDefault();
       onToggle();
@@ -276,7 +271,7 @@ const WordChip: React.FC<WordChipProps> = ({
         <span className="text-xs text-ink-3">
           {t("settings.advanced.customWords.soundsLike")}
         </span>
-        {forms.map(({ replacement, index }) => (
+        {forms.map(({ replacement }) => (
           <span
             key={`${replacement.from}-${replacement.language ?? ""}`}
             className="inline-flex items-center rounded-md border border-line bg-background ps-1.5 text-xs motion-safe:animate-rise"
@@ -289,7 +284,7 @@ const WordChip: React.FC<WordChipProps> = ({
             )}
             <button
               type="button"
-              onClick={() => removeForm(index)}
+              onClick={() => removeForm(replacement)}
               disabled={updating}
               className={`${iconButton} hover:text-error`}
               aria-label={t("settings.advanced.customWords.removeForm", {
@@ -318,7 +313,7 @@ const WordChip: React.FC<WordChipProps> = ({
         {normalizedForm && (
           <button
             type="button"
-            onClick={addForm}
+            onClick={() => void addForm()}
             disabled={updating || normalizedForm.length > MAX_TERM_LENGTH}
             className={`${iconButton} hover:text-logo-primary motion-safe:animate-fade`}
             aria-label={t("settings.advanced.customWords.addForm", {

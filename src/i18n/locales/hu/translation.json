@@ -635,6 +635,7 @@
         "fromLabel": "Keresett szó",
         "toLabel": "Csere erre",
         "add": "Hozzáadás",
+        "addRemoval": "Szó törlése",
         "remove": "A(z) {{from}} → {{to}} csere eltávolítása",
         "emptyTarget": "(eltávolítva)",
         "duplicate": "A(z) \"{{word}}\" szóhoz már van csere",

@@ -635,6 +635,7 @@
         "fromLabel": "Từ cần tìm",
         "toLabel": "Thay bằng",
         "add": "Thêm",
+        "addRemoval": "Xóa từ",
         "remove": "Xóa thay thế {{from}} → {{to}}",
         "emptyTarget": "(đã xóa)",
         "duplicate": "Đã có thay thế cho \"{{word}}\"",

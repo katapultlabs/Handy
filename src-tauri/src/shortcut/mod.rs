@@ -920,25 +920,47 @@ pub fn change_whats_new_last_seen_version_setting(
     Ok(())
 }
 
+/// Adds or removes one Custom Word, under the learner's lock. Returns the
+/// list as it now stands. Fails, and changes nothing, when the list no
+/// longer holds what the change expects.
 #[tauri::command]
 #[specta::specta]
-pub fn update_custom_words(app: AppHandle, words: Vec<String>) -> Result<(), String> {
-    let mut settings = settings::get_settings(&app);
-    settings.custom_words = words;
-    settings::write_settings(&app, settings);
-    Ok(())
+pub async fn update_custom_words(
+    manager: tauri::State<'_, std::sync::Arc<crate::dictionary_store::DictionaryManager>>,
+    edit: crate::dictionary_store::CustomWordEdit,
+) -> Result<Vec<String>, String> {
+    let manager = std::sync::Arc::clone(&manager);
+    tauri::async_runtime::spawn_blocking(move || manager.edit_custom_words(&edit))
+        .await
+        .map_err(|err| format!("Custom Words task panicked: {err}"))?
+        .map_err(|err| err.to_string())
 }
 
+/// The word replacements and Custom Words after one change.
+#[derive(serde::Serialize, specta::Type)]
+pub struct WordLists {
+    pub word_replacements: Vec<settings::WordReplacement>,
+    pub custom_words: Vec<String>,
+}
+
+/// Adds, removes, or rewrites one word replacement, under the learner's
+/// lock. Returns both lists as they now stand. Fails, and changes nothing,
+/// when the list no longer holds what the change expects.
 #[tauri::command]
 #[specta::specta]
-pub fn update_word_replacements(
-    app: AppHandle,
-    replacements: Vec<settings::WordReplacement>,
-) -> Result<(), String> {
-    let mut settings = settings::get_settings(&app);
-    settings.word_replacements = replacements;
-    settings::write_settings(&app, settings);
-    Ok(())
+pub async fn update_word_replacements(
+    manager: tauri::State<'_, std::sync::Arc<crate::dictionary_store::DictionaryManager>>,
+    edit: crate::dictionary_store::WordReplacementEdit,
+) -> Result<WordLists, String> {
+    let manager = std::sync::Arc::clone(&manager);
+    tauri::async_runtime::spawn_blocking(move || manager.edit_word_replacements(&edit))
+        .await
+        .map_err(|err| format!("Word replacements task panicked: {err}"))?
+        .map(|(word_replacements, custom_words)| WordLists {
+            word_replacements,
+            custom_words,
+        })
+        .map_err(|err| err.to_string())
 }
 
 #[tauri::command]

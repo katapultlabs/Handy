@@ -635,6 +635,7 @@
         "fromLabel": "찾을 단어",
         "toLabel": "바꿀 단어",
         "add": "추가",
+        "addRemoval": "단어 삭제",
         "remove": "대체 규칙 {{from}} → {{to}} 삭제",
         "emptyTarget": "(삭제됨)",
         "duplicate": "\"{{word}}\"에 대한 대체 규칙이 이미 있습니다",

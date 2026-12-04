@@ -635,6 +635,7 @@
         "fromLabel": "Słowo do znalezienia",
         "toLabel": "Zamień na",
         "add": "Dodaj",
+        "addRemoval": "Usuwaj słowo",
         "remove": "Usuń zamianę {{from}} → {{to}}",
         "emptyTarget": "(usunięte)",
         "duplicate": "Zamiana dla \"{{word}}\" już istnieje",
