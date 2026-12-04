@@ -1872,7 +1872,8 @@ state: string;
 match_case: boolean; seen_count: number; 
 /**
  * The language of the dictation the pair was first seen in; `None` when
- * unknown. A rule is scoped to it only on request (or by D5).
+ * unknown. A rule is scoped to it only on request, or when its `from` is a common
+ * word in another spoken language.
  */
 language: string | null; created_at: number; updated_at: number }
 export type GpuDeviceOption = { id: string; name: string; total_vram_mb: number }
