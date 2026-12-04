@@ -777,10 +777,7 @@
         "saveEdit": "Düzeltmeden öğren",
         "cancelEdit": "İptal",
         "nothingLearned": "Bu düzenlemeden yeni bir öneri çıkmadı",
-        "added": "Önerildi: {{wrong}} → {{right}}",
-        "undo": "Yok say",
         "alreadyKnown": "Zaten incelendi veya önerildi: {{wrong}} → {{right}}",
-        "autoAdded": "Öğrenildi: {{wrong}} → {{right}}",
         "learnedFor": "{{language}} için öğrenildi: {{pairs}}",
         "waiting": "Onayınızı bekliyor: {{pairs}}",
         "approved": "Artık her zaman değiştiriliyor: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Düzeltme Laboratuvarı",
         "captureByApp": "Uygulamaya göre yakalama (30 gün)",
         "captureByAppNone": "Henüz sayılan yapıştırma yok",
-        "description": "Düzeltmeleri öğrenme sisteminin yalıtılmış bir kopyasında deneyin. Sözlüğünüz ve ayarlarınız asla değişmez.",
+        "description": "Düzeltmeleri öğrenmenin yalıtılmış bir kopyasında deneyin. Kelimeleriniz, değiştirmeleriniz ve ayarlarınız asla değişmez.",
         "handyWrote": "Handy şunu yazdı",
         "youCorrected": "Şuna düzelttiniz",
         "source": "Kaynak",
@@ -1089,8 +1085,6 @@
           "heard": "Duyulan biçim",
           "decision": "Karar"
         },
-        "noticeLabel": "Bildirim",
-        "noNotice": "Bildirim yok",
         "wordAdded": "Özel Kelimeler'e eklendi: {{word}}",
         "seen": "{{count}}× görüldü",
         "dictations": "Diktelar: {{list}}",

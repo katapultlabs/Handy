@@ -777,10 +777,7 @@
         "saveEdit": "Learn from correction",
         "cancelEdit": "Cancel",
         "nothingLearned": "No new suggestions from this edit",
-        "added": "Suggested: {{wrong}} → {{right}}",
-        "undo": "Ignore",
         "alreadyKnown": "Already reviewed or suggested: {{wrong}} → {{right}}",
-        "autoAdded": "Learned: {{wrong}} → {{right}}",
         "learnedFor": "Learned for {{language}}: {{pairs}}",
         "waiting": "Waiting for your approval: {{pairs}}",
         "approved": "Now always replaced: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Correction Lab",
         "captureByApp": "Capture by app (30 days)",
         "captureByAppNone": "No pastes counted yet",
-        "description": "Try corrections on a sandbox copy of the learner. Your Dictionary and settings never change.",
+        "description": "Try corrections on a sandbox copy of the learner. Your words, replacements, and settings never change.",
         "handyWrote": "Handy wrote",
         "youCorrected": "You corrected it to",
         "source": "Source",
@@ -1089,8 +1085,6 @@
           "heard": "Heard form",
           "decision": "Decision"
         },
-        "noticeLabel": "Notice",
-        "noNotice": "No notice",
         "wordAdded": "Added to Custom Words: {{word}}",
         "seen": "Seen {{count}}×",
         "dictations": "Dictations: {{list}}",

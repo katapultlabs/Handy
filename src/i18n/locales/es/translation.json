@@ -777,10 +777,7 @@
         "saveEdit": "Aprender de la corrección",
         "cancelEdit": "Cancelar",
         "nothingLearned": "Esta edición no generó sugerencias nuevas",
-        "added": "Sugerencia: {{wrong}} → {{right}}",
-        "undo": "Ignorar",
         "alreadyKnown": "Ya se revisó o sugirió: {{wrong}} → {{right}}",
-        "autoAdded": "Aprendida: {{wrong}} → {{right}}",
         "learnedFor": "Aprendido para {{language}}: {{pairs}}",
         "waiting": "Esperando tu aprobación: {{pairs}}",
         "approved": "Ahora siempre se reemplaza: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Laboratorio de correcciones",
         "captureByApp": "Captura por app (30 días)",
         "captureByAppNone": "Aún no se ha contado ningún pegado",
-        "description": "Prueba correcciones en una copia aislada del aprendizaje. Tu diccionario y tus ajustes nunca cambian.",
+        "description": "Prueba correcciones en una copia aislada del aprendizaje. Tus palabras, reemplazos y ajustes nunca cambian.",
         "handyWrote": "Handy escribió",
         "youCorrected": "Lo corregiste a",
         "source": "Fuente",
@@ -1089,8 +1085,6 @@
           "heard": "Forma oída",
           "decision": "Decisión"
         },
-        "noticeLabel": "Aviso",
-        "noNotice": "Sin aviso",
         "wordAdded": "Añadida a Palabras personalizadas: {{word}}",
         "seen": "Visto {{count}}×",
         "dictations": "Dictados: {{list}}",

@@ -777,10 +777,7 @@
         "saveEdit": "Tanulás a javításból",
         "cancelEdit": "Mégse",
         "nothingLearned": "Ebből a szerkesztésből nincs új javaslat",
-        "added": "Javaslat: {{wrong}} → {{right}}",
-        "undo": "Mellőzés",
         "alreadyKnown": "Már átnézve vagy javasolva: {{wrong}} → {{right}}",
-        "autoAdded": "Megtanulva: {{wrong}} → {{right}}",
         "learnedFor": "Megtanulva ({{language}}): {{pairs}}",
         "waiting": "Jóváhagyásodra vár: {{pairs}}",
         "approved": "Mostantól mindig cserélve: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Javítási labor",
         "captureByApp": "Rögzítés alkalmazásonként (30 nap)",
         "captureByAppNone": "Még nincs megszámolt beillesztés",
-        "description": "Próbálj ki javításokat a tanulás elkülönített másolatán. A szótárad és a beállításaid soha nem változnak.",
+        "description": "Próbálj ki javításokat a tanulás elkülönített másolatán. A szavaid, cseréid és beállításaid soha nem változnak.",
         "handyWrote": "A Handy ezt írta",
         "youCorrected": "Ezt javítottad rá",
         "source": "Forrás",
@@ -1089,8 +1085,6 @@
           "heard": "Hallott alak",
           "decision": "Döntés"
         },
-        "noticeLabel": "Értesítés",
-        "noNotice": "Nincs értesítés",
         "wordAdded": "Hozzáadva az Egyéni szavakhoz: {{word}}",
         "seen": "{{count}}× látva",
         "dictations": "Diktálások: {{list}}",

@@ -777,10 +777,7 @@
         "saveEdit": "Pelajari dari koreksi",
         "cancelEdit": "Batal",
         "nothingLearned": "Tidak ada saran baru dari suntingan ini",
-        "added": "Disarankan: {{wrong}} → {{right}}",
-        "undo": "Abaikan",
         "alreadyKnown": "Sudah ditinjau atau disarankan: {{wrong}} → {{right}}",
-        "autoAdded": "Dipelajari: {{wrong}} → {{right}}",
         "learnedFor": "Dipelajari untuk {{language}}: {{pairs}}",
         "waiting": "Menunggu persetujuan Anda: {{pairs}}",
         "approved": "Sekarang selalu diganti: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Lab Koreksi",
         "captureByApp": "Tangkapan per aplikasi (30 hari)",
         "captureByAppNone": "Belum ada tempelan yang dihitung",
-        "description": "Coba koreksi pada salinan terisolasi dari pembelajaran. Kamus dan pengaturan Anda tidak pernah berubah.",
+        "description": "Coba koreksi pada salinan terpisah dari pembelajaran. Kata, penggantian, dan pengaturan Anda tidak pernah berubah.",
         "handyWrote": "Handy menulis",
         "youCorrected": "Anda mengoreksi menjadi",
         "source": "Sumber",
@@ -1089,8 +1085,6 @@
           "heard": "Bentuk terdengar",
           "decision": "Keputusan"
         },
-        "noticeLabel": "Pemberitahuan",
-        "noNotice": "Tidak ada pemberitahuan",
         "wordAdded": "Ditambahkan ke Kata Khusus: {{word}}",
         "seen": "Terlihat {{count}}×",
         "dictations": "Dikte: {{list}}",

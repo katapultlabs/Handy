@@ -777,10 +777,7 @@
         "saveEdit": "Aprèn de la correcció",
         "cancelEdit": "Cancel·la",
         "nothingLearned": "Aquesta edició no ha generat suggeriments nous",
-        "added": "Suggeriment: {{wrong}} → {{right}}",
-        "undo": "Ignora",
         "alreadyKnown": "Ja s'ha revisat o suggerit: {{wrong}} → {{right}}",
-        "autoAdded": "Apresa: {{wrong}} → {{right}}",
         "learnedFor": "Après per a {{language}}: {{pairs}}",
         "waiting": "Pendent de la teva aprovació: {{pairs}}",
         "approved": "Ara sempre es reemplaça: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Laboratori de correccions",
         "captureByApp": "Captura per aplicació (30 dies)",
         "captureByAppNone": "Encara no s'ha comptat cap enganxada",
-        "description": "Prova correccions en una còpia aïllada de l'aprenentatge. El teu diccionari i els teus ajustos no canvien mai.",
+        "description": "Prova correccions en una còpia aïllada de l'aprenentatge. Les teves paraules, substitucions i ajustos no canvien mai.",
         "handyWrote": "Handy ha escrit",
         "youCorrected": "Ho has corregit a",
         "source": "Font",
@@ -1089,8 +1085,6 @@
           "heard": "Forma sentida",
           "decision": "Decisió"
         },
-        "noticeLabel": "Avís",
-        "noNotice": "Sense avís",
         "wordAdded": "Afegida a Paraules personalitzades: {{word}}",
         "seen": "Vista {{count}}×",
         "dictations": "Dictats: {{list}}",

@@ -777,10 +777,7 @@
         "saveEdit": "Lær af rettelsen",
         "cancelEdit": "Annuller",
         "nothingLearned": "Ingen nye forslag fra denne ændring",
-        "added": "Foreslået: {{wrong}} → {{right}}",
-        "undo": "Ignorer",
         "alreadyKnown": "Allerede gennemgået eller foreslået: {{wrong}} → {{right}}",
-        "autoAdded": "Lært: {{wrong}} → {{right}}",
         "learnedFor": "Lært for {{language}}: {{pairs}}",
         "waiting": "Venter på din godkendelse: {{pairs}}",
         "approved": "Erstattes nu altid: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Korrektionslab",
         "captureByApp": "Opfangning pr. app (30 dage)",
         "captureByAppNone": "Ingen indsættelser talt endnu",
-        "description": "Prøv rettelser på en isoleret kopi af indlæringen. Din ordbog og dine indstillinger ændres aldrig.",
+        "description": "Prøv rettelser på en afskærmet kopi af indlæringen. Dine ord, erstatninger og indstillinger ændres aldrig.",
         "handyWrote": "Handy skrev",
         "youCorrected": "Du rettede det til",
         "source": "Kilde",
@@ -1089,8 +1085,6 @@
           "heard": "Hørt form",
           "decision": "Beslutning"
         },
-        "noticeLabel": "Meddelelse",
-        "noNotice": "Ingen meddelelse",
         "wordAdded": "Føjet til Brugerdefinerede ord: {{word}}",
         "seen": "Set {{count}}×",
         "dictations": "Diktater: {{list}}",

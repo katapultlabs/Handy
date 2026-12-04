@@ -777,10 +777,7 @@
         "saveEdit": "从更正内容中学习",
         "cancelEdit": "取消",
         "nothingLearned": "此次编辑没有产生新建议",
-        "added": "建议：{{wrong}} → {{right}}",
-        "undo": "忽略",
         "alreadyKnown": "已查看或建议：{{wrong}} → {{right}}",
-        "autoAdded": "已学习：{{wrong}} → {{right}}",
         "learnedFor": "已为{{language}}学习：{{pairs}}",
         "waiting": "等待你的确认：{{pairs}}",
         "approved": "现在总是替换：{{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "纠错实验室",
         "captureByApp": "按应用统计的捕获（30 天）",
         "captureByAppNone": "尚未统计任何粘贴",
-        "description": "在学习器的沙盒副本上试验纠错。你的词典和设置不会有任何改变。",
+        "description": "在学习功能的隔离副本上尝试修正。你的词语、替换和设置都不会改变。",
         "handyWrote": "Handy 写成",
         "youCorrected": "你改成了",
         "source": "来源",
@@ -1089,8 +1085,6 @@
           "heard": "听到的形式",
           "decision": "决定"
         },
-        "noticeLabel": "通知",
-        "noNotice": "无通知",
         "wordAdded": "已添加到自定义词汇：{{word}}",
         "seen": "已见 {{count}} 次",
         "dictations": "听写：{{list}}",

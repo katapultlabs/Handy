@@ -777,10 +777,7 @@
         "saveEdit": "修正内容から学習",
         "cancelEdit": "キャンセル",
         "nothingLearned": "この編集から新しい候補は見つかりませんでした",
-        "added": "候補: {{wrong}} → {{right}}",
-        "undo": "無視",
         "alreadyKnown": "確認済みまたは提案済み: {{wrong}} → {{right}}",
-        "autoAdded": "学習済み: {{wrong}} → {{right}}",
         "learnedFor": "{{language}}用に学習しました: {{pairs}}",
         "waiting": "承認待ち: {{pairs}}",
         "approved": "今後は常に置き換え: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "修正ラボ",
         "captureByApp": "アプリ別のキャプチャ（30日間）",
         "captureByAppNone": "まだ貼り付けは数えられていません",
-        "description": "学習機能のサンドボックスコピーで修正を試せます。辞書と設定は一切変更されません。",
+        "description": "学習機能の隔離されたコピーで修正を試せます。あなたの単語、置換、設定は変わりません。",
         "handyWrote": "Handyが書いた内容",
         "youCorrected": "修正後の内容",
         "source": "ソース",
@@ -1089,8 +1085,6 @@
           "heard": "聞こえた形",
           "decision": "判定"
         },
-        "noticeLabel": "通知",
-        "noNotice": "通知なし",
         "wordAdded": "カスタム単語に追加しました: {{word}}",
         "seen": "{{count}}回確認",
         "dictations": "ディクテーション: {{list}}",
