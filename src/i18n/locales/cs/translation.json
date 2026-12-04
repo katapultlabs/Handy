@@ -635,6 +635,7 @@
         "fromLabel": "Hledané slovo",
         "toLabel": "Nahradit za",
         "add": "Přidat",
+        "addRemoval": "Odstraňovat slovo",
         "remove": "Odebrat náhradu {{from}} → {{to}}",
         "emptyTarget": "(odstraněno)",
         "duplicate": "Náhrada pro \"{{word}}\" již existuje",

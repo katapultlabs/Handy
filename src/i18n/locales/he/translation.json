@@ -635,6 +635,7 @@
         "fromLabel": "מילה לחיפוש",
         "toLabel": "להחליף ב־",
         "add": "הוספה",
+        "addRemoval": "הסרת המילה",
         "remove": "הסרת ההחלפה {{from}} → {{to}}",
         "emptyTarget": "(הוסרה)",
         "duplicate": "כבר קיימת החלפה עבור \"{{word}}\"",

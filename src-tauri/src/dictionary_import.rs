@@ -2,9 +2,20 @@
 //!
 //! The paste path now reads `custom_words` and `word_replacements` from
 //! settings, not `dictionary.db`. On the first start of a build with this
-//! module, every row that is `active` and enabled becomes a word
-//! replacement, a Custom Word, or both. `dictionary_imported_to_settings`
-//! keeps it from running twice.
+//! module, every row that is `active` and enabled, and that the person put
+//! there (not the old automatic learner), becomes a word replacement, a
+//! Custom Word, or both.
+//!
+//! The marker that keeps it from running twice is `imported_to_settings` in
+//! the `meta` table of `dictionary.db`. Settings can be rewritten by an older
+//! build that does not know `dictionary_imported_to_settings`; the marker in
+//! the database stays, so a rule the person deleted after the import never
+//! comes back.
+//!
+//! Rows the old automatic learner activated (`auto_learned`) only fired near
+//! their context words. A rule in settings has no context, so these rows are
+//! not copied: `dictionary_store::carry_over_old_rows` holds them as learned
+//! pairs that a new dictation must show again.
 //!
 //! The `dictionary` table is only read. It is not changed, and its
 //! `user_version` stays as it is, so an older fork build still opens the
@@ -14,7 +25,13 @@ use crate::audio_toolkit::replacements::fold_key;
 use crate::settings::{AppSettings, WordReplacement};
 use anyhow::Result;
 use log::{info, warn};
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::Connection;
+#[cfg(test)]
+use rusqlite::OpenFlags;
+
+/// The `meta` key that says the import ran.
+pub const IMPORT_MARKER: &str = "imported_to_settings";
+#[cfg(test)]
 use std::path::Path;
 use tauri::AppHandle;
 
@@ -34,33 +51,51 @@ pub struct ImportReport {
     pub custom_words: usize,
 }
 
-/// Copies the active rows of `db_path` into settings, once. A read that
-/// fails leaves the flag unset, so the next start tries again.
-pub fn run_once(app: &AppHandle, db_path: &Path) {
+/// Copies the active rows of `conn` into settings, once (see
+/// [`import_once`]).
+pub fn run_once(app: &AppHandle, conn: &Connection) {
     let mut settings = crate::settings::get_settings(app);
-    if settings.dictionary_imported_to_settings {
-        return;
-    }
-    let rows = match read_active_rows(db_path) {
-        Ok(rows) => rows,
-        Err(err) => {
-            warn!("dictionary: could not read entries to copy into settings: {err}");
-            return;
+    match import_once(conn, &mut settings) {
+        Ok(Some((rows, report))) => {
+            crate::settings::write_settings(app, settings);
+            info!(
+                "dictionary: copied {rows} active rows into settings ({} word replacements, {} \
+                 custom words)",
+                report.replacements, report.custom_words
+            );
         }
-    };
-    let report = merge_into_settings(&rows, &mut settings);
+        Ok(None) => {}
+        Err(err) => warn!("dictionary: could not copy entries into settings: {err}"),
+    }
+}
+
+/// Copies the active rows the person made into `settings` unless the
+/// marker in `conn` says it already ran. Returns how many rows were read
+/// and what was added when it ran; the caller writes settings. A build
+/// that kept the marker only in settings gets it in the database, with no
+/// import. A read that fails leaves the marker unset, so the next start
+/// tries again.
+pub fn import_once(
+    conn: &Connection,
+    settings: &mut AppSettings,
+) -> Result<Option<(usize, ImportReport)>> {
+    if crate::dictionary_db::meta_get(conn, IMPORT_MARKER)?.is_some() {
+        return Ok(None);
+    }
+    if settings.dictionary_imported_to_settings {
+        crate::dictionary_db::meta_set(conn, IMPORT_MARKER, "settings")?;
+        return Ok(None);
+    }
+    let rows = read_active_rows_from(conn)?;
+    let report = merge_into_settings(&rows, settings);
     settings.dictionary_imported_to_settings = true;
-    crate::settings::write_settings(app, settings);
-    info!(
-        "dictionary: copied {} active rows into settings ({} word replacements, {} custom words)",
-        rows.len(),
-        report.replacements,
-        report.custom_words
-    );
+    crate::dictionary_db::meta_set(conn, IMPORT_MARKER, "imported")?;
+    Ok(Some((rows.len(), report)))
 }
 
 /// The `active`, enabled rows, oldest first. Opens the file read-only, so
 /// neither the rows nor the schema version can change.
+#[cfg(test)]
 pub fn read_active_rows(db_path: &Path) -> Result<Vec<ActiveRow>> {
     if !db_path.exists() {
         return Ok(Vec::new());
@@ -70,10 +105,19 @@ pub fn read_active_rows(db_path: &Path) -> Result<Vec<ActiveRow>> {
 }
 
 fn read_active_rows_from(conn: &Connection) -> Result<Vec<ActiveRow>> {
-    let mut stmt = conn.prepare(
-        "SELECT wrong, right, language FROM dictionary
-         WHERE state = 'active' AND enabled = 1 ORDER BY id",
+    let has_table: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dictionary')",
+        [],
+        |row| row.get(0),
     )?;
+    if !has_table {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare(&format!(
+        "SELECT wrong, right, language FROM dictionary
+         WHERE state = 'active' AND enabled = 1 AND {} ORDER BY id",
+        person_owned_clause(conn)?
+    ))?;
     let rows = stmt
         .query_map([], |row| {
             Ok(ActiveRow {
@@ -86,6 +130,20 @@ fn read_active_rows_from(conn: &Connection) -> Result<Vec<ActiveRow>> {
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
+}
+
+/// A SQL condition on the old `dictionary` table: the row was not
+/// activated by the old automatic learner. A file from before that column
+/// has only rows the person made.
+pub(crate) fn person_owned_clause(conn: &Connection) -> Result<&'static str> {
+    let has_column = conn
+        .prepare("SELECT 1 FROM pragma_table_info('dictionary') WHERE name = 'auto_learned'")?
+        .exists([])?;
+    Ok(if has_column {
+        "auto_learned = 0"
+    } else {
+        "1 = 1"
+    })
 }
 
 /// A replacement's `to` that names something (it has a capital: Katapult,

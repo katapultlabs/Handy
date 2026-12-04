@@ -1,5 +1,5 @@
 {
-  "about": "Invented edits for the learner's fixture bars (learning review 4.3, 4.4). Names and places are invented. expect: the decision per source, without a lexicon; capture_final is read at the next dictation, capture_unsure maybe mid-edit; drop when no pair survives.",
+  "about": "Invented edits for the learner's fixture bars (learning review 4.3, 4.4). Names and places are invented. expect: the decision per source, without a lexicon; capture_final is read at the next dictation, capture_unsure maybe mid-edit; drop when no pair survives. Capture never acts at a first sighting: a term over a phrase or a non-word holds for a second dictation. A fix whose last word stops inside the heard word (\"Brenner\" -> \"Bre\") is a read in mid-edit and drops.",
   "cases": [
     {
       "kind": "T",
@@ -19,7 +19,7 @@
       "corrected": "ask Thimo Brener about it",
       "expect": {
         "history": "act",
-        "capture_final": "act",
+        "capture_final": "hold",
         "capture_unsure": "hold"
       }
     },
@@ -41,7 +41,7 @@
       "corrected": "open the Supabase console",
       "expect": {
         "history": "act",
-        "capture_final": "act",
+        "capture_final": "hold",
         "capture_unsure": "hold"
       }
     },
@@ -85,7 +85,7 @@
       "corrected": "talk to John Dough today",
       "expect": {
         "history": "act",
-        "capture_final": "act",
+        "capture_final": "hold",
         "capture_unsure": "hold"
       }
     },
@@ -349,8 +349,8 @@
       "corrected": "ask Thimo Bre about it",
       "expect": {
         "history": "act",
-        "capture_final": "act",
-        "capture_unsure": "hold"
+        "capture_final": "drop",
+        "capture_unsure": "drop"
       }
     },
     {
@@ -360,7 +360,7 @@
       "corrected": "open the Supa console",
       "expect": {
         "history": "act",
-        "capture_final": "act",
+        "capture_final": "hold",
         "capture_unsure": "hold"
       }
     },

@@ -3,7 +3,9 @@ import { useSettingsStore } from "../stores/settingsStore";
 import type {
   AppSettings as Settings,
   AudioDevice,
+  CustomWordEdit,
   PostProcessApiFormat,
+  WordReplacementEdit,
 } from "@/bindings";
 
 interface UseSettingsReturn {
@@ -23,6 +25,8 @@ interface UseSettingsReturn {
     value: Settings[K],
   ) => Promise<void>;
   resetSetting: (key: keyof Settings) => Promise<void>;
+  editCustomWords: (edit: CustomWordEdit) => Promise<boolean>;
+  editWordReplacements: (edit: WordReplacementEdit) => Promise<boolean>;
   refreshSettings: () => Promise<void>;
   refreshAudioDevices: () => Promise<void>;
   refreshOutputDevices: () => Promise<void>;
@@ -73,6 +77,8 @@ export const useSettings = (): UseSettingsReturn => {
     updateChecksLocked: store.updateChecksLocked,
     updateSetting: store.updateSetting,
     resetSetting: store.resetSetting,
+    editCustomWords: store.editCustomWords,
+    editWordReplacements: store.editWordReplacements,
     refreshSettings: store.refreshSettings,
     refreshAudioDevices: store.refreshAudioDevices,
     refreshOutputDevices: store.refreshOutputDevices,

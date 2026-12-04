@@ -635,6 +635,7 @@
         "fromLabel": "Kata yang dicari",
         "toLabel": "Ganti dengan",
         "add": "Tambah",
+        "addRemoval": "Hapus kata",
         "remove": "Hapus penggantian {{from}} → {{to}}",
         "emptyTarget": "(dihapus)",
         "duplicate": "Penggantian untuk \"{{word}}\" sudah ada",

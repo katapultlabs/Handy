@@ -118,7 +118,8 @@ pub struct WordReplacement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     /// Match `from` only with its exact casing ("Bloomer" but not "bloomer").
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    /// Always written, so the window never sees it missing.
+    #[serde(default)]
     pub match_case: bool,
 }
 

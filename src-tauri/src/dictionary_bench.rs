@@ -1010,18 +1010,26 @@ mod tests {
     }
 
     #[test]
-    fn a_final_capture_of_a_name_over_a_phrase_acts_at_once() {
+    fn a_final_capture_of_a_name_over_a_phrase_acts_on_a_second_dictation() {
         let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
-        let report = sandbox
-            .observe(
-                "we use cata pult daily",
-                "we use Katapult daily",
-                "capture",
-                Some("d1"),
-                Some("en"),
-                Close::NextDictation,
-            )
-            .unwrap();
+        let mut observe = |id: &str| {
+            sandbox
+                .observe(
+                    "we use cata pult daily",
+                    "we use Katapult daily",
+                    "capture",
+                    Some(id),
+                    Some("en"),
+                    Close::NextDictation,
+                )
+                .unwrap()
+        };
+        let p = pair(&observe("d1"), "cata pult").clone();
+        assert_eq!(
+            (p.state.as_str(), p.state_reason.as_str()),
+            ("held", "acts_on_repeat")
+        );
+        let report = observe("d2");
         let p = pair(&report, "cata pult");
         assert_eq!(
             (p.state.as_str(), p.state_reason.as_str()),
@@ -1067,8 +1075,11 @@ mod tests {
         assert_eq!(pair(&second, "con").sees, "question");
         let third = observe("ask con again", "ask Kon again", "capture", "d4");
         assert_eq!(pair(&third, "con").sees, "suggestion");
-        // A name over a phrase no one says, read final: a pill.
+        // A name over a phrase no one says, read final: nothing at first,
+        // a pill when a second dictation shows it.
         let report = observe("open super base now", "open Supabase now", "capture", "d5");
+        assert_eq!(pair(&report, "super base").sees, "nothing");
+        let report = observe("pay super base now", "pay Supabase now", "capture", "d6");
         assert_eq!(pair(&report, "super base").sees, "pill");
     }
 
@@ -1112,8 +1123,9 @@ mod tests {
     }
 
     #[test]
-    fn a_name_over_a_common_word_acts_in_history_and_asks_on_a_capture_repeat() {
-        // History: explicit, so it acts, kept to the dictation's language.
+    fn a_name_over_a_common_word_is_offered_in_history_and_asks_on_a_capture_repeat() {
+        // History: explicit, but "con" is a word people say: offered, with
+        // no rule until a click.
         let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
         let report = sandbox
             .observe(
@@ -1125,8 +1137,8 @@ mod tests {
                 Close::Saved,
             )
             .unwrap();
-        assert_eq!(pair(&report, "con").state, "active");
-        assert_eq!(report.rules_added[0].language.as_deref(), Some("en"));
+        assert_eq!(pair(&report, "con").state, "offer");
+        assert!(report.rules_added.is_empty());
         assert_eq!(sandbox.apply("con queso", Some("es")), "con queso");
 
         // Capture: held at first, one question with a guard on a repeat.

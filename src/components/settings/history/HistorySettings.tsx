@@ -487,12 +487,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
 
   const approveLearned = async (rows: DictionaryRow[], pairs: string) => {
     try {
-      // The rules apply from settings; the learner only records the answer.
+      // The rules apply from settings; confirming once writes them.
       await applyCorrections(rows);
-      for (const { id } of rows) {
-        const result = await commands.confirmDictionaryEntry(id);
-        if (result.status !== "ok") throw new Error(result.error);
-      }
       setLearnNote({
         text: t("settings.history.dictionary.approved", { pairs }),
       });

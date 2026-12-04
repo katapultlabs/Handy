@@ -63,7 +63,6 @@ const REJECTED: &str = "rejected";
 /// explicit fix, or the pair of a rule that reached active. From now on
 /// the sound tier may write `term` (see [`SoundForm::evidence`]). A
 /// rejected surface stays rejected.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn teach_form(
     conn: &Connection,
     term: &str,

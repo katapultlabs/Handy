@@ -181,12 +181,15 @@ fn a_half_typed_name_shows_nothing_and_needs_the_same_half_word_twice() {
     assert_eq!(require(&conn, row.id).unwrap().state, HELD);
     assert_eq!(counter(&conn, "capped_in_progress"), 1);
     assert_eq!(counter(&conn, "close_next_dictation"), 1);
-    // Finished in the next dictation, the real name is its own pair.
+    // Finished in the next dictation, the real name is its own pair: held
+    // at first, a rule when a third dictation shows it again.
     let finished = cases
         .iter()
         .find(|c| c.name.starts_with("look up a spelling, come back"))
         .unwrap();
     let out = observe_trace(&conn, &mut s, finished, "d2");
+    assert!(out.notices.is_empty());
+    let out = observe_trace(&conn, &mut s, finished, "d3");
     assert_eq!(out.notices.len(), 1);
     assert!(s.word_replacements.iter().any(|r| r.to == "Supabase"));
     assert!(!s.word_replacements.iter().any(|r| r.to == "Supa"));
@@ -195,7 +198,8 @@ fn a_half_typed_name_shows_nothing_and_needs_the_same_half_word_twice() {
 /// The owner's case: fix a name in a chat app and send it. Sent quickly,
 /// before the fix was read twice, or with the caret still on the name, the
 /// first send holds; the same fix sent in a second dictation is learned.
-/// Sent after it settled with the caret moved on, the first is learned.
+/// Capture never writes a rule at first sight, so every case waits for the
+/// second send.
 #[test]
 fn a_name_fixed_and_sent_is_learned_by_the_second_send_at_the_latest() {
     let cases = traces();
@@ -210,6 +214,7 @@ fn a_name_fixed_and_sent_is_learned_by_the_second_send_at_the_latest() {
     for name in [
         "select-all and delete right after a fix",
         "fix, pause, Enter with the caret still on the name",
+        "fix, pause, caret to the end, Enter",
     ] {
         let case = find(name);
         let (conn, mut s) = (fresh(), settings());
@@ -218,10 +223,6 @@ fn a_name_fixed_and_sent_is_learned_by_the_second_send_at_the_latest() {
         observe_trace(&conn, &mut s, &case, "d2");
         assert!(learned(&s), "{name}: learned at the second send");
     }
-    let case = find("fix, pause, caret to the end, Enter");
-    let (conn, mut s) = (fresh(), settings());
-    observe_trace(&conn, &mut s, &case, "d1");
-    assert!(learned(&s), "settled and sent: learned at once");
     // A half-typed word sent at once never becomes a rule.
     let case = find("half-typed name, then Enter");
     let (conn, mut s) = (fresh(), settings());
@@ -386,7 +387,9 @@ fn mid_edit_shapes_left_before_the_next_dictation_no_longer_act() {
          stored {}; after acted {} visible {} stored {}",
         before.0, before.1, before.2, after.0, after.1, after.2
     );
-    assert!(before.0 > 0, "Phase A acted on a half-typed name");
+    // Phase A acted on half-typed names read at the next dictation. Capture
+    // now waits for a second dictation, with or without the reading.
+    assert_eq!(before.0, 0, "acted on a half-typed name at first sight");
     assert!(still_act.is_empty(), "still act or show: {still_act:#?}");
 }
 

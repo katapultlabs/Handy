@@ -344,17 +344,27 @@ async setPostProcessSelectedPrompt(id: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async updateCustomWords(words: string[]) : Promise<Result<null, string>> {
+/**
+ * Adds or removes one Custom Word, under the learner's lock. Returns the
+ * list as it now stands. Fails, and changes nothing, when the list no
+ * longer holds what the change expects.
+ */
+async updateCustomWords(edit: CustomWordEdit) : Promise<Result<string[], string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("update_custom_words", { words }) };
+    return { status: "ok", data: await TAURI_INVOKE("update_custom_words", { edit }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
-async updateWordReplacements(replacements: WordReplacement[]) : Promise<Result<null, string>> {
+/**
+ * Adds, removes, or rewrites one word replacement, under the learner's
+ * lock. Returns both lists as they now stand. Fails, and changes nothing,
+ * when the list no longer holds what the change expects.
+ */
+async updateWordReplacements(edit: WordReplacementEdit) : Promise<Result<WordLists, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("update_word_replacements", { replacements }) };
+    return { status: "ok", data: await TAURI_INVOKE("update_word_replacements", { edit }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1780,6 +1790,10 @@ export type CorrectionNoticeKind =
 export type CorrectionNoticeSnapshot = { revision: number; recording: boolean; notice: CorrectionNotice | null }
 export type CustomSounds = { start: boolean; stop: boolean }
 /**
+ * One change to the Custom Words, as Settings sends it.
+ */
+export type CustomWordEdit = { kind: "add"; word: string } | { kind: "remove"; word: string }
+/**
  * One learner counter on one local day.
  */
 export type DayCounter = { 
@@ -2332,6 +2346,10 @@ counters: DayCounter[] }
 export type VadBackend = "silero" | "earshot"
 export type WindowsMicrophonePermissionStatus = { supported: boolean; overall_access: PermissionAccess; device_access: PermissionAccess; app_access: PermissionAccess; desktop_app_access: PermissionAccess }
 /**
+ * The word replacements and Custom Words after one change.
+ */
+export type WordLists = { word_replacements: WordReplacement[]; custom_words: string[] }
+/**
  * An exact "when you hear `from`, write `to`" rule. `from` and `to` are the
  * shape of upstream PR #1533; the other fields are fork-only and optional, so
  * upstream builds ignore them.
@@ -2344,8 +2362,14 @@ export type WordReplacement = { from: string; to: string;
 language?: string | null; 
 /**
  * Match `from` only with its exact casing ("Bloomer" but not "bloomer").
+ * Always written, so the window never sees it missing.
  */
-match_case: boolean }
+match_case?: boolean }
+/**
+ * One change to the word replacements, as Settings sends it. A rule is
+ * found by its `from` and `to` (any case) and its language.
+ */
+export type WordReplacementEdit = { kind: "add"; rule: WordReplacement } | { kind: "remove"; rule: WordReplacement } | { kind: "replace"; old: WordReplacement; new: WordReplacement }
 
 /** tauri-specta globals **/
 

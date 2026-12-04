@@ -54,22 +54,25 @@ test("clicking a chip opens its forms in place; forms can be added and removed",
   await expect(field).toBeFocused();
   await field.fill("Bercel");
   await field.press("Enter");
-  expect(await lastPayload(page, "update_word_replacements")).toMatchObject({
-    replacements: [
-      { from: "Bersel", to: "vercel" },
-      { from: "Maine", to: "main" },
-      { from: "Bercel", to: "Vercel", match_case: false },
-    ],
+  // One item per change: the window never sends its copy of the list.
+  expect(await lastPayload(page, "update_word_replacements")).toEqual({
+    edit: {
+      kind: "add",
+      rule: { from: "Bercel", to: "Vercel", match_case: false },
+    },
   });
+  await expect(
+    page.getByRole("button", { name: "Remove Bercel" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Remove Bersel" }).click();
   await field.press("Escape");
   await expect(chip(page, "Vercel")).toHaveAttribute("aria-expanded", "false");
   await expect(chip(page, "Vercel")).toContainText("1");
   expect(await lastPayload(page, "update_word_replacements")).toEqual({
-    replacements: [
-      { from: "Maine", to: "main", match_case: false },
-      { from: "Bercel", to: "Vercel", match_case: false },
-    ],
+    edit: {
+      kind: "remove",
+      rule: { from: "Bersel", to: "vercel", match_case: false },
+    },
   });
 });
 
@@ -109,8 +112,12 @@ test("a rule edits in place; its options hide behind a disclosure", async ({
   const to = page.getByRole("textbox", { name: "Replace with" }).nth(1);
   await to.fill("Main Street");
   await to.press("Enter");
-  expect(await lastPayload(page, "update_word_replacements")).toMatchObject({
-    replacements: [{ from: "Bersel" }, { from: "Maine", to: "Main Street" }],
+  expect(await lastPayload(page, "update_word_replacements")).toEqual({
+    edit: {
+      kind: "replace",
+      old: { from: "Maine", to: "main", match_case: false },
+      new: { from: "Maine", to: "Main Street", match_case: false },
+    },
   });
 
   const options = page.getByRole("button", {
@@ -124,7 +131,7 @@ test("a rule edits in place; its options hide behind a disclosure", async ({
   await matchCase.locator("xpath=..").click();
   await expect(matchCase).toBeChecked();
   expect(await lastPayload(page, "update_word_replacements")).toMatchObject({
-    replacements: [{}, { from: "Maine", match_case: true }],
+    edit: { kind: "replace", new: { from: "Maine", match_case: true } },
   });
   // One spoken language: no language picker.
   await expect(page.getByText("Language", { exact: true })).toHaveCount(0);
@@ -171,4 +178,82 @@ test("the words screen fits a settings window", async ({ page }) => {
     path: "test-results/custom-words.png",
     fullPage: true,
   });
+});
+
+test("Enter never saves a deletion; the button says it removes the word", async ({
+  page,
+}) => {
+  const from = page.getByRole("textbox", { name: "Word to find" });
+  const to = page.getByRole("textbox", { name: "Replace with" });
+  await from.fill("um");
+  await from.press("Enter");
+  // Enter with a blank target moves to it instead of saving.
+  await expect(to).toBeFocused();
+  await to.press("Enter");
+  expect(await callsOf(page, "update_word_replacements")).toHaveLength(0);
+  const removeWord = page.getByRole("button", { name: "Remove word" });
+  await removeWord.click();
+  expect(await lastPayload(page, "update_word_replacements")).toEqual({
+    edit: { kind: "add", rule: { from: "um", to: "", match_case: false } },
+  });
+  // With a target, Enter adds and the button reads "Add".
+  await from.fill("Bostn");
+  await to.fill("Boston");
+  await expect(page.getByRole("button", { name: "Add" }).last()).toBeVisible();
+  await to.press("Enter");
+  expect(await lastPayload(page, "update_word_replacements")).toEqual({
+    edit: {
+      kind: "add",
+      rule: { from: "Bostn", to: "Boston", match_case: false },
+    },
+  });
+});
+
+test("an edit cannot clear a rule's target into a deletion", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Edit Maine → main" }).click();
+  const to = page.getByRole("textbox", { name: "Replace with" }).nth(1);
+  await to.fill("");
+  await to.press("Enter");
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(await callsOf(page, "update_word_replacements")).toHaveLength(0);
+});
+
+test("apostrophes and quotes inside a word stay", async ({ page }) => {
+  const word = page.getByPlaceholder("Add a word");
+  await word.fill('"O\'Neil"');
+  await word.press("Enter");
+  expect(await lastPayload(page, "update_custom_words")).toEqual({
+    edit: { kind: "add", word: "O'Neil" },
+  });
+  await expect(chip(page, "O'Neil")).toBeVisible();
+});
+
+test("a change the backend refuses shows an error and reloads the lists", async ({
+  page,
+}) => {
+  // Another window removed Maine meanwhile.
+  await page.evaluate(() =>
+    (
+      window as unknown as { editRulesElsewhere: (edit: unknown) => unknown }
+    ).editRulesElsewhere({
+      kind: "remove",
+      rule: { from: "Maine", to: "main", match_case: false },
+    }),
+  );
+  await page
+    .getByRole("button", { name: "Remove replacement Maine → main" })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { localNotices: () => string[] }).localNotices(),
+      ),
+    )
+    .toContain("Could not save the correction. Please try again.");
+  // Reloaded from the backend: Maine is gone, nothing was rolled back.
+  await expect(
+    page.getByRole("button", { name: "Edit Maine → main" }),
+  ).toHaveCount(0);
 });
