@@ -363,6 +363,20 @@ impl CaptureTemporalState {
     }
 }
 
+/// The per-application name of a coverage counter: `skip_no_element@net.whatsapp.WhatsApp`.
+/// Only a bundle identifier is ever recorded, never a window title or text.
+/// An identifier with other characters, or none, counts as `unknown`.
+fn app_counter_name(name: &str, bundle_id: Option<&str>) -> String {
+    let app = bundle_id
+        .filter(|id| !id.is_empty() && id.len() <= 128)
+        .filter(|id| {
+            id.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        })
+        .unwrap_or("unknown");
+    format!("{name}@{app}")
+}
+
 /// Convert a UTF-16 offset, as reported by AX, into a Rust character index.
 /// An offset in the middle of a surrogate pair is invalid.
 fn utf16_offset_to_char_index(text: &str, offset: usize) -> Option<usize> {
@@ -1042,17 +1056,45 @@ mod macos_impl {
         language: Option<String>,
         created: Instant,
         temporal: CaptureTemporalState,
+        /// The bundle identifier of the application that owns `element`,
+        /// for the per-application counters. Never a title or text.
+        app_id: Option<String>,
         /// Fields that keep changing (a terminal, a live document) repeat the
         /// same outcome every few hundred milliseconds. Log and count it once
         /// per paste.
         noted_unaligned: bool,
+        /// Counted once per paste: a read matched only in the compared form.
+        noted_reformatted: bool,
     }
 
-    /// Adds one to a coverage counter (review section 4.6). Counts only.
-    fn count(app: &AppHandle, name: &str) {
+    /// Adds one to a coverage counter (review section 4.6), and to its
+    /// per-application twin (`name@bundle.id`). Counts only.
+    fn count(app: &AppHandle, name: &str, app_id: Option<&str>) {
         if let Some(manager) = app.try_state::<Arc<crate::dictionary_store::DictionaryManager>>() {
             manager.count_event(name);
+            manager.count_event(&app_counter_name(name, app_id));
         }
+    }
+
+    /// The bundle identifier of a running process.
+    fn bundle_id_of(pid: i32) -> Option<String> {
+        let app =
+            objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+        Some(app.bundleIdentifier()?.to_string())
+    }
+
+    /// True when the process is an Electron application. Electron answers
+    /// Accessibility only after a client sets `AXManualAccessibility`, which
+    /// capture does not do (see [`focused_in_application`]).
+    fn is_electron(pid: i32) -> bool {
+        objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .and_then(|app| app.bundleURL())
+            .and_then(|url| url.path())
+            .is_some_and(|path| {
+                std::path::Path::new(&path.to_string())
+                    .join("Contents/Frameworks/Electron Framework.framework")
+                    .exists()
+            })
     }
 
     pub fn spawn(app: AppHandle) -> Sender<Msg> {
@@ -1148,7 +1190,8 @@ mod macos_impl {
                     debug!("capture: discarding stale snapshot request");
                     return;
                 }
-                let taken = take_snapshot(pasted, language);
+                let snapshot = take_snapshot(pasted, language);
+                let app_id = snapshot.app_id.clone();
                 // AX calls carry their own messaging timeouts and can outlive
                 // the caller's budget. A late caret can be post-paste, so the
                 // temporary anchor (including observer) must be discarded.
@@ -1156,7 +1199,7 @@ mod macos_impl {
                     debug!("capture: snapshot finished late; discarding");
                     "skip_late"
                 } else {
-                    let counter = match taken {
+                    let counter = match snapshot.taken {
                         Ok(taken) => {
                             *anchor = Some(taken);
                             "anchor"
@@ -1166,9 +1209,26 @@ mod macos_impl {
                     let _ = ack.send(());
                     counter
                 };
-                // Counted after the ack: the paste never waits on the store.
-                count(app, "paste");
-                count(app, counter);
+                // Counted after the ack: the paste never waits on the store,
+                // and the logs below never delay it either.
+                let app_id = app_id.as_deref();
+                count(app, "paste", app_id);
+                count(app, counter, app_id);
+                if snapshot.retried && counter == "anchor" {
+                    count(app, "anchor_on_retry", app_id);
+                }
+                if counter == "skip_no_element" {
+                    let electron = snapshot.pid.is_some_and(is_electron);
+                    info!(
+                        "capture: no focused AX element in {} (AX error {}{}); skipping this dictation",
+                        app_id.unwrap_or("unknown app"),
+                        snapshot.ax_error.unwrap_or(0),
+                        if electron { ", Electron app" } else { "" }
+                    );
+                    if electron {
+                        count(app, "skip_no_element_electron", app_id);
+                    }
+                }
             }
             Msg::Check => close_anchor(app, anchor, Close::NextDictation, false),
             Msg::Cancel => {
@@ -1186,14 +1246,19 @@ mod macos_impl {
     // ------------------------------------------------------------------
 
     fn ax_attr(element: AXUIElementRef, name: &str) -> Option<Retained> {
+        ax_attr_err(element, name).ok()
+    }
+
+    /// [`ax_attr`], with the AX error on failure (0: success with no value).
+    fn ax_attr_err(element: AXUIElementRef, name: &str) -> Result<Retained, AXError> {
         let attr = CFString::new(name);
         let mut out: CFTypeRef = std::ptr::null();
         let err: AXError =
             unsafe { AXUIElementCopyAttributeValue(element, attr.as_concrete_TypeRef(), &mut out) };
         if err == kAXErrorSuccess && !out.is_null() {
-            Some(Retained(out))
+            Ok(Retained(out))
         } else {
-            None
+            Err(err)
         }
     }
 
@@ -1210,10 +1275,15 @@ mod macos_impl {
     /// `AXFocusedUIElement` with `kAXErrorCannotComplete`, even for a trusted
     /// process, while the application's own element answers. The system-wide
     /// query stays as the fallback.
-    fn focused_element() -> Option<(Retained, i32)> {
-        frontmost_pid()
-            .and_then(focused_in_application)
-            .or_else(focused_system_wide)
+    ///
+    /// `pid` is the frontmost application. On failure the error is the
+    /// application's answer (0 when there is none).
+    fn focused_element(pid: Option<i32>) -> Result<(Retained, i32), AXError> {
+        let in_app = match pid {
+            Some(pid) => focused_in_application(pid),
+            None => Err(0),
+        };
+        in_app.or_else(|err| focused_system_wide().ok_or(err))
     }
 
     fn frontmost_pid() -> Option<i32> {
@@ -1221,11 +1291,11 @@ mod macos_impl {
         Some(app.processIdentifier())
     }
 
-    fn focused_in_application(pid: i32) -> Option<(Retained, i32)> {
+    fn focused_in_application(pid: i32) -> Result<(Retained, i32), AXError> {
         unsafe {
             let app = AXUIElementCreateApplication(pid);
             if app.is_null() {
-                return None;
+                return Err(0);
             }
             AXUIElementSetMessagingTimeout(app, 0.1);
             let app = Retained(app as CFTypeRef);
@@ -1234,9 +1304,9 @@ mod macos_impl {
             // a client sets AXManualAccessibility. Do not set it: the app then
             // keeps its full accessibility tree until it quits, which made
             // Slack visibly slower. Such apps are skipped.
-            let elem = ax_attr(app_ref, "AXFocusedUIElement")?;
+            let elem = ax_attr_err(app_ref, "AXFocusedUIElement")?;
             AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, 0.1);
-            Some((elem, pid))
+            Ok((elem, pid))
         }
     }
 
@@ -1348,11 +1418,54 @@ mod macos_impl {
     // Snapshot and check
     // ------------------------------------------------------------------
 
-    /// The anchor for this paste, or the coverage counter that says why
-    /// there is none.
-    fn take_snapshot(pasted: String, language: Option<String>) -> Result<Anchor, &'static str> {
-        let Some((element, pid)) = focused_element() else {
-            info!("capture: no focused AX element; skipping this dictation");
+    /// What the pre-paste snapshot found.
+    struct TakenSnapshot {
+        /// The anchor for this paste, or the coverage counter that says why
+        /// there is none.
+        taken: Result<Anchor, &'static str>,
+        /// The application in front (or owning the anchored element).
+        pid: Option<i32>,
+        app_id: Option<String>,
+        /// The AX error when no focused element was found.
+        ax_error: Option<AXError>,
+        /// The focused element was asked for twice.
+        retried: bool,
+    }
+
+    /// A first failed lookup that answered this fast is asked again once,
+    /// after [`ELEMENT_RETRY_DELAY_MS`]. Applications can refuse the first
+    /// question while they wake their accessibility server. Slower failures
+    /// are not retried: the paste waits at most [`SNAPSHOT_BUDGET_MS`].
+    const ELEMENT_RETRY_WITHIN_MS: u64 = 40;
+    const ELEMENT_RETRY_DELAY_MS: u64 = 15;
+
+    fn take_snapshot(pasted: String, language: Option<String>) -> TakenSnapshot {
+        let started = Instant::now();
+        let front = frontmost_pid();
+        let mut found = focused_element(front);
+        let mut retried = false;
+        if found.is_err() && started.elapsed() < Duration::from_millis(ELEMENT_RETRY_WITHIN_MS) {
+            std::thread::sleep(Duration::from_millis(ELEMENT_RETRY_DELAY_MS));
+            retried = true;
+            found = focused_element(front);
+        }
+        let pid = found.as_ref().map(|(_, pid)| *pid).ok().or(front);
+        let ax_error = found.as_ref().err().copied();
+        TakenSnapshot {
+            taken: anchor_for(found, pasted, language),
+            pid,
+            app_id: pid.and_then(bundle_id_of),
+            ax_error,
+            retried,
+        }
+    }
+
+    fn anchor_for(
+        found: Result<(Retained, i32), AXError>,
+        pasted: String,
+        language: Option<String>,
+    ) -> Result<Anchor, &'static str> {
+        let Ok((element, pid)) = found else {
             return Err("skip_no_element");
         };
         // Never read a password field. This is checked on the element itself.
@@ -1385,7 +1498,9 @@ mod macos_impl {
             pasted_u16,
             language,
             created: now,
+            app_id: bundle_id_of(pid),
             noted_unaligned: false,
+            noted_reformatted: false,
         })
     }
 
@@ -1405,18 +1520,23 @@ mod macos_impl {
             .and_then(|range| (range.location as usize).checked_sub(start));
 
         let expected_start_u16 = a.caret.saturating_sub(start);
-        let observation = settle_window(&a.pasted, &window, expected_start_u16, caret);
+        let (observation, reformatted) =
+            settle_window_detailed(&a.pasted, &window, expected_start_u16, caret);
+        if reformatted && !std::mem::replace(&mut a.noted_reformatted, true) {
+            debug!("capture: the app reflowed or restyled the paste; compared without layout");
+            count(app, "aligned_reformatted", a.app_id.as_deref());
+        }
         match &observation {
             SettledObservation::Cleared => debug!("capture: anchored field is empty"),
             SettledObservation::Unchanged => debug!("capture: pasted text unchanged; watching"),
             SettledObservation::Unresolved => {
                 const MSG: &str =
-                    "capture: edit detected but the pasted span could not be aligned safely; keeping anchor";
+                    "capture: the field no longer shows the paste where it was put, and the edited span could not be aligned safely; keeping anchor";
                 if std::mem::replace(&mut a.noted_unaligned, true) {
                     debug!("{MSG}");
                 } else {
                     info!("{MSG}");
-                    count(app, "unaligned");
+                    count(app, "unaligned", a.app_id.as_deref());
                 }
             }
             _ => {}
@@ -1447,8 +1567,8 @@ mod macos_impl {
             fn CFEqual(cf1: CFTypeRef, cf2: CFTypeRef) -> u8;
         }
         match focused_in_application(a.pid) {
-            Some((element, _)) => unsafe { CFEqual(element.0, a.element.0) != 0 },
-            None => frontmost_pid().is_none_or(|pid| pid == a.pid),
+            Ok((element, _)) => unsafe { CFEqual(element.0, a.element.0) != 0 },
+            Err(_) => frontmost_pid().is_none_or(|pid| pid == a.pid),
         }
     }
 
@@ -1475,7 +1595,13 @@ mod macos_impl {
                     return;
                 };
                 let observation = observe_anchor(app, a);
+                let cleared = observation == SettledObservation::Cleared;
                 let action = a.temporal.observed(Instant::now(), observation);
+                if cleared && matches!(action, Some(TemporalAction::Judge { .. })) {
+                    // An edit, then the field emptied (a chat message sent):
+                    // judged as not final. Shows how often that happens.
+                    count(app, "judged_on_clear", a.app_id.as_deref());
+                }
                 if let Some(action) = action {
                     apply_temporal_action(app, action, anchor);
                 }
@@ -1956,6 +2082,26 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn per_app_counters_record_only_a_clean_bundle_id() {
+        assert_eq!(
+            app_counter_name("skip_no_element", Some("net.whatsapp.WhatsApp")),
+            "skip_no_element@net.whatsapp.WhatsApp"
+        );
+        assert_eq!(
+            app_counter_name("anchor", Some("com.superlogical.rex")),
+            "anchor@com.superlogical.rex"
+        );
+        // Anything that is not a bundle identifier never reaches the store.
+        for odd in [None, Some(""), Some("My Chat — draft"), Some("a/b")] {
+            assert_eq!(app_counter_name("paste", odd), "paste@unknown");
+        }
+        assert_eq!(
+            app_counter_name("paste", Some(&"x".repeat(200))),
+            "paste@unknown"
+        );
     }
 
     const LONG: &str = "we use catapult for releases every single day of the week";
