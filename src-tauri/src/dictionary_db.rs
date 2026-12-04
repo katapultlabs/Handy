@@ -10,7 +10,10 @@
 //! here once and sets `history.db` back to upstream's version 4.
 //!
 //! Rule for upstream merges: never add a migration to `managers/history.rs`.
-//! Dictionary schema changes go in [`MIGRATIONS`] in this file.
+//! Dictionary schema changes never go in [`MIGRATIONS`] either: a higher
+//! `user_version` stops older fork builds at start. Add a column to
+//! [`ADDED_COLUMNS`] (or `LEARNING_ADDED_COLUMNS`), or a table with
+//! `CREATE TABLE IF NOT EXISTS`.
 
 use anyhow::Result;
 use log::{info, warn};
@@ -119,6 +122,11 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
 // the dictations it came from), and every surface the person put back after
 // the sound tier wrote the term (`polarity = 'rejected'`): it never matches
 // that term again. Evidence accrues per term, not per exact pair.
+//
+// `meta`: one-time markers kept with the data they describe, such as
+// `imported_to_settings` (the old table's rules were copied into settings
+// once). Settings can be rewritten by an older build; this file cannot lose
+// the marker that way.
 const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         from_text   TEXT NOT NULL,
@@ -180,7 +188,20 @@ const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
         first_seen  INTEGER NOT NULL,
         last_seen   INTEGER NOT NULL,
         PRIMARY KEY (term_key, form_key)
+    );
+    CREATE TABLE IF NOT EXISTS meta (
+        key    TEXT PRIMARY KEY,
+        value  TEXT NOT NULL
     );";
+
+/// Columns added to `learning` after it shipped, as `(name, definition)`,
+/// the same way as [`ADDED_COLUMNS`]: no `user_version` change.
+///
+/// `rule_written`: 1 when the learner itself wrote the pair's rule into
+/// settings (a rule learned by itself, or one the person accepted from a
+/// question). Only such a rule may leave settings by Undo or demotion; a
+/// rule the person typed, or one copied from the old table, is theirs.
+const LEARNING_ADDED_COLUMNS: &[(&str, &str)] = &[("rule_written", "INTEGER NOT NULL DEFAULT 0")];
 
 /// Creates the learner's tables when they are missing. Returns `true` when
 /// `learning` did not exist before, so the caller can carry the old
@@ -188,7 +209,44 @@ const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
 pub fn ensure_learning_tables(conn: &Connection) -> Result<bool> {
     let created = !has_table(conn, "main", "learning")?;
     conn.execute_batch(LEARNING_TABLES)?;
+    for (name, definition) in LEARNING_ADDED_COLUMNS {
+        if !has_column(conn, "learning", name)? {
+            conn.execute(
+                &format!("ALTER TABLE learning ADD COLUMN {name} {definition}"),
+                [],
+            )?;
+            if *name == "rule_written" && !created {
+                // Builds before this column wrote every rule of an active
+                // pair the person had not accepted.
+                conn.execute(
+                    "UPDATE learning SET rule_written = 1
+                     WHERE state = 'active' AND user_owned = 0",
+                    [],
+                )?;
+            }
+            info!("dictionary: added the learning.{name} column");
+        }
+    }
     Ok(created)
+}
+
+/// A value of the `meta` table (one-time markers), if set.
+pub fn meta_get(conn: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+            row.get(0)
+        })
+        .optional()?)
+}
+
+/// Sets a value of the `meta` table.
+pub fn meta_set(conn: &Connection, key: &str, value: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [key, value],
+    )?;
+    Ok(())
 }
 
 /// The columns that `history.db` builds had, in table order. The move copies

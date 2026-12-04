@@ -110,7 +110,7 @@ pub(super) fn note_form(
 }
 
 /// Marks `surface` as never to be written as `term` again.
-fn reject_form(conn: &Connection, term: &str, surface: &str, now: i64) -> Result<()> {
+pub(super) fn reject_form(conn: &Connection, term: &str, surface: &str, now: i64) -> Result<()> {
     conn.execute(
         "INSERT INTO sound_forms (term_key, form_key, form, polarity, class, seen_count,
              dictations, first_seen, last_seen)

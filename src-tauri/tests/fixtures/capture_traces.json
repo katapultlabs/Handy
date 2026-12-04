@@ -84,7 +84,7 @@
       ],
       "close": "next_dictation",
       "close_at_ms": 26000,
-      "expect": "act",
+      "expect": "hold",
       "fired": []
     },
     {
@@ -98,7 +98,7 @@
       ],
       "close": "next_dictation",
       "close_at_ms": 7000,
-      "expect": "act",
+      "expect": "hold",
       "fired": []
     },
     {
@@ -157,7 +157,7 @@
       ],
       "close": "next_dictation",
       "close_at_ms": 12000,
-      "expect": "act+hold_ask",
+      "expect": "hold+hold_ask",
       "fired": []
     },
     {
@@ -213,7 +213,7 @@
       ],
       "close": "next_dictation",
       "close_at_ms": 8000,
-      "expect": "act",
+      "expect": "hold",
       "fired": []
     },
     {

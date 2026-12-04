@@ -14,7 +14,12 @@ use crate::audio_toolkit::replacements::{fold_key, language_key};
 
 /// Punctuation trimmed from the edges of a diff run before it becomes a pair.
 /// Deliberately conservative: `+`, `#`, `@`, `.` inside identifiers survive.
-const EDGE_PUNCT: &[char] = &[',', '.', '!', '?', ';', ':', '"', '\'', '(', ')', '“', '”'];
+/// Spanish opening marks (`¿`, `¡`), guillemets, curly single quotes, and
+/// square brackets are edges too: "¿JFR" is the word "JFR" asked about.
+const EDGE_PUNCT: &[char] = &[
+    ',', '.', '!', '?', ';', ':', '"', '\'', '(', ')', '“', '”', '¿', '¡', '«', '»', '‘', '’', '[',
+    ']',
+];
 
 /// Punctuation a learned word may hold besides letters, digits, and spaces:
 /// "UX/UI", "C++", "Jean-Luc", "O'Neil", "AT&T", "C#", "node.js", "snake_case".
@@ -76,6 +81,9 @@ struct ChangedRun {
 /// brackets aside).
 fn starts_sentence(words: &[&str], index: usize) -> bool {
     index == 0
+        || words
+            .get(index)
+            .is_some_and(|word| word.starts_with(['¿', '¡']))
         || words[index - 1]
             .trim_end_matches(['"', '\'', '”', '’', ')', ']'])
             .ends_with(SENTENCE_END)
@@ -589,8 +597,23 @@ fn evaluate_run_traced(
 /// folding ("Vercel" → "Verc", "meeting" → "meetin"). A read in the middle
 /// of typing looks like this.
 fn is_fragment(from: &str, to: &str) -> bool {
+    let cut = |f: &str, t: &str| {
+        !t.is_empty() && t.len() < f.len() && (f.starts_with(t) || f.ends_with(t))
+    };
     let (f, t) = (fold_key(from), fold_key(to));
-    !t.is_empty() && t.len() < f.len() && (f.starts_with(&t) || f.ends_with(&t))
+    if cut(&f, &t) {
+        return true;
+    }
+    // The same, word by word, at the end of the fix: "Timo Brenner" →
+    // "Thimo Bre" stops inside the heard "Brenner".
+    let from_words: Vec<String> = from.split_whitespace().map(fold_key).collect();
+    let to_words: Vec<String> = to.split_whitespace().map(fold_key).collect();
+    from_words.len() >= 2
+        && from_words.len() == to_words.len()
+        && to_words
+            .last()
+            .zip(from_words.last())
+            .is_some_and(|(t, f)| cut(f, t) && f.starts_with(t.as_str()))
 }
 
 /// True when `from` and `to` differ only in the case of letters.
@@ -623,14 +646,22 @@ fn decide(
             (false, _) => (Offer, "plain_target"),
             (true, FromClass::NotAWord) => (Act, "term_from_not_a_word"),
             (true, FromClass::Phrase) => (Act, "term_from_phrase"),
+            // The heard form is a common word ("los" -> "Lowes"): a rule
+            // would rewrite speech. The person decides, with one click.
+            (true, FromClass::RealWord) if matches!(verdict, Verdict::Ask { .. }) => {
+                (Offer, "ask_common_from")
+            }
             (true, FromClass::RealWord) => (Act, "term_explicit"),
         },
         Source::Capture => match (to.is_term(), from) {
             // Ordinary word to ordinary word is wording.
             (false, _) => (Drop, "plain_target"),
-            // Two signals agree: a term, and a heard form no one says.
-            (true, FromClass::NotAWord) if ctx.close.is_final() => (Act, "term_from_not_a_word"),
-            (true, FromClass::Phrase) if ctx.close.is_final() => (Act, "term_from_phrase"),
+            // A term over a heard form no one says. One read, even a final
+            // one, can be a word typed halfway or a sound-alike the tier
+            // mistook: it acts when a second dictation shows the term.
+            (true, FromClass::Phrase | FromClass::NotAWord) if ctx.close.is_final() => {
+                (Hold, "needs_repeat")
+            }
             (true, FromClass::Phrase | FromClass::NotAWord) => (Hold, "read_not_final"),
             // The heard form is a word people say: only a repeat may ask.
             (true, FromClass::RealWord) if case_only => (Hold, "case_only"),
@@ -1399,8 +1430,9 @@ fn reading_rules(
 /// ([`explain_edit`]), then, for a capture, the rules on the whole reading
 /// (learning review section 3.2). Pure: no store, no clock, no system call.
 ///
-/// - **Final**: only a final close (`Saved`, `NextDictation`, `Stable`) may
-///   act at the first sighting.
+/// - **Final**: capture never acts at a first sighting (it holds for a
+///   second dictation). Of the rules below, any one that fires also keeps a
+///   [`Decision::Term`] from adding its Custom Word.
 /// - **Still typing**: the final text was first read less than
 ///   [`STILL_TYPING_MS`] before the close: hold at most.
 /// - **In progress**: the caret still stands on a word of the pair's
@@ -1410,7 +1442,7 @@ fn reading_rules(
 /// - **Scope**: more than two changed runs, or two runs over 30% of the
 ///   words: a rewrite. Only `Known` or `Name` targets survive, held.
 ///
-/// "Hold at most" turns `Act` into `Hold`. A `HoldAsk` stays as it is, so a
+/// "Hold at most" turns `Act` into `Hold` and drops a `Term`. A `HoldAsk` stays as it is, so a
 /// repeat still asks instead of acting.
 pub fn judge(
     original: &str,
@@ -1462,7 +1494,30 @@ pub fn judge(
             trace.pair = None;
             continue;
         }
-        if pair.decision == Decision::Act && !caps.is_empty() {
+        // A Custom Word added from a read that may be mid-edit would have
+        // no notice and no Undo: a term waits for a read the rules pass.
+        if pair.decision == Decision::Term && !caps.is_empty() {
+            for cap in &caps {
+                trace.steps.push(GateStep {
+                    gate: cap,
+                    passed: false,
+                    reason: "term_not_final",
+                    detail: format!("{cap}: the read may not be final; no Custom Word"),
+                });
+            }
+            trace.pair = None;
+            continue;
+        }
+        // A clean final read already waits for a repeat; the rules still
+        // say why a read that may be mid-edit would have waited anyway.
+        let waits_for_repeat = pair.decision == Decision::Hold
+            && trace
+                .steps
+                .iter()
+                .rev()
+                .find(|step| step.gate == "decision")
+                .is_some_and(|step| step.reason == "needs_repeat");
+        if (pair.decision == Decision::Act || waits_for_repeat) && !caps.is_empty() {
             for cap in &caps {
                 trace.steps.push(GateStep {
                     gate: cap,
@@ -1923,15 +1978,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn top_left_acts_when_final_and_holds_otherwise() {
+    fn top_left_acts_from_history_and_holds_from_capture() {
         let edit = ("open super base now", "open Supabase now");
         assert_eq!(
             decision(edit.0, edit.1, History, Saved),
             Some(Decision::Act)
         );
+        // One capture, even a final read, waits for a second dictation.
         assert_eq!(
             decision(edit.0, edit.1, Capture, NextDictation),
-            Some(Decision::Act)
+            Some(Decision::Hold)
         );
         assert_eq!(
             decision(edit.0, edit.1, Capture, Unknown),
@@ -2203,9 +2259,32 @@ pub(crate) mod tests {
         let unaccepted_dropped = dropped.iter().filter(|(_, d)| *d != "active").count();
         assert_eq!(unaccepted_dropped, 17, "{dropped:?}");
         assert!(dropped.iter().any(|(from, _)| *from == "del U"));
-        // The other six: three wait for a second sighting, three ask.
+        // The other six reach the decision table, and none of them acts from
+        // the source it came from: the owner rejected or never accepted
+        // them. A capture waits for a second dictation, or drops wording.
+        for &(from, to, source, decision, _, language) in FIXTURE_H {
+            if decision == "active" || source != "capture" {
+                continue;
+            }
+            let (original, corrected) = fixture_edit(from, to);
+            let ctx = LearnContext {
+                spoken: &spoken,
+                language: (!language.is_empty()).then_some(language),
+                source: Source::Capture,
+                close: Close::NextDictation,
+                ..Default::default()
+            };
+            let decided: Vec<Decision> = classify_edit(&original, &corrected, &ctx)
+                .into_iter()
+                .map(|pair| pair.decision)
+                .collect();
+            assert!(
+                !decided.contains(&Decision::Act) && !decided.contains(&Decision::Term),
+                "{from} -> {to} ({decision}): {decided:?}"
+            );
+        }
         for name in ["Matthias", "control", "dueños slash socios"] {
-            assert_eq!(verdict_of(name), Some(Verdict::Act), "{name}");
+            assert!(verdict_of(name).is_some(), "{name} reaches the table");
         }
         for name in ["Work OS", "marathon", "neon"] {
             assert!(
@@ -2321,6 +2400,18 @@ pub(crate) mod tests {
             .collect()
     }
 
+    /// Why the first pair got its decision: "needs_repeat" for a clean read
+    /// that waits for a second dictation, "hold_at_most" for a read a rule
+    /// on the whole reading held back.
+    fn why(judgement: &Judgement) -> &'static str {
+        judgement
+            .traces
+            .iter()
+            .find(|t| t.pair.is_some())
+            .and_then(|t| t.steps.iter().rev().find(|s| s.gate == "decision"))
+            .map_or("", |step| step.reason)
+    }
+
     fn fired(judgement: &Judgement) -> Vec<&'static str> {
         judgement
             .rules
@@ -2340,7 +2431,9 @@ pub(crate) mod tests {
         let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
         assert_eq!(decisions_of(&j), [("Supa".to_string(), Decision::Hold)]);
         assert_eq!(fired(&j), ["in_progress"]);
-        // Phase A judged the same read final and acted on it.
+        assert_eq!(why(&j), "hold_at_most");
+        // Without the trajectory the read looks clean: it still only waits
+        // for a second dictation, never acts at once.
         let spoken = en();
         let without = judge(
             PHRASE,
@@ -2355,41 +2448,46 @@ pub(crate) mod tests {
         );
         assert_eq!(
             decisions_of(&without),
-            [("Supa".to_string(), Decision::Act)]
+            [("Supa".to_string(), Decision::Hold)]
         );
+        assert_eq!(why(&without), "needs_repeat");
     }
 
     #[test]
-    fn a_finished_fix_acts_once_the_caret_moved_on() {
+    fn a_finished_fix_is_clean_once_the_caret_moved_on() {
         let mut snapshots = typing(TEMPLATE, "Supabase");
-        // The caret went to the end of the text before the next dictation.
+        // The caret went to the end of the text before the next dictation:
+        // no rule holds it back; it waits only for a second dictation.
         let end = snapshots.last().unwrap().text.chars().count();
         snapshots.last_mut().unwrap().caret = Caret::At(end);
         let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
-        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Act)]);
+        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Hold)]);
+        assert_eq!(why(&j), "needs_repeat");
         assert!(fired(&j).is_empty(), "{:?}", j.rules);
         // Out of the pasted text altogether: the same.
         snapshots.last_mut().unwrap().caret = Caret::Outside;
         let j = judged_reading(PHRASE, &snapshots, Close::Stable, STABLE_CLOSE_MS);
-        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Act)]);
-        // Left on the word, it waits for a second dictation.
+        assert_eq!(why(&j), "needs_repeat");
+        // Left on the word, a rule holds it back too.
         snapshots.last_mut().unwrap().caret = Caret::At("open the Supabase".len());
         let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
         assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Hold)]);
+        assert_eq!(why(&j), "hold_at_most");
     }
 
     #[test]
-    fn a_sent_message_acts_even_with_the_caret_on_the_word_and_a_quick_send() {
+    fn a_sent_message_is_clean_even_with_the_caret_on_the_word_and_a_quick_send() {
         // Fix the name, press Enter at once: the caret is still on the word
         // and the final text was read a moment before the field emptied.
         let mut snapshots = typing(TEMPLATE, "Supabase");
         snapshots.last_mut().unwrap().caret = Caret::At("open the Supabase".len());
         let j = judged_reading(PHRASE, &snapshots, Close::Sent, 200);
-        assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Act)]);
-        assert!(fired(&j).is_empty(), "{:?}", j.rules);
-        // With no send, the same read still waits.
-        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 200);
         assert_eq!(decisions_of(&j), [("Supabase".to_string(), Decision::Hold)]);
+        assert_eq!(why(&j), "needs_repeat");
+        assert!(fired(&j).is_empty(), "{:?}", j.rules);
+        // With no send, a rule holds the same read back.
+        let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 200);
+        assert_eq!(why(&j), "hold_at_most");
     }
 
     #[test]
@@ -2434,7 +2532,11 @@ pub(crate) mod tests {
         snapshots.push(snap(3_400, "open the Supa Base console"));
         snapshots.last_mut().unwrap().caret = Caret::Outside;
         let j = judged_reading(PHRASE, &snapshots, Close::NextDictation, 5_000);
-        assert_eq!(decisions_of(&j), [("Supa Base".to_string(), Decision::Act)]);
+        assert_eq!(
+            decisions_of(&j),
+            [("Supa Base".to_string(), Decision::Hold)]
+        );
+        assert_eq!(why(&j), "needs_repeat");
         // One word pasted over a selection is not bulk.
         let mut snapshots = vec![snap(1_000, "open the Supabase console")];
         snapshots[0].caret = Caret::Outside;
@@ -2508,6 +2610,100 @@ pub(crate) mod tests {
         assert_eq!(
             words_written("open the super base console", "open the S console"),
             1
+        );
+    }
+
+    // ---- review findings 7 (learner side) ------------------------------
+
+    #[test]
+    fn a_custom_word_waits_for_a_read_the_rules_pass() {
+        // "char gebee" -> "Chargebee" at Close::Unknown with every rule
+        // fired still returned Term: a Custom Word with no notice, no Undo.
+        let spoken = en();
+        let capture = |close: Close| {
+            judge(
+                "open the char gebee page",
+                "open the Chargebee page",
+                None,
+                &LearnContext {
+                    spoken: &spoken,
+                    source: Source::Capture,
+                    close,
+                    ..Default::default()
+                },
+            )
+        };
+        let unsure = capture(Close::Unknown);
+        assert!(decisions_of(&unsure).is_empty(), "{:?}", unsure.traces);
+        let last = unsure.traces[0].steps.last().unwrap();
+        assert_eq!((last.gate, last.reason), ("final", "term_not_final"));
+        assert_eq!(
+            decisions_of(&capture(Close::NextDictation)),
+            [("Chargebee".to_string(), Decision::Term)]
+        );
+        // A half-typed read with the caret on the word: no word either.
+        let mut snapshots = typing("open the {} page", "Chargebe");
+        snapshots.push(snap(9_000, "open the Chargebee page"));
+        snapshots.last_mut().unwrap().caret = Caret::At("open the Chargebee".len());
+        let j = judged_reading(
+            "open the char gebee page",
+            &snapshots,
+            Close::NextDictation,
+            200,
+        );
+        assert!(decisions_of(&j).is_empty(), "{:?}", j.rules);
+    }
+
+    #[test]
+    fn spanish_openers_and_curly_quotes_are_edges_not_artifacts() {
+        let ctx = LearnContext {
+            spoken: &["en".to_string(), "es".to_string()],
+            ..Default::default()
+        };
+        for (original, corrected) in [
+            ("¿JFR está listo?", "¿Yoifer está listo?"),
+            ("¡JFR llegó!", "¡Yoifer llegó!"),
+            ("dijo «JFR» ayer", "dijo «Yoifer» ayer"),
+            ("dijo ‘JFR’ ayer", "dijo ‘Yoifer’ ayer"),
+            ("dijo [JFR] ayer", "dijo [Yoifer] ayer"),
+        ] {
+            let pairs = classify_edit(original, corrected, &ctx);
+            assert_eq!(pairs.len(), 1, "{original}");
+            assert_eq!(
+                (pairs[0].from.as_str(), pairs[0].to.as_str()),
+                ("JFR", "Yoifer")
+            );
+        }
+        // A capital after "¿" or "¡" starts a sentence.
+        let pairs = classify_edit("y luego ¿JFR viene?", "y luego ¿Yoifer viene?", &ctx);
+        assert!(!pairs[0].namey, "sentence casing, not a name");
+    }
+
+    #[test]
+    fn a_fix_that_stops_inside_the_heard_word_is_mid_edit() {
+        // Case 31: "Timo Brenner" -> "Thimo Bre".
+        assert!(is_fragment("Timo Brenner", "Thimo Bre"));
+        assert!(!is_fragment("Timo Brenner", "Thimo Brener"));
+        assert!(!is_fragment("Jon Doe", "John Dough"));
+        assert!(!is_fragment("lang chain", "LangChain"));
+        // History keeps it: a saved edit is final.
+        assert_eq!(
+            decision(
+                "ask Timo Brenner about it",
+                "ask Thimo Bre about it",
+                Source::History,
+                Close::Saved
+            ),
+            Some(Decision::Act)
+        );
+        assert_eq!(
+            decision(
+                "ask Timo Brenner about it",
+                "ask Thimo Bre about it",
+                Source::Capture,
+                Close::NextDictation
+            ),
+            None
         );
     }
 }

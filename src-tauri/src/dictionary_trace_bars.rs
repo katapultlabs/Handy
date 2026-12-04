@@ -155,12 +155,15 @@ fn a_half_typed_name_shows_nothing_and_needs_the_same_half_word_twice() {
     assert_eq!(require(&conn, row.id).unwrap().state, HELD);
     assert_eq!(counter(&conn, "capped_in_progress"), 1);
     assert_eq!(counter(&conn, "close_next_dictation"), 1);
-    // Finished in the next dictation, the real name is its own pair.
+    // Finished in the next dictation, the real name is its own pair: held
+    // at first, a rule when a third dictation shows it again.
     let finished = cases
         .iter()
         .find(|c| c.name.starts_with("look up a spelling, come back"))
         .unwrap();
     let out = observe_trace(&conn, &mut s, finished, "d2");
+    assert!(out.notices.is_empty());
+    let out = observe_trace(&conn, &mut s, finished, "d3");
     assert_eq!(out.notices.len(), 1);
     assert!(s.word_replacements.iter().any(|r| r.to == "Supabase"));
     assert!(!s.word_replacements.iter().any(|r| r.to == "Supa"));
@@ -323,7 +326,9 @@ fn mid_edit_shapes_left_before_the_next_dictation_no_longer_act() {
          stored {}; after acted {} visible {} stored {}",
         before.0, before.1, before.2, after.0, after.1, after.2
     );
-    assert!(before.0 > 0, "Phase A acted on a half-typed name");
+    // Phase A acted on half-typed names read at the next dictation. Capture
+    // now waits for a second dictation, with or without the reading.
+    assert_eq!(before.0, 0, "acted on a half-typed name at first sight");
     assert!(still_act.is_empty(), "still act or show: {still_act:#?}");
 }
 
