@@ -24,7 +24,7 @@ import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
 
-// "learned" is a queued Dictionary correction notice, not a dictation session.
+// "learned" is a queued correction notice, not a dictation session.
 type OverlayState =
   | "recording"
   | "streaming"
@@ -113,7 +113,7 @@ const RecordingOverlay: React.FC = () => {
   const [actionPendingToken, setActionPendingToken] = useState<number | null>(
     null,
   );
-  // An error notice (notices.rs), not a Dictionary correction notice.
+  // An error notice (notices.rs), not a correction notice.
   const [notice, setNotice] = useState<Notice | null>(null);
   const [noticeWidth, setNoticeWidth] = useState<number>();
   const noticeProbeRef = useRef<HTMLSpanElement>(null);
@@ -126,6 +126,8 @@ const RecordingOverlay: React.FC = () => {
   const presentationSequenceRef = useRef(0);
   const acknowledgedTokenRef = useRef<number | null>(null);
   const pauseSentRef = useRef<{ token: number; paused: boolean } | null>(null);
+  // The shown correction notice (card or pill), for hover and focus checks.
+  const noticeRef = useRef<HTMLDivElement>(null);
   // Live-text scroll-back: the text region "sticks" to the newest line while the
   // user is at the bottom; if they scroll up to read history, auto-follow pauses
   // until they scroll back down.
@@ -415,15 +417,28 @@ const RecordingOverlay: React.FC = () => {
 
     const token = visibleNotice.token;
     const last = pauseSentRef.current;
-    if (!shouldPauseNotice && (!last || last.token !== token)) {
+    let paused = shouldPauseNotice;
+    if (last?.token !== token) {
+      // A new notice replaced the shown one. Hover and focus state can be
+      // left from the old one: its focused button is gone without a blur
+      // event. Read them from the page instead, or the new notice's clock
+      // could stay paused until the next mouse leave or blur.
+      const element = noticeRef.current;
+      const hovered = Boolean(element?.matches(":hover"));
+      const focused = Boolean(element?.contains(document.activeElement));
+      if (hovered !== hoveringNotice) setHoveringNotice(hovered);
+      if (focused !== focusWithinNotice) setFocusWithinNotice(focused);
+      paused = hovered || focused || actionPendingToken !== null;
+    }
+    if (!paused && (!last || last.token !== token)) {
       pauseSentRef.current = { token, paused: false };
       return;
     }
-    if (last?.token === token && last.paused === shouldPauseNotice) return;
+    if (last?.token === token && last.paused === paused) return;
 
-    pauseSentRef.current = { token, paused: shouldPauseNotice };
+    pauseSentRef.current = { token, paused };
     void commands
-      .pauseCorrectionNotice(token, shouldPauseNotice)
+      .pauseCorrectionNotice(token, paused)
       .then((result) => {
         if (result.status === "ok") {
           applyCorrectionSnapshot(result.data);
@@ -440,7 +455,15 @@ const RecordingOverlay: React.FC = () => {
           message: t("settings.dictionary.actionError"),
         });
       });
-  }, [applyCorrectionSnapshot, shouldPauseNotice, t, visibleNotice]);
+  }, [
+    actionPendingToken,
+    applyCorrectionSnapshot,
+    focusWithinNotice,
+    hoveringNotice,
+    shouldPauseNotice,
+    t,
+    visibleNotice,
+  ]);
 
   const runNoticeAction = async (
     token: number,
@@ -749,6 +772,7 @@ const RecordingOverlay: React.FC = () => {
               wrong: entry.wrong,
               right: entry.right,
             })}
+            ref={noticeRef}
             className={`learned-pill ${noticeBusy ? "busy" : ""}`}
             {...pauseHandlers}
           >
@@ -809,7 +833,7 @@ const RecordingOverlay: React.FC = () => {
 
     return (
       <div dir={direction} className={`ov-stage ${position} ov-fade show`}>
-        <div className="correction-card" {...pauseHandlers}>
+        <div ref={noticeRef} className="correction-card" {...pauseHandlers}>
           <div className="correction-copy" tabIndex={0}>
             <div className="correction-title-row">
               <span className="scheck" aria-hidden="true">

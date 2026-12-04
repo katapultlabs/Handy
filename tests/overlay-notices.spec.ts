@@ -184,6 +184,29 @@ test("pauses expiry while the notice is hovered", async ({ page }) => {
     });
 });
 
+test("a keyboard action does not leave the next notice paused", async ({
+  page,
+}) => {
+  // The focused button goes away with its card, without a blur event.
+  await page.goto("/tests/fixtures/overlay-notices.html?start=1");
+  await page.mouse.move(0, 0);
+  const accept = page.getByRole("button", { name: "Always replace" });
+  await accept.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".learned-pill")).toBeVisible();
+  await expect
+    .poll(async () => await fixtureCalls(page))
+    .toContainEqual({
+      command: "act_on_correction_notice",
+      payload: { token: 101, action: "accept" },
+    });
+  await page.waitForTimeout(300);
+  expect(await fixtureCalls(page)).not.toContainEqual({
+    command: "pause_correction_notice",
+    payload: { token: 102, paused: true },
+  });
+});
+
 test("keeps actions and an error visible in the 560 by 112 native window", async ({
   page,
 }) => {
