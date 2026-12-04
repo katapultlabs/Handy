@@ -53,8 +53,9 @@ git merge-tree --write-tree origin/main upstream/main | grep -E 'CONFLICT \((mod
 Look at the fork's high-risk areas even when they merge cleanly:
 
 - `src-tauri/src/managers/history.rs`: did `MIGRATIONS` or `user_version` change?
-- `managers/transcription.rs`, `post_process_transcription_text`: the Dictionary
-  pass must stay directly after the custom-words pass.
+- `managers/transcription.rs`, `post_process_transcription_text`: the fork's
+  word passes must keep their order (fuzzy proposal, then the sound tier, then
+  the exact tier), and the exact tier must run again after the LLM.
 - Files that upstream deleted or rewrote and that fork features hook into
   (onboarding, overlay, notices/toasts, `lib.rs` command lists, the app menu).
 - `settings.rs` defaults and setting migrations. A fork setting that resets is
@@ -67,7 +68,7 @@ Look at the fork's high-risk areas even when they merge cleanly:
 
 - One line: how many commits since the last merge, and the date range.
 - A table `Upstream change | Why we want it`, most useful first, with PR numbers.
-  Say what matters for this user (English + Spanish, the Dictionary, macOS).
+  Say what matters for this user (English + Spanish, the word list and learner, macOS).
 - **What the dry run showed**: the real work (deleted files that fork
   features hook into, large hunks) and what has a known answer (§3 below).
 - **Recommendation**: merge all of `upstream/main`. Do not cherry-pick:
@@ -122,7 +123,7 @@ In addition to FORK.md §3:
 | --- | --- |
 | `src/overlay/RecordingOverlay.tsx` | Take the fork side (its `register(...)` list with a `disposed` flag). Port upstream's new listeners and render changes into it. |
 | `src-tauri/src/overlay.rs` | Keep the fork's "learned" state, `OVERLAY_NOTICE` size, and `WINDOWS_OVERLAY_STATE` (learned=2, live=1), and the main-thread show path that calls `correction_notices`. Add upstream's new flags. `hide_recording_overlay` = upstream's flag resets + the fork's `recording_finished_on_main` hand-off. |
-| `managers/transcription.rs` | The Dictionary pass sits directly after the custom-words pass, wherever upstream moves that pass. |
+| `managers/transcription.rs` | Keep the fork's word passes in order (fuzzy proposal off the paste path, sound tier, exact tier), wherever upstream moves its custom-words pass. Keep the exact tier after the LLM. Upstream's `apply_custom_words` stays wrapped in `catch_unwind`. |
 | `managers/history.rs` | Upstream's `MIGRATIONS` and `ADDED_COLUMNS` exactly. The fork adds only the `dictionary_db::move_out_of_history` call, directly before upstream's migrations run. |
 | `src-tauri/src/lib.rs` | Keep both sides of `collect_commands!`, `collect_events!`, and the `mod` lines. Keep `quit_shortcut::build_app_menu` in the macOS builder chain. |
 | `src/App.tsx` | Keep both import sets. Upstream removed `listen` once; fork listeners need it back. `PermissionHelper` stays a global layer. |
@@ -160,7 +161,7 @@ export bindings again. Use bun, never pnpm (pnpm breaks `node_modules`).
 Clippy is not in CI; old upstream warnings are not merge failures.
 
 Then check the parts git merged without conflicts that matter to the fork:
-the Dictionary pass position, the macOS app menu, the overlay notices,
+the order of the word passes, the macOS app menu, the overlay notices,
 `move_out_of_history` order, and the updater config.
 
 ## 5. Fit review (code and UX)
@@ -172,7 +173,7 @@ being asked, from the merged code, with file:line evidence. Group by:
 - **Fix before releasing**: things the merge broke or made wrong (for example, a
   fork feature that bypasses a new upstream query).
 - **Worth rethinking**: upstream now has something a fork feature could use or
-  that overlaps it (for example, a per-entry language that the Dictionary ignored).
+  that overlaps it (for example, a per-entry language that the word list ignored).
 - **Changes how we pitch fork features upstream**: overlap with upstream's own
   features; update `docs/UPSTREAM.md` when it changes.
 - **Cosmetic**: fork screens that do not use upstream's newer tokens and patterns.
@@ -189,7 +190,7 @@ in memory.
   A `tauri dev` build from a Rex-hosted session inherits Rex's permissions.
 - `bun run tauri dev` and test builds use the **real app data** (same
   identifier). Schema changes in a dev build reach the user's database.
-- After a test build, fork settings (the Dictionary, capture) have shown up
+- After a test build, fork settings (Experimental, capture) have shown up
   turned off. Ask the user to check them; find the cause before release if a
   persisted setting really reset.
 - `tccutil reset Accessibility com.pais.handy` clears the grant for every build
@@ -199,7 +200,8 @@ in memory.
   Handy must quit before a second copy starts.
 
 Give the user a short test list: the new upstream features, then the fork's
-features (Dictionary on, in-place capture in Notes, Learn from History edits,
+features (the word list with Experimental on, the Debug playground, in-place
+capture in Notes and a chat app, Learn from History edits,
 paste last transcript, ⌘Q to menu bar, double-tap lock, the drag tile via
 Debug `Cmd+Shift+D` → onboarding preview). Then stop and wait. Small polish
 requests usually follow; do them on the same branch.
