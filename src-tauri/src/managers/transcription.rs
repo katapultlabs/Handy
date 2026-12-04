@@ -1778,19 +1778,43 @@ pub(crate) fn word_corrections(settings: &AppSettings) -> Replacer {
     )
 }
 
+/// True when fuzzy correction proposes for these settings: learning is on
+/// and there are Custom Words. Cheap, so the paste path can ask it.
+pub(crate) fn fuzzy_proposes(settings: &AppSettings) -> bool {
+    settings.experimental_enabled && !settings.custom_words.is_empty()
+}
+
 /// What fuzzy correction would write for `text`, when that differs and
-/// learning is on. The caller hands the pair to the learner as source
-/// `fuzzy`, which only proposes. `None` when there is nothing to propose.
-pub(crate) fn fuzzy_proposal(text: &str, settings: &AppSettings) -> Option<String> {
-    if !settings.experimental_enabled || settings.custom_words.is_empty() {
+/// learning is on, as `(original, proposal)`. The caller hands the pair to
+/// the learner as source `fuzzy`, which only proposes. `None` when there is
+/// nothing to propose.
+///
+/// Both sides come back with whitespace collapsed to single spaces, as
+/// fuzzy correction writes its output, so a line break or a double space
+/// is never a proposal. It takes tens of milliseconds on a long dictation:
+/// call it off the paste path. A panic inside fuzzy correction proposes
+/// nothing.
+pub(crate) fn fuzzy_proposal(text: &str, settings: &AppSettings) -> Option<(String, String)> {
+    if !fuzzy_proposes(settings) {
         return None;
     }
-    let fuzzy = apply_custom_words(
-        text,
-        &settings.custom_words,
-        settings.word_correction_threshold,
-    );
-    (fuzzy != text).then_some(fuzzy)
+    let fuzzy = catch_unwind(AssertUnwindSafe(|| {
+        apply_custom_words(
+            text,
+            &settings.custom_words,
+            settings.word_correction_threshold,
+        )
+    }))
+    .map_err(|payload| {
+        error!(
+            "Fuzzy correction panicked: {}; nothing proposed",
+            panic_payload_message(payload.as_ref())
+        );
+    })
+    .ok()?;
+    let collapse = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (original, proposal) = (collapse(text), collapse(&fuzzy));
+    (proposal != original).then_some((original, proposal))
 }
 
 /// The exact tier, filler removal, and normalization of `heard`, as
@@ -2626,6 +2650,68 @@ mod tests {
         assert!(matches!(plan.task, Task::Transcribe));
         assert_eq!(plan.language.as_deref(), Some("es"));
         assert_eq!(plan.target_language, None);
+    }
+
+    #[test]
+    fn fuzzy_proposal_ignores_whitespace_and_needs_learning_on() {
+        let settings = AppSettings {
+            experimental_enabled: true,
+            custom_words: vec!["Katapult".to_string()],
+            ..Default::default()
+        };
+        // Only line breaks, double or trailing spaces: nothing to propose.
+        for text in [
+            "First line.\nSecond line.",
+            "one  two",
+            "one two ",
+            "para one\n\npara two",
+        ] {
+            assert_eq!(fuzzy_proposal(text, &settings), None, "{text:?}");
+        }
+        // A real change: both sides in the same spacing, so only the words
+        // differ.
+        assert_eq!(
+            fuzzy_proposal("we met the\ncatapult  team", &settings),
+            Some((
+                "we met the catapult team".to_string(),
+                "we met the Katapult team".to_string()
+            ))
+        );
+        // Learning off, or no Custom Words: fuzzy correction acts instead.
+        let off = AppSettings {
+            experimental_enabled: false,
+            ..settings.clone()
+        };
+        assert!(!fuzzy_proposes(&off));
+        assert_eq!(fuzzy_proposal("the catapult team", &off), None);
+        let empty = AppSettings {
+            custom_words: Vec::new(),
+            ..settings
+        };
+        assert!(!fuzzy_proposes(&empty));
+    }
+
+    #[test]
+    #[ignore = "optimized timing; run with --release --ignored --nocapture"]
+    fn fuzzy_proposal_timing() {
+        let words: Vec<String> = (0..60).map(|i| format!("Termino{i}x")).collect();
+        let settings = AppSettings {
+            experimental_enabled: true,
+            custom_words: words,
+            ..Default::default()
+        };
+        let sentence = "so today we are going to talk about the catapult team and \
+                        the work os migration that started last week, ";
+        for repeat in [5usize, 20, 60] {
+            let text = sentence.repeat(repeat);
+            let n = text.split_whitespace().count();
+            let start = std::time::Instant::now();
+            let _ = std::hint::black_box(fuzzy_proposal(&text, &settings));
+            println!(
+                "{n} words x 60 custom words: fuzzy_proposal {:?}",
+                start.elapsed()
+            );
+        }
     }
 
     #[test]

@@ -955,18 +955,25 @@ impl ShortcutAction for TranscribeAction {
                             }
 
                             // Fork: what fuzzy correction would have changed
-                            // becomes a suggestion, off the paste path.
-                            if let Some(proposal) = crate::managers::transcription::fuzzy_proposal(
-                                &final_text,
-                                &get_settings(&ah),
-                            ) {
+                            // becomes a suggestion. Worked out on its own
+                            // thread: it takes tens of milliseconds on a long
+                            // dictation, and the paste must not wait for it.
+                            let settings = get_settings(&ah);
+                            if crate::managers::transcription::fuzzy_proposes(&settings) {
                                 if let Some(dm) = ah
                                     .try_state::<Arc<crate::dictionary_store::DictionaryManager>>()
                                 {
                                     let dm = Arc::clone(&dm);
-                                    let (original, language) =
+                                    let (text, language) =
                                         (final_text.clone(), paste_language.clone());
                                     tauri::async_runtime::spawn_blocking(move || {
+                                        let Some((original, proposal)) =
+                                            crate::managers::transcription::fuzzy_proposal(
+                                                &text, &settings,
+                                            )
+                                        else {
+                                            return;
+                                        };
                                         if let Err(err) = dm.learn_from_edit(
                                             &original,
                                             &proposal,
