@@ -124,6 +124,10 @@ enum TemporalAction {
 /// Pure timing/state model for one capture anchor. `Instant`s are supplied by
 /// the caller, so notification coalescing and closing are unit-testable
 /// without Accessibility or wall-clock sleeps.
+/// A field emptied within this long of the last read counts as a sent
+/// message: that read showed what was sent.
+const SENT_FRESH_MS: u64 = 1_500;
+
 struct CaptureTemporalState {
     observer_supported: bool,
     /// When the paste happened; snapshot times count from here.
@@ -146,6 +150,9 @@ struct CaptureTemporalState {
     judged: Option<String>,
     /// Until then, fallback reads come every [`FALLBACK_FAST_MS`].
     fast_until: std::time::Instant,
+    /// When the field was last read, to tell a sent message from a field
+    /// emptied long after the last look.
+    last_read: Option<std::time::Instant>,
 }
 
 impl CaptureTemporalState {
@@ -164,6 +171,7 @@ impl CaptureTemporalState {
             unresolved: false,
             judged: None,
             fast_until: now + std::time::Duration::from_millis(FALLBACK_FAST_AFTER_PASTE_MS),
+            last_read: None,
         }
     }
 
@@ -257,6 +265,7 @@ impl CaptureTemporalState {
         now: std::time::Instant,
         observation: SettledObservation,
     ) -> Option<TemporalAction> {
+        let previous_read = self.last_read.replace(now);
         // New text: the person is at work in the field, read it closely.
         let new_text = match &observation {
             SettledObservation::Edited { text, .. } => {
@@ -304,12 +313,23 @@ impl CaptureTemporalState {
                 None
             }
             SettledObservation::Cleared => match self.pending() {
-                // The field was emptied (a message sent, say): the edit before
-                // it is judged, but not as a final read.
-                Some(_) if !self.unresolved => Some(TemporalAction::Judge {
-                    close: Close::Unknown,
-                    then_drop: true,
-                }),
+                // The field was emptied right after a read that showed the
+                // edit: a message sent. That is the person saying the text is
+                // done. An older read may not be what was sent: not final.
+                Some(_) if !self.unresolved => {
+                    // With notifications, any change since the last read
+                    // would have been read; without, the last poll must be
+                    // recent.
+                    let fresh = self.observer_supported
+                        || previous_read.is_some_and(|read| {
+                            now.saturating_duration_since(read)
+                                <= std::time::Duration::from_millis(SENT_FRESH_MS)
+                        });
+                    Some(TemporalAction::Judge {
+                        close: if fresh { Close::Sent } else { Close::Unknown },
+                        then_drop: true,
+                    })
+                }
                 _ => Some(TemporalAction::Drop),
             },
             SettledObservation::Unresolved => {
@@ -1598,8 +1618,8 @@ mod macos_impl {
                 let cleared = observation == SettledObservation::Cleared;
                 let action = a.temporal.observed(Instant::now(), observation);
                 if cleared && matches!(action, Some(TemporalAction::Judge { .. })) {
-                    // An edit, then the field emptied (a chat message sent):
-                    // judged as not final. Shows how often that happens.
+                    // An edit, then the field emptied (a chat message sent).
+                    // Shows how often that happens.
                     count(app, "judged_on_clear", a.app_id.as_deref());
                 }
                 if let Some(action) = action {
@@ -1887,14 +1907,14 @@ mod tests {
     }
 
     #[test]
-    fn clearing_the_field_judges_the_edit_as_not_final_and_ends_the_anchor() {
+    fn clearing_the_field_right_after_a_read_is_a_sent_message() {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.observed(start, edited("we use Katapult daily"));
         assert_eq!(
             state.observed(ms(start, 500), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
-                close: Close::Unknown,
+                close: Close::Sent,
                 then_drop: true
             })
         );
@@ -1902,6 +1922,32 @@ mod tests {
         assert_eq!(
             quiet.observed(start, SettledObservation::Cleared),
             Some(TemporalAction::Drop)
+        );
+    }
+
+    #[test]
+    fn without_notifications_only_a_recent_poll_makes_a_clear_a_send() {
+        let start = std::time::Instant::now();
+        // A polled app (WhatsApp sends no value notifications).
+        let mut polled = CaptureTemporalState::new(start, false, PASTED);
+        polled.observed(start, edited("we use Katapult daily"));
+        assert_eq!(
+            polled.observed(ms(start, 200), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Sent,
+                then_drop: true
+            })
+        );
+        // The last look was long before the field emptied: maybe not what
+        // was sent.
+        let mut stale = CaptureTemporalState::new(start, false, PASTED);
+        stale.observed(start, edited("we use Katapult daily"));
+        assert_eq!(
+            stale.observed(ms(start, SENT_FRESH_MS + 500), SettledObservation::Cleared),
+            Some(TemporalAction::Judge {
+                close: Close::Unknown,
+                then_drop: true
+            })
         );
     }
 

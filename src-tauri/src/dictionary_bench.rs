@@ -760,6 +760,7 @@ pub fn parse_read(close: Option<&str>) -> Result<Close> {
         None => Ok(Close::Unknown),
         Some("next_dictation" | "next_dictation_now") => Ok(Close::NextDictation),
         Some("stable") => Ok(Close::Stable),
+        Some("sent") => Ok(Close::Sent),
         Some("idle" | "focus_change") => Ok(Close::Unknown),
         Some(other) => Err(anyhow!("unknown close reason {other:?}")),
     }
