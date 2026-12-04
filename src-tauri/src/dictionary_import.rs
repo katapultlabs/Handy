@@ -146,19 +146,19 @@ pub(crate) fn person_owned_clause(conn: &Connection) -> Result<&'static str> {
     })
 }
 
-/// A replacement's `to` that names something (it has a capital: Katapult,
+/// A replacement's `to` that names snything (it has a capital: Katalyst,
 /// Claude Design, UX/UI) is also a word the model should be told about.
 fn looks_like_a_name(to: &str) -> bool {
     to.chars().any(char::is_uppercase)
 }
 
-/// "Catapult's" → "Catapult", when both sides of a pair end in `'s`. The
+/// "Catalyst's" → "Catalyst", when both sides of a pair end in `'s`. The
 /// exact tier keeps a trailing `'s`, so the bare pair covers both.
 fn without_possessive(s: &str) -> Option<&str> {
     s.strip_suffix("'s").or_else(|| s.strip_suffix("’s"))
 }
 
-/// One capitalized word: "Bloomer", "Pereda", not "catapult" or "Omar key".
+/// One capitalized word: "Miller", "Pareda", not "catalyst" or "Oh lama".
 fn is_one_capitalized_word(s: &str) -> bool {
     let mut chars = s.chars();
     chars.next().is_some_and(char::is_uppercase)
@@ -172,8 +172,8 @@ fn is_one_capitalized_word(s: &str) -> bool {
 ///   punctuation: "UXUI → UX/UI") needs no rule: its
 ///   `right` becomes a Custom Word, which the exact tier matches by fold.
 /// - Any other pair becomes a word replacement for every language. A
-///   capitalized one-word name fixed to another name ("Bloomer → Blumer")
-///   matches only that casing, so "a late bloomer" stays as said.
+///   capitalized one-word name fixed to another name ("Miller → Müller")
+///   matches only that casing, so "a local miller" stays as said.
 /// - Each `right` that looks like a name becomes a Custom Word too.
 pub fn merge_into_settings(rows: &[ActiveRow], settings: &mut AppSettings) -> ImportReport {
     let mut report = ImportReport::default();
@@ -186,7 +186,7 @@ pub fn merge_into_settings(rows: &[ActiveRow], settings: &mut AppSettings) -> Im
             (from, to) = (f, t);
         }
         // A fold-equal pair needs no rule, unless the Custom Word alone would
-        // leave it as said: "cerritos -> Cerritos" was taught on purpose.
+        // leave it as said: "laguna -> Laguna" was taught on purpose.
         let needs_rule = fold_key(from) != fold_key(to)
             || crate::audio_toolkit::replacements::heard_as_ordinary_word(from, to);
         if !from.is_empty() && needs_rule {
@@ -258,19 +258,19 @@ mod tests {
         }
     }
 
-    /// Shaped like the active rows of a real dictionary.db.
+    /// Invented rows shaped like the active rows of a dictionary.db.
     fn fixture() -> Vec<ActiveRow> {
         vec![
-            row("catapult", "Katapult", None),
-            row("Catapult's", "Katapult's", None),
-            row("Verselle", "Vercel", None),
-            row("claw design", "Claude Design", None),
+            row("catalyst", "Katalyst", None),
+            row("Catalyst's", "Katalyst's", None),
+            row("Vurcell", "Vercel", None),
+            row("clod design", "Claude Design", None),
             row("UXUI", "UX/UI", None),
             row("Maine", "main", None),
-            row("Omar key", "Omarchy", None),
-            row("cerritos", "Cerritos", Some("es")),
-            row("Bloomer", "Blumer", Some("en")),
-            row("Pereda", "Pereira", None),
+            row("Oh lama", "Ollama", None),
+            row("laguna", "Laguna", Some("es")),
+            row("Miller", "Müller", Some("en")),
+            row("Pareda", "Parera", None),
         ]
     }
 
@@ -290,27 +290,27 @@ mod tests {
         assert_eq!(
             settings.word_replacements,
             vec![
-                rule("catapult", "Katapult", None, false),
-                rule("Verselle", "Vercel", None, true),
-                rule("claw design", "Claude Design", None, false),
+                rule("catalyst", "Katalyst", None, false),
+                rule("Vurcell", "Vercel", None, true),
+                rule("clod design", "Claude Design", None, false),
                 rule("Maine", "main", None, false),
-                rule("Omar key", "Omarchy", None, false),
-                rule("cerritos", "Cerritos", None, false),
-                rule("Bloomer", "Blumer", None, true),
-                rule("Pereda", "Pereira", None, true),
+                rule("Oh lama", "Ollama", None, false),
+                rule("laguna", "Laguna", None, false),
+                rule("Miller", "Müller", None, true),
+                rule("Pareda", "Parera", None, true),
             ]
         );
         assert_eq!(
             settings.custom_words,
             [
-                "Katapult",
+                "Katalyst",
                 "Vercel",
                 "Claude Design",
                 "UX/UI",
-                "Omarchy",
-                "Cerritos",
-                "Blumer",
-                "Pereira"
+                "Ollama",
+                "Laguna",
+                "Müller",
+                "Parera"
             ]
         );
         assert_eq!(
@@ -337,29 +337,29 @@ mod tests {
         );
         assert_eq!(
             replacer.apply(
-                "Catapult's app on Verselle: open claw design, push to Maine, install \
-                 Omar key, ask Bloomer and Pereda about the uxui kit. A late bloomer.",
+                "Catalyst's app on Vurcell: open clod design, push to Maine, install \
+                 Oh lama, ask Miller and Pareda about the uxui kit. A local miller.",
                 Some("en"),
             ),
-            "Katapult's app on Vercel: open Claude Design, push to main, install \
-             Omarchy, ask Blumer and Pereira about the UX/UI kit. A late bloomer."
+            "Katalyst's app on Vercel: open Claude Design, push to main, install \
+             Ollama, ask Müller and Parera about the UX/UI kit. A local miller."
         );
         assert_eq!(
-            replacer.apply("Vamos a cerritos con Pereda.", Some("es")),
-            "Vamos a Cerritos con Pereira."
+            replacer.apply("Vamos a laguna con Pareda.", Some("es")),
+            "Vamos a Laguna con Parera."
         );
     }
 
     #[test]
     fn a_second_import_and_existing_entries_add_nothing() {
         let mut settings = AppSettings {
-            custom_words: vec!["katapult".into(), "Medellín".into()],
+            custom_words: vec!["katalyst".into(), "Málaga".into()],
             word_replacements: vec![rule("Maine", "main", None, false)],
             ..Default::default()
         };
         merge_into_settings(&fixture(), &mut settings);
         // The existing spelling of a Custom Word is kept.
-        assert_eq!(settings.custom_words[0], "katapult");
+        assert_eq!(settings.custom_words[0], "katalyst");
         assert_eq!(
             settings
                 .word_replacements
@@ -384,14 +384,14 @@ mod tests {
         let mut settings = AppSettings::default();
         merge_into_settings(
             &[
-                row("Catapult", "Katapult", None),
-                row("catapult", "Katapult", None),
+                row("Catalyst", "Katalyst", None),
+                row("catalyst", "Katalyst", None),
             ],
             &mut settings,
         );
         assert_eq!(
             settings.word_replacements,
-            [rule("catapult", "Katapult", None, false)]
+            [rule("catalyst", "Katalyst", None, false)]
         );
     }
 
@@ -413,11 +413,11 @@ mod tests {
         drop(crate::dictionary_db::open(&path).unwrap());
         let conn = Connection::open(&path).unwrap();
         for (wrong, right, state, enabled, language) in [
-            ("catapult", "Katapult", "active", 1, ""),
-            ("Matthias", "Matías", "rejected", 1, "es"),
-            ("omething", "Something", "proposed", 1, ""),
+            ("catalyst", "Katalyst", "active", 1, ""),
+            ("Andreas", "Andrés", "rejected", 1, "es"),
+            ("nything", "Anything", "proposed", 1, ""),
             ("Maine", "main", "active", 0, ""),
-            ("cerritos", "Cerritos", "active", 1, "es-CO"),
+            ("laguna", "Laguna", "active", 1, "es-CO"),
         ] {
             conn.execute(
                 "INSERT INTO dictionary (wrong, right, source, state, enabled, language,
@@ -447,8 +447,8 @@ mod tests {
         assert_eq!(
             rows,
             [
-                row("catapult", "Katapult", None),
-                row("cerritos", "Cerritos", Some("es")),
+                row("catalyst", "Katalyst", None),
+                row("laguna", "Laguna", Some("es")),
             ]
         );
         assert_eq!(snapshot(&conn), before);

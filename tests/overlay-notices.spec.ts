@@ -18,7 +18,7 @@ const fixtureCalls = (page: Page) =>
 test.beforeEach(async ({ page }) => {
   await page.goto("/tests/fixtures/overlay-notices.html");
   await expect(
-    page.getByText("Always replace catapult with Katapult?", { exact: true }),
+    page.getByText("Always replace catalyst with Katalyst?", { exact: true }),
   ).toBeVisible();
 });
 
@@ -52,7 +52,7 @@ test("discards a stale event snapshot after a newer revision", async ({
     }),
   ).toBeVisible();
   await expect(page.getByText("fresh phrase", { exact: false })).toBeVisible();
-  await expect(page.getByText("catapult", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("catalyst", { exact: false })).toHaveCount(0);
 });
 
 test("handles every correction in a queued batch", async ({ page }) => {
@@ -112,14 +112,14 @@ test("Next exposes the following notice without rejecting the pair", async ({
 test("keeps a failed action visible with a retry error", async ({ page }) => {
   await page.goto("/tests/fixtures/overlay-notices.html?fail=accept");
   await expect(
-    page.getByText("Always replace catapult with Katapult?", { exact: true }),
+    page.getByText("Always replace catalyst with Katalyst?", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Always replace" }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "Could not save the correction. Please try again.",
   );
   await expect(
-    page.getByText("Always replace catapult with Katapult?", { exact: true }),
+    page.getByText("Always replace catalyst with Katalyst?", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Always replace" }).click();
   await expect(page.getByText("sense again", { exact: false })).toBeVisible();
@@ -148,7 +148,7 @@ test("suppresses a notice during recording and restores it afterward", async ({
     ).overlayNoticeFixture.setRecording(false),
   );
   await expect(
-    page.getByText("Always replace catapult with Katapult?", { exact: true }),
+    page.getByText("Always replace catalyst with Katalyst?", { exact: true }),
   ).toBeVisible();
   await expect
     .poll(async () => await fixtureCalls(page))

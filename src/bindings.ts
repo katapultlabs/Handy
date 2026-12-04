@@ -2361,7 +2361,7 @@ export type WordReplacement = { from: string; to: string;
  */
 language?: string | null; 
 /**
- * Match `from` only with its exact casing ("Bloomer" but not "bloomer").
+ * Match `from` only with its exact casing ("Miller" but not "miller").
  * Always written, so the window never sees it missing.
  */
 match_case?: boolean }

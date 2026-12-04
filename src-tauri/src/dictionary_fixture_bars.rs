@@ -1,5 +1,4 @@
-//! The learner's bars (learning review, sections 4.1 and 4.2, without a
-//! lexicon), measured on the 86 invented edits in
+//! The learner's bars (without a lexicon), measured on the 86 invented edits in
 //! `tests/fixtures/learning_cases.json`. A change to a gate that moves a
 //! case's decision fails here with the case named.
 
@@ -228,9 +227,10 @@ fn the_fixture_bars_hold_without_a_lexicon() {
     assert_eq!((terms.len(), others.len()), (18, 68));
     let name = |c: &Case| format!("{}: {:?} -> {:?}", c.kind, c.original, c.corrected);
 
-    // 4.1: visible items from non-term edits at first sight, capture: at
+    // Visible items from non-term edits at first sight, capture: at
     // most 3 of 68, all of them a half-typed name. A mid-edit read is taken
-    // here as final, the worst case: Phase A has no Final rule yet.
+    // here as final, the worst case: as if capture had no rule for final
+    // reads.
     let visible: Vec<&(Case, Run)> = others
         .iter()
         .filter(|(_, r)| r.capture_first.visible())
@@ -247,10 +247,10 @@ fn the_fixture_bars_hold_without_a_lexicon() {
         .collect();
     assert!(unsure.is_empty(), "visible when read mid-edit: {unsure:#?}");
 
-    // 4.1: wrong automatic rules on fixtures: 0. No non-term edit becomes a
+    // Wrong automatic rules on fixtures: 0. No non-term edit becomes a
     // rule without a click, from History or from two final captures. A
     // mid-edit read cannot come from History, and a half-typed name read
-    // final twice is the case only the Final rule (Phase B) removes.
+    // final twice is the case only the rule for final reads removes.
     let wrong: Vec<String> = others
         .iter()
         .filter(|(c, _)| c.kind != "M")
@@ -274,14 +274,14 @@ fn the_fixture_bars_hold_without_a_lexicon() {
         "half-typed names that became rules"
     );
 
-    // 4.1: no question at first sight, from any source.
+    // No question at first sight, from any source.
     for (c, r) in &runs {
         assert_eq!(r.history.question, 0, "History asked: {}", name(c));
         assert_eq!(r.capture_first.question, 0, "capture asked: {}", name(c));
         assert_eq!(r.unsure_first.question, 0, "capture asked: {}", name(c));
     }
 
-    // 4.1: prompt precision on fixtures. Every question over two capture
+    // Prompt precision on fixtures. Every question over two capture
     // dictations is about a term: no unwanted prompt at all.
     let unwanted: Vec<String> = others
         .iter()
@@ -290,7 +290,7 @@ fn the_fixture_bars_hold_without_a_lexicon() {
         .collect();
     assert!(unwanted.is_empty(), "unwanted prompts: {unwanted:#?}");
 
-    // 4.2: term corrections, capture without the lexicon. A capture never
+    // Term corrections, capture without the lexicon. A capture never
     // writes a rule at first sight; a term whose fix only changed case,
     // accents, or spacing becomes a Custom Word. By the second dictation at
     // least 14 act or ask.
@@ -319,7 +319,7 @@ fn the_fixture_bars_hold_without_a_lexicon() {
         "capture acts or asks by the second on {by_second} of 18"
     );
 
-    // 4.2: explicit (History). The review's bar, at least 17 act, needs the
+    // Explicit (History). A bar of at least 17 acting needs the
     // lexicon; without it a lowercase or accented target is plain and only
     // offered. Every term at least acts or is offered, and none is lost.
     let explicit_act = terms.iter().filter(|(_, r)| r.history.acted()).count();
@@ -343,7 +343,7 @@ fn the_fixture_bars_hold_without_a_lexicon() {
     );
 }
 
-/// 4.1: waiting suggestions, at most 3. Every case, two capture dictations
+/// Waiting suggestions, at most 3. Every case, two capture dictations
 /// each, in one store, and nobody answers.
 #[test]
 fn no_more_than_three_suggestions_wait_after_the_whole_corpus() {

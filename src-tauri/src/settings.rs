@@ -117,7 +117,7 @@ pub struct WordReplacement {
     /// applies in every language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    /// Match `from` only with its exact casing ("Bloomer" but not "bloomer").
+    /// Match `from` only with its exact casing ("Miller" but not "miller").
     /// Always written, so the window never sees it missing.
     #[serde(default)]
     pub match_case: bool,

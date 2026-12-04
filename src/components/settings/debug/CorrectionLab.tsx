@@ -33,8 +33,8 @@ const PRESETS: {
 }[] = [
   {
     id: "name",
-    original: "we shipped the catapult build today",
-    corrected: "we shipped the Katapult build today",
+    original: "we shipped the catalyst build today",
+    corrected: "we shipped the Katalyst build today",
     language: "en",
   },
   {
@@ -57,8 +57,8 @@ const PRESETS: {
   },
   {
     id: "casing",
-    original: "the meeting is in cerritos",
-    corrected: "the meeting is in Cerritos",
+    original: "the meeting is in laguna",
+    corrected: "the meeting is in Laguna",
     language: "en",
   },
   {

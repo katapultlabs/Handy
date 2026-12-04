@@ -493,8 +493,8 @@ pub(crate) async fn process_transcription_output(
             PostProcessOutcome::Skipped => {}
             PostProcessOutcome::Failed => post_process_failed = true,
             PostProcessOutcome::Done(processed_text) => {
-                // The LLM can undo a correction ("Katapult" back to
-                // "Catapult"), so the exact tier runs again on its reply.
+                // The LLM can undo a correction ("Katalyst" back to
+                // "Catalyst"), so the exact tier runs again on its reply.
                 let processed_text = crate::managers::transcription::correct_post_processed(
                     processed_text,
                     &settings,

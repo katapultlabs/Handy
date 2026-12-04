@@ -410,7 +410,7 @@ def non_term_errors(ref_text, hyp_text, terms):
     """Word errors on reference words that are not part of a term.
 
     Insertions next to a term word are ignored: they are usually the term
-    split in two ("Omar key"), which term recall already counts."""
+    split in two ("Oh lama"), which term recall already counts."""
     ref, hyp = wer_tokens(ref_text), wer_tokens(hyp_text)
     mask = term_mask(ref, terms)
     errors, prev = 0, None

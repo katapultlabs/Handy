@@ -25,8 +25,8 @@ let sandbox: BenchSnapshot = {
 
 const row = (state: string): DictionaryRow => ({
   id: 1,
-  wrong: "catapult",
-  right: "Katapult",
+  wrong: "catalyst",
+  right: "Katalyst",
   source: "history",
   state,
   match_case: false,
@@ -170,18 +170,18 @@ const observe = (
   sandbox = {
     ...sandbox,
     rows: [{ entry: row("active"), dictations: [id], guard_language: null }],
-    custom_words: ["Katapult"],
+    custom_words: ["Katalyst"],
     word_replacements: [
-      { from: "catapult", to: "Katapult", match_case: false },
+      { from: "catalyst", to: "Katalyst", match_case: false },
     ],
   };
   return report(
     {
-      wrong: "catapult",
-      right: "Katapult",
+      wrong: "catalyst",
+      right: "Katalyst",
       gates: gates(true),
-      from: "catapult",
-      to: "Katapult",
+      from: "catalyst",
+      to: "Katalyst",
       verdict: "act",
       decision: "act",
       to_class: "name",
@@ -197,8 +197,8 @@ const observe = (
       notice: {
         kind: "learned",
         entry_id: 1,
-        wrong: "catapult",
-        right: "Katapult",
+        wrong: "catalyst",
+        right: "Katalyst",
         guard_language: null,
       },
       sees: "pill",
@@ -280,7 +280,7 @@ mockIPC(
         };
         return structuredClone(sandbox);
       case "bench_apply":
-        return String(args.text).replace(/\bcatapult\b/g, "Katapult");
+        return String(args.text).replace(/\bcatalyst\b/g, "Katalyst");
     }
     return null;
   },

@@ -1,6 +1,6 @@
-//! Tests of the sound tier. Every name here is invented or generic: "Yoifer"
-//! stands for a Spanish name the model writes as letter clumps ("JFE",
-//! "JFR", "JFER").
+//! Tests of the sound tier. Every name here is invented or generic: "Yoiner"
+//! stands for a Spanish name the model writes as letter clumps ("JNE",
+//! "JNR", "JNER").
 
 use super::*;
 use crate::settings::{get_default_settings, WordReplacement};
@@ -68,21 +68,21 @@ fn assert_unchanged(matcher: &SoundMatcher, texts: &[&str]) {
     }
 }
 
-/// The owner-style word list: a company, products, places, and people.
+/// An invented word list: a company, products, places, and people.
 const WORDS: &[&str] = &[
-    "Katapult", "Vercel", "Pereira", "Cerritos", "Tamés", "Méndez", "Leeds", "Berta", "Rhodes",
-    "Darío", "Yoifer",
+    "Katalyst", "Vercel", "Parera", "Laguna", "Tamés", "Méndez", "Leeds", "Berta", "Rhodes",
+    "Darío", "Yoiner",
 ];
 
 // --- keys ------------------------------------------------------------------
 
 #[test]
 fn english_and_spanish_keys_share_one_alphabet() {
-    assert_eq!(k(key_es("Yoifer")), key("YVFVR"));
-    assert_eq!(k(key_en("Yoifer")), key("YVFVR"));
+    assert_eq!(k(key_es("Yoiner")), key("YVNVR"));
+    assert_eq!(k(key_en("Yoiner")), key("YVNVR"));
     // English j and Spanish y meet in Y; Spanish j and English h in H.
-    assert_eq!(k(key_en("Jeifer")), key("YVFVR"));
-    assert_eq!(k(key_es("Yeyfer")), key("YVFVR"));
+    assert_eq!(k(key_en("Jeiner")), key("YVNVR"));
+    assert_eq!(k(key_es("Yeyner")), key("YVNVR"));
     assert_eq!(k(key_es("Jaime")), key("HVMV"));
     assert_eq!(k(key_en("Haime")), key("HVM"));
     // Spanish: silent h, v = b, z and soft c = s, ll = y, qu = k, ñ.
@@ -102,7 +102,7 @@ fn english_and_spanish_keys_share_one_alphabet() {
 #[test]
 fn a_letter_clump_is_also_read_as_its_spelled_letters() {
     let langs = [Lang::En, Lang::Es];
-    let readings = readings_of(&["JFR"], &langs, &[true]);
+    let readings = readings_of(&["JNR"], &langs, &[true]);
     let spelled: Vec<String> = readings
         .iter()
         .filter(|r| r.spelled)
@@ -113,30 +113,30 @@ fn a_letter_clump_is_also_read_as_its_spelled_letters() {
         .filter(|r| !r.spelled)
         .map(|r| k(r.key.clone()))
         .collect();
-    // jay-ef-ar, jota-efe-erre
-    assert!(spelled.contains(&key("YVFVR")), "{spelled:?}");
-    assert!(spelled.contains(&key("HVTVFVRV")), "{spelled:?}");
+    // jay-en-ar, jota-ene-erre
+    assert!(spelled.contains(&key("YVNVR")), "{spelled:?}");
+    assert!(spelled.contains(&key("HVTVNVRV")), "{spelled:?}");
     // As a word, too.
-    assert!(words.contains(&key("YFR")), "{words:?}");
+    assert!(words.contains(&key("YNR")), "{words:?}");
 }
 
 #[test]
 fn similarity_needs_the_same_first_sound_and_enough_length() {
-    assert_eq!(similarity(b"YVFVR", b"YVFVR"), 1.0);
-    assert!((similarity(b"YVFV", b"YVFVR") - 0.8).abs() < 1e-6);
-    assert_eq!(similarity(b"HVFVR", b"YVFVR"), 0.0);
+    assert_eq!(similarity(b"YVNVR", b"YVNVR"), 1.0);
+    assert!((similarity(b"YVNV", b"YVNVR") - 0.8).abs() < 1e-6);
+    assert_eq!(similarity(b"HVNVR", b"YVNVR"), 0.0);
     assert_eq!(similarity(b"YV", b"YV"), 0.0);
 }
 
 #[test]
 fn token_kinds() {
     let langs = [Lang::En, Lang::Es];
-    assert_eq!(token_kind("JFE", false, &langs), TokenKind::Clump);
+    assert_eq!(token_kind("JNE", false, &langs), TokenKind::Clump);
     assert_eq!(token_kind("JFr", false, &langs), TokenKind::Clump);
     assert_eq!(token_kind("TMS", false, &langs), TokenKind::Clump);
     assert_eq!(token_kind("jfer", false, &langs), TokenKind::Odd);
-    assert_eq!(token_kind("Jeifer", false, &langs), TokenKind::Name);
-    assert_eq!(token_kind("Jeifer", true, &langs), TokenKind::Plain);
+    assert_eq!(token_kind("Jeiner", false, &langs), TokenKind::Name);
+    assert_eq!(token_kind("Jeiner", true, &langs), TokenKind::Plain);
     // Stop words, common acronyms, numbers, and plain words never change.
     for plain in [
         "DE", "LA", "IT", "API", "CEO", "OK", "hmm", "R2D2", "casa", "versal",
@@ -149,7 +149,7 @@ fn token_kinds() {
     }
 }
 
-/// Review finding 1: digraphs count as one sound, abbreviations and plural
+/// Digraphs count as one sound, abbreviations and plural
 /// acronyms are words, and an acronym people can say is no letter clump.
 #[test]
 fn sayable_words_abbreviations_and_plural_acronyms_are_plain() {
@@ -211,7 +211,7 @@ fn sayable_words_abbreviations_and_plural_acronyms_are_plain() {
         );
     }
     // Still not words: the model's letter clumps.
-    for odd in ["jfr", "jfer", "kntro", "rwz"] {
+    for odd in ["jnr", "jfer", "kntro", "rwz"] {
         assert_eq!(token_kind(odd, false, &langs), TokenKind::Odd, "{odd}");
     }
 }
@@ -233,11 +233,11 @@ fn vowels_tell_names_with_the_same_consonants_apart() {
             .any(|v| vowel_skeletons(b).contains(v))
     };
     // English spellings of a Spanish ei keep the term's vowels.
-    assert!(same("Jeifer", "Yeifer"));
-    assert!(same("Jaifer", "Yeifer"));
-    assert!(same("Jayfer", "Yeifer"));
-    assert!(same("Yeyfer", "Yeifer"));
-    assert!(same("Joifer", "Yoifer"));
+    assert!(same("Jeiner", "Yeiner"));
+    assert!(same("Jainer", "Yeiner"));
+    assert!(same("Jayner", "Yeiner"));
+    assert!(same("Yeyner", "Yeiner"));
+    assert!(same("Joiner", "Yoiner"));
     // Different vowels: different names.
     assert!(!same("Paris", "Pérez"));
     assert!(!same("Dumas", "Tamés"));
@@ -248,7 +248,7 @@ fn vowels_tell_names_with_the_same_consonants_apart() {
 
 // --- evidence ------------------------------------------------------------------
 
-/// Review findings 1 and 4: with no stored evidence for a term, the tier
+/// With no stored evidence for a term, the tier
 /// writes nothing, letter clumps included.
 #[test]
 fn no_term_is_written_without_evidence() {
@@ -265,8 +265,8 @@ fn no_term_is_written_without_evidence() {
             "Happy birthday to you.",
             "They have rights too.",
             "Hablé con el Dr. García ayer.",
-            "Y JFR está programado para ejecutar.",
-            "Y JFE está programado.",
+            "Y JNR está programado para ejecutar.",
+            "Y JNE está programado.",
         ],
     );
 }
@@ -274,14 +274,14 @@ fn no_term_is_written_without_evidence() {
 /// A form the store only saw (held, offered, a fuzzy guess) is no evidence.
 #[test]
 fn a_seen_form_is_no_evidence() {
-    let s = settings(&["Yoifer", "Rust", "Knights"], &[]);
-    let state = seen(&[("Yoifer", "JFE"), ("Rust", "REST"), ("Knights", "nights")]);
+    let s = settings(&["Yoiner", "Rust", "Knights"], &[]);
+    let state = seen(&[("Yoiner", "JNE"), ("Rust", "REST"), ("Knights", "nights")]);
     let m = SoundMatcher::new(&s, &state);
     assert_unchanged(
         &m,
         &[
-            "Y JFE está.",
-            "Y JFR está.",
+            "Y JNE está.",
+            "Y JNR está.",
             "We expose a REST endpoint.",
             "I need some rest today.",
             "We worked three nights in a row.",
@@ -289,7 +289,7 @@ fn a_seen_form_is_no_evidence() {
     );
 }
 
-/// Review finding 4: a taught clump matches with its case only, and a
+/// A taught clump matches with its case only, and a
 /// taught word people say never matches by itself (that takes a rule).
 #[test]
 fn a_taught_form_matches_exactly_and_keeps_its_case() {
@@ -316,10 +316,10 @@ fn a_taught_form_matches_exactly_and_keeps_its_case() {
 #[test]
 fn ordinary_acronyms_stay_for_terms_taught_from_words() {
     let rules = [
-        ("Pereda", "Pereira"),
+        ("Pareda", "Parera"),
         ("Tames", "Tamés"),
-        ("cerritos", "Cerritos"),
-        ("catapult", "Katapult"),
+        ("laguna", "Laguna"),
+        ("catalyst", "Katalyst"),
     ];
     let m = SoundMatcher::new(&settings(WORDS, &rules), &SoundState::default());
     assert_unchanged(
@@ -334,7 +334,7 @@ fn ordinary_acronyms_stay_for_terms_taught_from_words() {
     );
 }
 
-/// Review finding 1, the strictest case: each term taught from letters.
+/// The strictest case: each term taught from letters.
 #[test]
 fn sayable_words_stay_even_for_terms_taught_from_letters() {
     let state = taught(&[
@@ -343,7 +343,7 @@ fn sayable_words_stay_even_for_terms_taught_from_letters() {
         ("Berta", "BRT"),
         ("Rhodes", "RDS"),
         ("Darío", "DRY"),
-        ("Pereira", "PRR"),
+        ("Parera", "PRR"),
     ]);
     let m = SoundMatcher::new(&settings(WORDS, &[]), &state);
     assert_unchanged(
@@ -380,71 +380,71 @@ fn plural_acronyms_keep_their_s() {
 
 // --- the motivating case ---------------------------------------------------
 
-/// One fix ("JFER" -> "Yoifer", a rule from History) and the spellings the
+/// One fix ("JNER" -> "Yoiner", a rule from History) and the spellings the
 /// model has not shown yet change too.
 #[test]
 fn one_fix_covers_unseen_spellings() {
-    let s = settings(&["Yoifer"], &[("JFER", "Yoifer")]);
+    let s = settings(&["Yoiner"], &[("JNER", "Yoiner")]);
     let m = SoundMatcher::new(&s, &SoundState::default());
     for (heard, want) in [
-        ("Y JFE está programado.", "Y Yoifer está programado."),
-        ("e JFR está programado.", "e Yoifer está programado."),
-        ("Le dije a Joifer que sí.", "Le dije a Yoifer que sí."),
-        ("Le dije a Yoyfer que sí.", "Le dije a Yoifer que sí."),
-        ("I told jfr about it.", "I told Yoifer about it."),
+        ("Y JNE está programado.", "Y Yoiner está programado."),
+        ("e JNR está programado.", "e Yoiner está programado."),
+        ("Le dije a Joiner que sí.", "Le dije a Yoiner que sí."),
+        ("Le dije a Yoyner que sí.", "Le dije a Yoiner que sí."),
+        ("I told jnr about it.", "I told Yoiner about it."),
     ] {
         assert_eq!(fix(&m, heard), want, "{heard}");
     }
     // The taught form itself, in any casing, is the exact tier's rule: the
     // sound tier leaves it.
-    assert_eq!(fix(&m, "Y JFER está."), "Y JFER está.");
+    assert_eq!(fix(&m, "Y JNER está."), "Y JNER está.");
     assert_eq!(fix(&m, "I told jfer."), "I told jfer.");
 }
 
 /// The same with the fix kept as stored evidence instead of a rule.
 #[test]
 fn a_stored_taught_form_teaches_like_a_rule() {
-    let s = settings(&["Yoifer"], &[]);
-    let m = SoundMatcher::new(&s, &taught(&[("Yoifer", "JFE")]));
-    assert_eq!(fix(&m, "Y JFE está."), "Y Yoifer está.");
-    assert_eq!(fix(&m, "Y JFR está."), "Y Yoifer está.");
+    let s = settings(&["Yoiner"], &[]);
+    let m = SoundMatcher::new(&s, &taught(&[("Yoiner", "JNE")]));
+    assert_eq!(fix(&m, "Y JNE está."), "Y Yoiner está.");
+    assert_eq!(fix(&m, "Y JNR está."), "Y Yoiner está.");
     assert_eq!(
-        fix(&m, "Le dije a Joifer que sí."),
-        "Le dije a Yoifer que sí."
+        fix(&m, "Le dije a Joiner que sí."),
+        "Le dije a Yoiner que sí."
     );
 }
 
 #[test]
 fn the_changes_are_traced_as_sound() {
-    let s = settings(&["Yoifer"], &[("JFER", "Yoifer")]);
+    let s = settings(&["Yoiner"], &[("JNER", "Yoiner")]);
     let m = SoundMatcher::new(&s, &SoundState::default());
-    let (out, spans, hits) = m.apply("Y JFR está.");
-    assert_eq!(out, "Y Yoifer está.");
+    let (out, spans, hits) = m.apply("Y JNR está.");
+    assert_eq!(out, "Y Yoiner está.");
     assert_eq!(spans.len(), 1);
-    assert_eq!(&out[spans[0].start..spans[0].end], "Yoifer");
-    assert_eq!(spans[0].heard, "JFR");
+    assert_eq!(&out[spans[0].start..spans[0].end], "Yoiner");
+    assert_eq!(spans[0].heard, "JNR");
     assert_eq!(spans[0].kind, ChangeKind::Sound);
-    assert_eq!(hits[0].term, "Yoifer");
+    assert_eq!(hits[0].term, "Yoiner");
 }
 
 /// Review design concern: a dictation in a known language is read in that
-/// language only. "Joifer" sounds like "Yoifer" only read in English.
+/// language only. "Joiner" sounds like "Yoiner" only read in English.
 #[test]
 fn the_dictation_language_limits_the_readings() {
-    let s = settings(&["Yoifer"], &[("JFER", "Yoifer")]);
+    let s = settings(&["Yoiner"], &[("JNER", "Yoiner")]);
     let m = SoundMatcher::new(&s, &SoundState::default());
-    let text = "Le dije a Joifer que sí.";
-    assert_eq!(m.apply_in(text, None).0, "Le dije a Yoifer que sí.");
-    assert_eq!(m.apply_in(text, Some("en")).0, "Le dije a Yoifer que sí.");
+    let text = "Le dije a Joiner que sí.";
+    assert_eq!(m.apply_in(text, None).0, "Le dije a Yoiner que sí.");
+    assert_eq!(m.apply_in(text, Some("en")).0, "Le dije a Yoiner que sí.");
     assert_eq!(m.apply_in(text, Some("es")).0, text);
     // The spelled letters of a clump stay compared in every language, for
     // a term taught from letters: the model spells with English names in
     // Spanish.
-    assert_eq!(m.apply_in("Y JFR está.", Some("es")).0, "Y Yoifer está.");
-    // "Yoyfer" reads the same in Spanish.
+    assert_eq!(m.apply_in("Y JNR está.", Some("es")).0, "Y Yoiner está.");
+    // "Yoyner" reads the same in Spanish.
     assert_eq!(
-        m.apply_in("Le dije a Yoyfer que sí.", Some("es")).0,
-        "Le dije a Yoifer que sí."
+        m.apply_in("Le dije a Yoyner que sí.", Some("es")).0,
+        "Le dije a Yoiner que sí."
     );
 }
 
@@ -455,40 +455,40 @@ fn the_dictation_language_limits_the_readings() {
 #[test]
 fn the_controls_stay_untouched() {
     let words = [
-        "Katapult",
+        "Katalyst",
         "Vercel",
         "Claude Design",
         "UX/UI",
-        "Omarchy",
-        "Pereira",
-        "Blumer",
-        "Cerritos",
+        "Ollama",
+        "Parera",
+        "Müller",
+        "Laguna",
         "WorkOS",
-        "Medellín",
-        "Tomás",
+        "Málaga",
+        "Nicolás",
     ];
     let rules = [
-        ("catapult", "Katapult"),
-        ("Verselle", "Vercel"),
-        ("claw design", "Claude Design"),
-        ("Bloomer", "Blumer"),
-        ("Pereda", "Pereira"),
-        ("cerritos", "Cerritos"),
+        ("catalyst", "Katalyst"),
+        ("Vurcell", "Vercel"),
+        ("clod design", "Claude Design"),
+        ("Miller", "Müller"),
+        ("Pareda", "Parera"),
+        ("laguna", "Laguna"),
     ];
     let controls = [
-        "She was a late bloomer, but now she runs the whole department.",
-        "That rose bush is a slow bloomer this year.",
+        "She was a local miller, but now she runs the whole department.",
+        "The old mill has a new miller this year.",
         "Good cloud design starts with clear limits on cost.",
         "We are moving our servers to the cloud, and the design is almost done.",
-        "Le pedí a Pereira que me ayudara con la mudanza.",
-        "Le dije a Pereira que llegaba tarde.",
+        "Le pedí a Parera que me ayudara con la mudanza.",
+        "Le dije a Parera que llegaba tarde.",
         "Escribe el título en versal y el resto en minúscula.",
-        "Thomas Edison did not invent the light bulb alone.",
-        "My neighbor Thomas fixes old motorcycles.",
-        "Thomas es el nuevo profesor de inglés del colegio.",
-        "Subimos a los cerritos para ver el atardecer.",
-        "The kids built a small catapult out of popsicle sticks.",
-        "Los niños hicieron una catapulta con cucharas de palo.",
+        "Nicholas fixed the light bulb alone.",
+        "My neighbor Nicholas fixes old motorcycles.",
+        "Nicholas es el nuevo profesor de inglés del colegio.",
+        "Subimos a la laguna para ver el atardecer.",
+        "The kids built a small catalyst out of popsicle sticks.",
+        "Los niños hicieron una catalysta con cucharas de palo.",
         "Mi tía vende ropa interior: blúmer, medias y pijamas.",
         "I bought a versatile wrench at the hardware store.",
         "The verse in that song is better than the chorus.",
@@ -525,7 +525,7 @@ fn hard_terms(words: &[&str]) -> SoundState {
     state
 }
 
-/// Review finding 4: one non-word form must not open a term to real names
+/// One non-word form must not open a term to real names
 /// and words that sound like it.
 #[test]
 fn one_non_word_form_does_not_open_real_names() {
@@ -553,7 +553,7 @@ fn one_non_word_form_does_not_open_real_names() {
         ),
         ("Tamés", "TMS", &["I read Alexandre Dumas in school."]),
         ("Pérez", "PRZ", &["Next week I fly to Paris."]),
-        ("Matías", "MTS", &["I met Matthias in Berlin."]),
+        ("Andrés", "MTS", &["I met Andreas in Berlin."]),
         ("Ana", "NNH", &["I asked Annie about it."]),
     ];
     for (term, form, texts) in cases {
@@ -572,15 +572,15 @@ fn one_non_word_form_does_not_open_real_names() {
 /// that term still changes.
 #[test]
 fn common_names_stay_but_misspellings_change() {
-    let words = ["Yorman", "Yeison", "Tomás"];
-    let state = taught(&[("Yorman", "JRMN"), ("Yeison", "JSN"), ("Tomás", "TMS")]);
+    let words = ["Yorman", "Yeison", "Nicolás"];
+    let state = taught(&[("Yorman", "JRMN"), ("Yeison", "JSN"), ("Nicolás", "NKLS")]);
     let m = SoundMatcher::new(&settings(&words, &[]), &state);
     assert_unchanged(
         &m,
         &[
             "The German team won the match.",
             "Ask Jason to send the invoice.",
-            "My neighbor Thomas fixes old motorcycles.",
+            "My neighbor Nicholas fixes old motorcycles.",
         ],
     );
     assert_eq!(
@@ -591,7 +591,7 @@ fn common_names_stay_but_misspellings_change() {
     assert_eq!(fix(&m, "Jorman llegó."), "Jorman llegó.");
 }
 
-/// Review finding 15: "¿" and "¡" start a sentence, so the capital after
+/// "¿" and "¡" start a sentence, so the capital after
 /// them says nothing.
 #[test]
 fn a_capital_after_an_opening_mark_is_no_name() {
@@ -606,7 +606,7 @@ fn a_capital_after_an_opening_mark_is_no_name() {
     );
 }
 
-/// Review finding 15: a span never has more words than the term, so a
+/// A span never has more words than the term, so a
 /// neighbour is never deleted or merged.
 #[test]
 fn a_span_never_swallows_a_neighbour() {
@@ -616,71 +616,71 @@ fn a_span_never_swallows_a_neighbour() {
     );
     assert_unchanged(&m, &["la IDE UE es", "el IDE OEA dijo"]);
     let m = SoundMatcher::new(
-        &settings(&["Yoifer"], &[("JFER", "Yoifer")]),
+        &settings(&["Yoiner"], &[("JNER", "Yoiner")]),
         &SoundState::default(),
     );
-    assert_eq!(fix(&m, "Y JFR RR vino."), "Y Yoifer RR vino.");
-    assert_eq!(fix(&m, "JFR HH came"), "Yoifer HH came");
+    assert_eq!(fix(&m, "Y JNR RR vino."), "Y Yoiner RR vino.");
+    assert_eq!(fix(&m, "JNR HH came"), "Yoiner HH came");
 }
 
 #[test]
 fn a_stop_word_is_never_deleted_or_merged() {
     let m = SoundMatcher::new(
-        &settings(&["Yoifer"], &[("JFER", "Yoifer")]),
+        &settings(&["Yoiner"], &[("JNER", "Yoiner")]),
         &SoundState::default(),
     );
     // "a" and "Y" stay; only the clump changes.
-    assert_eq!(fix(&m, "a JFR y a JFE"), "a Yoifer y a Yoifer");
+    assert_eq!(fix(&m, "a JNR y a JNE"), "a Yoiner y a Yoiner");
     // Neighbouring ordinary words are never part of a span.
-    assert_eq!(fix(&m, "casa JFR fue"), "casa Yoifer fue");
+    assert_eq!(fix(&m, "casa JNR fue"), "casa Yoiner fue");
 }
 
-/// Review finding 4: a rejected surface never matches again, whatever its
+/// A rejected surface never matches again, whatever its
 /// score, and is no evidence.
 #[test]
 fn a_rejected_surface_never_matches_again() {
     let mut state = SoundState::default();
     state.terms.insert(
-        "yoifer".into(),
+        "yoiner".into(),
         TermState {
             threshold: None,
-            forms: vec![SoundForm::taught("JFE")],
-            // JFR scores 1.0 ("jay ef ar").
-            rejected: vec!["JFR".into()],
+            forms: vec![SoundForm::taught("JNE")],
+            // JNR scores 1.0 ("jay en ar").
+            rejected: vec!["JNR".into()],
         },
     );
-    let m = SoundMatcher::new(&settings(&["Yoifer"], &[]), &state);
-    assert_eq!(fix(&m, "Y JFR está."), "Y JFR está.");
-    assert_eq!(fix(&m, "Y JFE está."), "Y Yoifer está.");
+    let m = SoundMatcher::new(&settings(&["Yoiner"], &[]), &state);
+    assert_eq!(fix(&m, "Y JNR está."), "Y JNR está.");
+    assert_eq!(fix(&m, "Y JNE está."), "Y Yoiner está.");
     // A rejected form is no evidence: with nothing else, nothing changes.
     state
         .terms
-        .get_mut("yoifer")
+        .get_mut("yoiner")
         .unwrap()
         .rejected
-        .push("JFE".into());
-    let m = SoundMatcher::new(&settings(&["Yoifer"], &[]), &state);
-    assert_unchanged(&m, &["Y JFE está.", "Y JFER está.", "Y JFR está."]);
+        .push("JNE".into());
+    let m = SoundMatcher::new(&settings(&["Yoiner"], &[]), &state);
+    assert_unchanged(&m, &["Y JNE está.", "Y JNER está.", "Y JNR está."]);
 }
 
-/// Review finding 4: the ceiling stops every sound match, even one scoring
+/// The ceiling stops every sound match, even one scoring
 /// 1.0; the person's exact forms still change.
 #[test]
 fn a_term_at_the_ceiling_stops_matching_by_sound() {
     let state = SoundState {
         terms: [(
-            "yoifer".to_string(),
+            "yoiner".to_string(),
             TermState {
                 threshold: Some(CEILING),
-                forms: vec![SoundForm::taught("JFE")],
+                forms: vec![SoundForm::taught("JNE")],
                 rejected: Vec::new(),
             },
         )]
         .into(),
     };
-    let m = SoundMatcher::new(&settings(&["Yoifer"], &[]), &state);
-    assert_eq!(fix(&m, "Y JFR está."), "Y JFR está.");
-    assert_eq!(fix(&m, "Y JFE está."), "Y Yoifer está.");
+    let m = SoundMatcher::new(&settings(&["Yoiner"], &[]), &state);
+    assert_eq!(fix(&m, "Y JNR está."), "Y JNR está.");
+    assert_eq!(fix(&m, "Y JNE está."), "Y Yoiner está.");
     // Four reverts from the start reach it.
     let mut threshold = START_THRESHOLD;
     for _ in 0..4 {
@@ -693,83 +693,80 @@ fn a_term_at_the_ceiling_stops_matching_by_sound() {
 fn a_raised_threshold_drops_the_weaker_matches() {
     let mut state = SoundState::default();
     state.terms.insert(
-        "yoifer".into(),
+        "yoiner".into(),
         TermState {
             threshold: Some(0.9),
             ..Default::default()
         },
     );
-    let s = settings(&["Yoifer"], &[("JFER", "Yoifer")]);
+    let s = settings(&["Yoiner"], &[("JNER", "Yoiner")]);
     let m = SoundMatcher::new(&s, &state);
-    // JFR spells as "jay ef ar", exactly the word; JFE only 0.8.
-    assert_eq!(fix(&m, "Y JFR está."), "Y Yoifer está.");
-    assert_eq!(fix(&m, "Y JFE está."), "Y JFE está.");
+    // JNR spells as "jay en ar", exactly the word; JNE only 0.8.
+    assert_eq!(fix(&m, "Y JNR está."), "Y Yoiner está.");
+    assert_eq!(fix(&m, "Y JNE está."), "Y JNE está.");
 }
 
 #[test]
 fn two_terms_that_sound_alike_leave_the_span_alone() {
     // Only one is taught; the other still makes the span ambiguous.
     let m = SoundMatcher::new(
-        &settings(&["Yoifer", "Yeifer"], &[("JFER", "Yoifer")]),
+        &settings(&["Yoiner", "Yeiner"], &[("JNER", "Yoiner")]),
         &SoundState::default(),
     );
-    assert_eq!(fix(&m, "Y JFR está."), "Y JFR está.");
+    assert_eq!(fix(&m, "Y JNR está."), "Y JNR está.");
 }
 
 #[test]
 fn a_custom_word_or_a_rule_side_is_the_exact_tiers() {
     let m = SoundMatcher::new(
-        &settings(
-            &["Yoifer", "JFK"],
-            &[("JFR", "Jefferson"), ("JFER", "Yoifer")],
-        ),
+        &settings(&["Yoiner", "JNK"], &[("JNR", "Jenner"), ("JNER", "Yoiner")]),
         &SoundState::default(),
     );
-    assert_eq!(fix(&m, "JFK y JFR"), "JFK y JFR");
+    assert_eq!(fix(&m, "JNK y JNR"), "JNK y JNR");
 }
 
 #[test]
 fn a_multi_word_term_matches_a_split_non_word() {
     let m = SoundMatcher::new(
-        &settings(&["Yoifer Ruiz"], &[("JFER RS", "Yoifer Ruiz")]),
+        &settings(&["Yoiner Ruiz"], &[("JNER RS", "Yoiner Ruiz")]),
         &SoundState::default(),
     );
     assert_eq!(
-        fix(&m, "hablé con JFR RWS ayer"),
-        "hablé con Yoifer Ruiz ayer"
+        fix(&m, "hablé con JNR RWS ayer"),
+        "hablé con Yoiner Ruiz ayer"
     );
     // Ordinary words around it never join.
     assert_eq!(fix(&m, "the ruins quintet"), "the ruins quintet");
-    assert_eq!(fix(&m, "JFR ruiz"), "JFR ruiz");
+    assert_eq!(fix(&m, "JNR ruiz"), "JNR ruiz");
 }
 
 #[test]
 fn a_term_at_a_sentence_start_keeps_its_capital() {
     let m = SoundMatcher::new(
-        &settings(&["Yoifer"], &[("JFER", "Yoifer")]),
+        &settings(&["Yoiner"], &[("JNER", "Yoiner")]),
         &SoundState::default(),
     );
-    assert_eq!(fix(&m, "JFR llegó."), "Yoifer llegó.");
+    assert_eq!(fix(&m, "JNR llegó."), "Yoiner llegó.");
 }
 
 #[test]
 fn would_write_and_score_answer_for_the_learner() {
-    let s = settings(&["Yoifer"], &[("JFER", "Yoifer")]);
+    let s = settings(&["Yoiner"], &[("JNER", "Yoiner")]);
     let m = SoundMatcher::new(&s, &SoundState::default());
-    assert_eq!(m.would_write("JFE"), Some("Yoifer"));
+    assert_eq!(m.would_write("JNE"), Some("Yoiner"));
     assert_eq!(m.would_write("casa"), None);
-    let (score, threshold) = m.score("JFE", "Yoifer").unwrap();
+    let (score, threshold) = m.score("JNE", "Yoiner").unwrap();
     assert!(score >= threshold);
-    assert!(m.score("JFE", "Nobody").is_none());
+    assert!(m.score("JNE", "Nobody").is_none());
 }
 
 #[test]
 fn heard_classes() {
     let spoken = vec!["en".to_string(), "es".to_string()];
-    assert_eq!(heard_class("JFER", &spoken), FormClass::NotAWord);
-    assert_eq!(heard_class("jfr kntro", &spoken), FormClass::NotAWord);
-    assert_eq!(heard_class("claw design", &spoken), FormClass::Phrase);
-    assert_eq!(heard_class("Jeifer", &spoken), FormClass::Word);
+    assert_eq!(heard_class("JNER", &spoken), FormClass::NotAWord);
+    assert_eq!(heard_class("jnr kntro", &spoken), FormClass::NotAWord);
+    assert_eq!(heard_class("clod design", &spoken), FormClass::Phrase);
+    assert_eq!(heard_class("Jeiner", &spoken), FormClass::Word);
     assert_eq!(heard_class("con el", &spoken), FormClass::Word);
     // Words people say, not letters: the learner must not act on them at
     // first sight as if they were.
@@ -814,21 +811,18 @@ mod learner {
         edit(
             &conn,
             &mut s,
-            "Y JFE está programado para ejecutar.",
-            "Y Yoifer está programado para ejecutar.",
+            "Y JNE está programado para ejecutar.",
+            "Y Yoiner está programado para ejecutar.",
             "history",
             Close::Saved,
             1_000,
         );
-        assert!(s.custom_words.iter().any(|w| w == "Yoifer"), "{s:?}");
+        assert!(s.custom_words.iter().any(|w| w == "Yoiner"), "{s:?}");
         let m = matcher(&conn, &s);
-        for heard in ["Y JFR está.", "e JFER está.", "con Joifer", "con Yoyfer"] {
-            assert!(fix(&m, heard).contains("Yoifer"), "{heard}");
+        for heard in ["Y JNR está.", "e JNER está.", "con Joiner", "con Yoyner"] {
+            assert!(fix(&m, heard).contains("Yoiner"), "{heard}");
         }
-        assert_eq!(
-            fix(&m, "Le pedí a Pereira café."),
-            "Le pedí a Pereira café."
-        );
+        assert_eq!(fix(&m, "Le pedí a Parera café."), "Le pedí a Parera café.");
     }
 
     #[test]
@@ -838,8 +832,8 @@ mod learner {
         edit(
             &conn,
             &mut s,
-            "Y JFE está programado.",
-            "Y Yoifer está programado.",
+            "Y JNE está programado.",
+            "Y Yoiner está programado.",
             "capture",
             Close::Unknown,
             1_000,
@@ -847,94 +841,94 @@ mod learner {
         assert!(s.custom_words.is_empty());
         // A held pair's form teaches the tier nothing yet.
         assert_eq!(
-            fix(&matcher(&conn, &settings(&["Yoifer"], &[])), "Y JFR está."),
-            "Y JFR está."
+            fix(&matcher(&conn, &settings(&["Yoiner"], &[])), "Y JNR está."),
+            "Y JNR está."
         );
         edit(
             &conn,
             &mut s,
-            "e JFR está programado.",
-            "e Yoifer está programado.",
+            "e JNR está programado.",
+            "e Yoiner está programado.",
             "capture",
             Close::Unknown,
             2_000,
         );
-        assert!(s.custom_words.iter().any(|w| w == "Yoifer"), "{s:?}");
+        assert!(s.custom_words.iter().any(|w| w == "Yoiner"), "{s:?}");
         let state = load_sound_state(&conn).unwrap();
-        let forms = &state.term("Yoifer").unwrap().forms;
+        let forms = &state.term("Yoiner").unwrap().forms;
         assert_eq!(forms.len(), 2, "{forms:?}");
-        assert!(fix(&matcher(&conn, &s), "con Yoyfer hoy").contains("Yoifer"));
+        assert!(fix(&matcher(&conn, &s), "con Yoyner hoy").contains("Yoiner"));
     }
 
     #[test]
     fn a_revert_rejects_the_surface_and_raises_the_bar() {
-        let (conn, mut s) = (fresh(), settings(&["Yoifer"], &[("JFER", "Yoifer")]));
+        let (conn, mut s) = (fresh(), settings(&["Yoiner"], &[("JNER", "Yoiner")]));
         let before = matcher(&conn, &s);
-        assert_eq!(fix(&before, "Y JFE está."), "Y Yoifer está.");
+        assert_eq!(fix(&before, "Y JNE está."), "Y Yoiner está.");
         record_sound_applied(
             &conn,
-            "Y Yoifer está.",
-            &[("Yoifer".into(), "JFE".into())],
+            "Y Yoiner está.",
+            &[("Yoiner".into(), "JNE".into())],
             900,
         )
         .unwrap();
         edit(
             &conn,
             &mut s,
-            "Y Yoifer está.",
-            "Y JFE está.",
+            "Y Yoiner está.",
+            "Y JNE está.",
             "capture",
             Close::NextDictation,
             1_000,
         );
-        // No pair "Yoifer → JFE" is learned.
+        // No pair "Yoiner → JNE" is learned.
         assert!(
-            !s.word_replacements.iter().any(|r| r.from == "Yoifer"),
+            !s.word_replacements.iter().any(|r| r.from == "Yoiner"),
             "{s:?}"
         );
         let state = load_sound_state(&conn).unwrap();
-        let term = state.term("Yoifer").unwrap();
-        assert_eq!(term.rejected, vec!["JFE".to_string()]);
+        let term = state.term("Yoiner").unwrap();
+        assert_eq!(term.rejected, vec!["JNE".to_string()]);
         assert!(term.threshold.unwrap() > START_THRESHOLD);
         let after = matcher(&conn, &s);
-        assert_eq!(fix(&after, "Y JFE está."), "Y JFE está.");
+        assert_eq!(fix(&after, "Y JNE está."), "Y JNE está.");
     }
 
     #[test]
     fn a_kept_change_nudges_the_bar_down() {
-        let (conn, mut s) = (fresh(), settings(&["Yoifer"], &[]));
+        let (conn, mut s) = (fresh(), settings(&["Yoiner"], &[]));
         record_sound_applied(
             &conn,
-            "Y Yoifer está listo.",
-            &[("Yoifer".into(), "JFR".into())],
+            "Y Yoiner está listo.",
+            &[("Yoiner".into(), "JNR".into())],
             900,
         )
         .unwrap();
         edit(
             &conn,
             &mut s,
-            "Y Yoifer está listo.",
-            "Y Yoifer está listo ya.",
+            "Y Yoiner está listo.",
+            "Y Yoiner está listo ya.",
             "capture",
             Close::Stable,
             1_000,
         );
         let threshold = load_sound_state(&conn)
             .unwrap()
-            .term("Yoifer")
+            .term("Yoiner")
             .and_then(|t| t.threshold)
             .unwrap();
         assert!((ACCEPT_FLOOR..START_THRESHOLD).contains(&threshold));
     }
 
-    /// Review finding 4: a missed fix lowers the bar by one step only,
+    /// A missed fix lowers the bar by one step only,
     /// never straight to the score.
     #[test]
     fn a_fix_the_tier_scored_just_too_low_lowers_the_bar_one_step() {
-        let (conn, mut s) = (fresh(), settings(&["Yoifer"], &[("JFER", "Yoifer")]));
+        let (conn, mut s) = (fresh(), settings(&["Yoiner"], &[("JNER", "Yoiner")]));
         let raised = SoundState {
             terms: [(
-                "yoifer".to_string(),
+                "yoiner".to_string(),
                 TermState {
                     threshold: Some(0.9),
                     ..Default::default()
@@ -942,28 +936,28 @@ mod learner {
             )]
             .into(),
         };
-        // Start from a raised bar: JFE scores 0.8 and is missed.
+        // Start from a raised bar: JNE scores 0.8 and is missed.
         conn.execute(
-            "INSERT INTO sound_terms (term_key, threshold, updated_at) VALUES ('yoifer', 0.9, 0)",
+            "INSERT INTO sound_terms (term_key, threshold, updated_at) VALUES ('yoiner', 0.9, 0)",
             [],
         )
         .unwrap();
         assert_eq!(
-            fix(&SoundMatcher::new(&s, &raised), "Y JFE está."),
-            "Y JFE está."
+            fix(&SoundMatcher::new(&s, &raised), "Y JNE está."),
+            "Y JNE está."
         );
         edit(
             &conn,
             &mut s,
-            "Y JFE está.",
-            "Y Yoifer está.",
+            "Y JNE está.",
+            "Y Yoiner está.",
             "history",
             Close::Saved,
             1_000,
         );
         let threshold = load_sound_state(&conn)
             .unwrap()
-            .term("Yoifer")
+            .term("Yoiner")
             .and_then(|t| t.threshold)
             .unwrap();
         assert!((threshold - (0.9 - MISS_STEP)).abs() < 1e-4, "{threshold}");
@@ -988,13 +982,13 @@ fn benchmark() {
             )
         })
         .collect();
-    words.extend(["Yoifer", "Ruiz Quintero", "WorkOS", "Medellín"].map(String::from));
+    words.extend(["Yoiner", "Ruiz Quintero", "WorkOS", "Málaga"].map(String::from));
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    let text = "Bueno, entonces le dije a JFE que el informe de ventas está listo y que \
-                Jeifer lo revise mañana con el equipo de Medellín, porque the quarterly \
+    let text = "Bueno, entonces le dije a JNE que el informe de ventas está listo y que \
+                Jeiner lo revise mañana con el equipo de Málaga, porque the quarterly \
                 report is due next week and we need more data from the API before the \
                 CEO signs off. Después hablamos con rwz kntro sobre el despliegue en \
-                WorkOS y la reunión del jueves con Pereira en Bogotá.";
+                WorkOS y la reunión del jueves con Parera en Bogotá.";
     let run = |label: &str, s: &AppSettings| {
         let build = std::time::Instant::now();
         let m = SoundMatcher::new(s, &SoundState::default());
@@ -1017,7 +1011,7 @@ fn benchmark() {
         assert!(per < std::time::Duration::from_millis(5));
     };
     // As before: one term taught.
-    run("one taught", &settings(&words, &[("JFER", "Yoifer")]));
+    run("one taught", &settings(&words, &[("JNER", "Yoiner")]));
     // Every term taught a clump, so every term is compared: the costliest.
     let rules: Vec<(String, String)> = words
         .iter()
@@ -1032,6 +1026,6 @@ fn benchmark() {
         .iter()
         .map(|(from, to)| (from.as_str(), to.as_str()))
         .collect();
-    rules.push(("JFER", "Yoifer"));
+    rules.push(("JNER", "Yoiner"));
     run("all taught", &settings(&words, &rules));
 }

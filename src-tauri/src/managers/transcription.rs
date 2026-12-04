@@ -1818,7 +1818,7 @@ pub(crate) fn fuzzy_proposal(text: &str, settings: &AppSettings) -> Option<(Stri
 }
 
 /// The exact tier over an LLM's reply, which can undo a correction
-/// ("Katapult" back to "Catapult"). Notes what it applied. Fails open: a
+/// ("Katalyst" back to "Catalyst"). Notes what it applied. Fails open: a
 /// panic keeps the reply as the LLM wrote it.
 pub(crate) fn correct_post_processed(
     reply: String,
@@ -2360,8 +2360,8 @@ mod tests {
         let settings = AppSettings {
             custom_words: vec!["WorkOS".to_string()],
             word_replacements: vec![crate::settings::WordReplacement {
-                from: "catapult".to_string(),
-                to: "Katapult".to_string(),
+                from: "catalyst".to_string(),
+                to: "Katalyst".to_string(),
                 language: None,
                 match_case: false,
             }],
@@ -2369,11 +2369,11 @@ mod tests {
         };
         assert_eq!(
             correct_post_processed(
-                "The catapult team moved to work os.".to_string(),
+                "The catalyst team moved to work os.".to_string(),
                 &settings,
                 None
             ),
-            "The Katapult team moved to WorkOS."
+            "The Katalyst team moved to WorkOS."
         );
     }
 
@@ -2728,7 +2728,7 @@ mod tests {
     fn fuzzy_proposal_ignores_whitespace_and_needs_learning_on() {
         let settings = AppSettings {
             experimental_enabled: true,
-            custom_words: vec!["Katapult".to_string()],
+            custom_words: vec!["Katalyst".to_string()],
             ..Default::default()
         };
         // Only line breaks, double or trailing spaces: nothing to propose.
@@ -2743,10 +2743,10 @@ mod tests {
         // A real change: both sides in the same spacing, so only the words
         // differ.
         assert_eq!(
-            fuzzy_proposal("we met the\ncatapult  team", &settings),
+            fuzzy_proposal("we met the\ncatalyst  team", &settings),
             Some((
-                "we met the catapult team".to_string(),
-                "we met the Katapult team".to_string()
+                "we met the catalyst team".to_string(),
+                "we met the Katalyst team".to_string()
             ))
         );
         // Learning off, or no Custom Words: fuzzy correction acts instead.
@@ -2755,7 +2755,7 @@ mod tests {
             ..settings.clone()
         };
         assert!(!fuzzy_proposes(&off));
-        assert_eq!(fuzzy_proposal("the catapult team", &off), None);
+        assert_eq!(fuzzy_proposal("the catalyst team", &off), None);
         let empty = AppSettings {
             custom_words: Vec::new(),
             ..settings
@@ -2772,7 +2772,7 @@ mod tests {
             custom_words: words,
             ..Default::default()
         };
-        let sentence = "so today we are going to talk about the catapult team and \
+        let sentence = "so today we are going to talk about the catalyst team and \
                         the work os migration that started last week, ";
         for repeat in [5usize, 20, 60] {
             let text = sentence.repeat(repeat);
@@ -2790,11 +2790,11 @@ mod tests {
     fn fuzzy_correction_is_skipped_exactly_when_the_words_prompted_the_decode() {
         let settings = AppSettings {
             selected_language: "en".to_string(),
-            custom_words: vec!["Katapult".to_string()],
+            custom_words: vec!["Katalyst".to_string()],
             ..Default::default()
         };
         // Fuzzy-close but not fold-equal, so only fuzzy correction fixes it.
-        let text = "i use catapult every day";
+        let text = "i use catalyst every day";
 
         // A prompt model got the term: leave its output alone.
         let setup = run_setup(
@@ -2804,8 +2804,8 @@ mod tests {
             Decode::Batch,
         );
         assert_eq!(setup.bias, Bias::Prompt);
-        assert_eq!(setup.run_options.vocabulary, ["Katapult"]);
-        assert_eq!(finished(setup, text, &settings), "i use catapult every day");
+        assert_eq!(setup.run_options.vocabulary, ["Katalyst"]);
+        assert_eq!(finished(setup, text, &settings), "i use catalyst every day");
 
         // Parakeet's boost can't start a term: the term is still sent, and
         // fuzzy correction still runs.
@@ -2816,8 +2816,8 @@ mod tests {
             Decode::Batch,
         );
         assert_eq!(setup.bias, Bias::Boost);
-        assert_eq!(setup.run_options.vocabulary, ["Katapult"]);
-        assert_eq!(finished(setup, text, &settings), "i use Katapult every day");
+        assert_eq!(setup.run_options.vocabulary, ["Katalyst"]);
+        assert_eq!(finished(setup, text, &settings), "i use Katalyst every day");
 
         // No Feature::Vocabulary: nothing sent, fuzzy correction runs.
         let setup = run_setup(
@@ -2828,7 +2828,7 @@ mod tests {
         );
         assert_eq!(setup.bias, Bias::None);
         assert!(setup.run_options.vocabulary.is_empty());
-        assert_eq!(finished(setup, text, &settings), "i use Katapult every day");
+        assert_eq!(finished(setup, text, &settings), "i use Katalyst every day");
 
         // A prompt model with no custom words prompts nothing.
         let none = AppSettings {
@@ -2892,7 +2892,7 @@ mod tests {
     fn a_stream_sends_no_vocabulary_so_fuzzy_correction_runs() {
         let settings = AppSettings {
             selected_language: "en".to_string(),
-            custom_words: vec!["Katapult".to_string()],
+            custom_words: vec!["Katalyst".to_string()],
             ..Default::default()
         };
         // Streaming Parakeet reports Feature::Vocabulary, but its streaming
@@ -2901,13 +2901,13 @@ mod tests {
         let setup = run_setup(&info, &settings, english(), Decode::Stream);
         assert!(setup.run_options.vocabulary.is_empty());
         assert_eq!(
-            finished(setup, "i use catapult every day", &settings),
-            "i use Katapult every day"
+            finished(setup, "i use catalyst every day", &settings),
+            "i use Katalyst every day"
         );
 
         // A batch run of the same model still gets the terms.
         let setup = run_setup(&info, &settings, english(), Decode::Batch);
-        assert_eq!(setup.run_options.vocabulary, ["Katapult"]);
+        assert_eq!(setup.run_options.vocabulary, ["Katalyst"]);
     }
 
     #[test]
@@ -2915,18 +2915,18 @@ mod tests {
         let mut settings = AppSettings {
             selected_language: "es".to_string(),
             spoken_languages: vec!["en".to_string(), "es".to_string()],
-            custom_words: vec!["Yoifer".to_string(), "Katapult".to_string()],
+            custom_words: vec!["Yoiner".to_string(), "Katalyst".to_string()],
             word_replacements: vec![
                 crate::settings::WordReplacement {
-                    from: "catapult".to_string(),
-                    to: "Katapult".to_string(),
+                    from: "catalyst".to_string(),
+                    to: "Katalyst".to_string(),
                     language: None,
                     match_case: false,
                 },
                 // One fix taught the sound tier the word.
                 crate::settings::WordReplacement {
-                    from: "JFER".to_string(),
-                    to: "Yoifer".to_string(),
+                    from: "JNER".to_string(),
+                    to: "Yoiner".to_string(),
                     language: None,
                     match_case: false,
                 },
@@ -2934,7 +2934,7 @@ mod tests {
             experimental_enabled: true,
             ..Default::default()
         };
-        let text = "Y JFR está en catapult";
+        let text = "Y JNR está en catalyst";
         let setup = || {
             run_setup(
                 &loaded("parakeet", true, false),
@@ -2945,15 +2945,15 @@ mod tests {
         };
         assert_eq!(
             finished(setup(), text, &settings),
-            "Y Yoifer está en Katapult"
+            "Y Yoiner está en Katalyst"
         );
         let (traced, changes) = trace_text(text, &settings, Some("es"), None);
-        assert_eq!(traced, "Y Yoifer está en Katapult");
+        assert_eq!(traced, "Y Yoiner está en Katalyst");
         let whys: Vec<_> = changes.iter().map(|c| (c.wrote.as_str(), c.why)).collect();
-        assert_eq!(whys, [("Yoifer", "sound"), ("Katapult", "form")]);
+        assert_eq!(whys, [("Yoiner", "sound"), ("Katalyst", "form")]);
         // Off with learning off: the fork's tier is the learner's.
         settings.experimental_enabled = false;
-        assert_eq!(finished(setup(), text, &settings), "Y JFR está en Katapult");
+        assert_eq!(finished(setup(), text, &settings), "Y JNR está en Katalyst");
     }
 
     fn settings_for_setup() -> AppSettings {
@@ -2967,18 +2967,18 @@ mod tests {
     fn the_exact_tier_runs_on_every_engine_without_the_experimental_gate() {
         let settings = AppSettings {
             selected_language: "en".to_string(),
-            custom_words: vec!["WorkOS".to_string(), "Katapult".to_string()],
+            custom_words: vec!["WorkOS".to_string(), "Katalyst".to_string()],
             word_replacements: vec![crate::settings::WordReplacement {
-                from: "catapult".to_string(),
-                to: "Katapult".to_string(),
+                from: "catalyst".to_string(),
+                to: "Katalyst".to_string(),
                 language: None,
                 match_case: false,
             }],
             experimental_enabled: false,
             ..Default::default()
         };
-        let text = "catapult moved auth to work os";
-        let expected = "Katapult moved auth to WorkOS";
+        let text = "catalyst moved auth to work os";
+        let expected = "Katalyst moved auth to WorkOS";
         // A prompt model (fuzzy skipped), Parakeet, and a model without
         // vocabulary all get the exact tier.
         for info in [

@@ -3,8 +3,7 @@
 //! `dictionary.db` keeps evidence only (tables in `dictionary_db.rs`). What
 //! applies lives in settings: `word_replacements` and `custom_words`. A pair
 //! becomes a rule only by writing it there. The gates in `dictionary` give
-//! each sighting a [`Decision`]; this module applies it (learning review,
-//! sections 3.3 and 3.4):
+//! each sighting a [`Decision`]; this module applies it:
 //!
 //! | Decision | What happens                                                  |
 //! | -------- | ------------------------------------------------------------- |
@@ -80,7 +79,8 @@ pub struct DictionaryRow {
     pub match_case: bool,
     pub seen_count: i64,
     /// The language of the dictation the pair was first seen in; `None` when
-    /// unknown. A rule is scoped to it only on request (or by D5).
+    /// unknown. A rule is scoped to it only on request, or when its `from` is a common
+    /// word in another spoken language.
     pub language: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
@@ -177,7 +177,7 @@ fn has_rule(settings: &AppSettings, from: &str, to: &str) -> bool {
 enum Activation {
     Added,
     AlreadyThere,
-    /// Another rule already writes something else for this sound.
+    /// Another rule already writes snything else for this sound.
     Conflict,
 }
 
@@ -406,8 +406,8 @@ fn record_sighting(
         if ids.len() > MAX_DICTATIONS {
             ids.drain(..ids.len() - MAX_DICTATIONS);
         }
-        // A sighting with the heard form in another casing ("catapult" after
-        // "Catapult") shows the rule must match either: drop `match_case`.
+        // A sighting with the heard form in another casing ("catalyst" after
+        // "Catalyst") shows the rule must match either: drop `match_case`.
         let match_case = existing.match_case && pair.match_case && existing.wrong == pair.from;
         // A question's age counts from when it was asked, so a sighting
         // leaves `updated_at` alone while it waits.
@@ -476,7 +476,7 @@ pub enum Scope {
     Everywhere,
     /// One language ("Always in <language>").
     Language(String),
-    /// D5: the pair's language when its `from` is a common word in another
+    /// The pair's language when its `from` is a common word in another
     /// spoken language, otherwise every language. Used by Settings, which
     /// shows the pair's language on the suggestion.
     Default,
@@ -719,8 +719,8 @@ fn observe_reading(
                     && key(&notice.entry.right) == key(&pair.to)
             });
             if learned_now {
-                // The held forms that made the term repeat ("JFE" before
-                // "JFR") are its evidence too, now that it writes.
+                // The held forms that made the term repeat ("JNE" before
+                // "JNR") are its evidence too, now that it writes.
                 for (heard, ids) in held_forms_of(conn, &pair.to)? {
                     for id in ids.iter().filter(|id| !id.starts_with(FUZZY_PREFIX)) {
                         teach_form(conn, &pair.to, &heard, &spoken, id, now)?;
@@ -757,8 +757,8 @@ pub(crate) const OFFERED: &str = "offered";
 pub(crate) const EXPIRED: &str = "expired";
 
 /// Expires questions left unanswered for 30 days and forgets held or
-/// offered pairs not seen for 60 (review section 4.1: at most 3 waiting,
-/// each at most 30 days). Returns `(expired, forgotten)`.
+/// offered pairs not seen for 60 (so at most 3 wait, each at most 30
+/// days). Returns `(expired, forgotten)`.
 pub(crate) fn expire_waiting(conn: &Connection, now: i64) -> Result<(usize, usize)> {
     let expired = conn.execute(
         "UPDATE learning SET state = ?1, updated_at = ?2
@@ -834,7 +834,7 @@ pub(crate) fn rule_written(conn: &Connection, id: i64) -> Result<bool> {
     )? != 0)
 }
 
-/// Applies the decision table to one sighting (review sections 3.3, 3.4):
+/// Applies the decision table to one sighting:
 /// nothing shows at a first sighting except a rule that acts at once; a
 /// held pair acts, or asks once, when a second dictation shows it. Returns
 /// whether this dictation was new for the pair.
@@ -925,7 +925,7 @@ fn observe_pair(
 
     let (person, _fuzzy) = dictation_counts(&stored_dictations(conn, row.id)?);
     // A term the person wrote over a non-word or a phrase in two dictations
-    // repeats, whatever the model wrote each time ("JFE", then "JFR"): the
+    // repeats, whatever the model wrote each time ("JNE", then "JNR"): the
     // evidence is the term's, not the exact pair's.
     let term_repeated = is_evidence(source)
         && pair.to_class.is_term()
@@ -1129,7 +1129,7 @@ fn demote_reverted(
 }
 
 /// Accepts a pair: its rule goes into settings with `scope`, replacing any
-/// rule that wrote something else for the same sound, and the pair becomes
+/// rule that wrote snything else for the same sound, and the pair becomes
 /// the person's, never demoted. A rule the person already has for the pair
 /// stays as they wrote it.
 pub(crate) fn confirm(
@@ -2252,7 +2252,7 @@ impl DictionaryManager {
     }
 
     /// Adds one to today's counter `name`. Counts only, never text. Used by
-    /// capture for its coverage (review section 4.6).
+    /// capture for its coverage.
     pub fn count_event(&self, name: &str) {
         if let Err(err) = count(&lock(&self.conn), now(), name, 1) {
             warn!("dictionary: could not count {name}: {err}");
@@ -2316,7 +2316,7 @@ impl DictionaryManager {
         usage_report(&lock(&self.conn), now())
     }
 
-    /// Accepts a pair from Settings or History (scope: D5 default).
+    /// Accepts a pair from Settings or History (scope: the default language rule).
     pub fn confirm_dictionary_entry(&self, id: i64) -> Result<DictionaryRow> {
         self.confirm_with(id, Scope::Default)
     }
@@ -2431,15 +2431,15 @@ mod tests {
         let out = edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
-        let r = rule(&s, "Catapult").expect("rule written to settings");
-        assert_eq!(r.to, "Katapult");
+        let r = rule(&s, "Catalyst").expect("rule written to settings");
+        assert_eq!(r.to, "Katalyst");
         assert!(r.match_case, "a mid-sentence capital keeps its casing");
         assert_eq!(r.language, None);
-        assert!(s.custom_words.contains(&"Katapult".to_string()));
+        assert!(s.custom_words.contains(&"Katalyst".to_string()));
         assert!(out.settings_changed);
         assert_eq!(kinds(&out), vec![Learned]);
         assert_eq!(out.report.added[0].state, "active");
@@ -2448,32 +2448,32 @@ mod tests {
     #[test]
     fn a_name_over_a_real_word_asks_once_on_a_repeat_and_shows_nothing_before() {
         let (conn, mut s) = (fresh(), settings());
-        let first = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
-        assert!(rule(&s, "Pereda").is_none());
+        let first = edit(&conn, &mut s, "we use Pareda", "we use Parera", "capture");
+        assert!(rule(&s, "Pareda").is_none());
         assert!(first.notices.is_empty(), "nothing at the first sighting");
         assert_eq!(first.report.added[0].state, HELD_ASK);
         assert!(s.custom_words.is_empty(), "a held pair adds no Custom Word");
 
         // The same dictation again (History and capture of one paste).
-        let again = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        let again = edit(&conn, &mut s, "we use Pareda", "we use Parera", "capture");
         assert!(again.notices.is_empty());
 
         let second = edit(
             &conn,
             &mut s,
-            "flying to Pereda tomorrow",
-            "flying to Pereira tomorrow",
+            "flying to Pareda tomorrow",
+            "flying to Parera tomorrow",
             "capture",
         );
-        assert!(rule(&s, "Pereda").is_none(), "a question, not a rule");
+        assert!(rule(&s, "Pareda").is_none(), "a question, not a rule");
         assert_eq!(kinds(&second), vec![Ask]);
         assert_eq!(second.report.known[0].state, "proposed");
         // Answered or not, it never asks again.
         let third = edit(
             &conn,
             &mut s,
-            "back from Pereda now",
-            "back from Pereira now",
+            "back from Pareda now",
+            "back from Parera now",
             "capture",
         );
         assert!(third.notices.is_empty());
@@ -2536,14 +2536,14 @@ mod tests {
 
     #[test]
     fn a_heard_non_word_at_its_first_final_capture_holds() {
-        // Review 4: "the nights won the game" -> "the Knights", read final,
+        // "the nights won the game" -> "the Knights", read final,
         // once. It must not rewrite every "nights".
         let (conn, mut s) = (fresh(), settings());
         let out = edit(
             &conn,
             &mut s,
-            "I use JFR daily",
-            "I use Yoifer daily",
+            "I use JNR daily",
+            "I use Yoiner daily",
             "capture",
         );
         assert!(out.notices.is_empty());
@@ -2554,8 +2554,8 @@ mod tests {
         let out = edit(
             &conn,
             &mut s,
-            "I use JFR daily",
-            "I use Yoifer daily",
+            "I use JNR daily",
+            "I use Yoiner daily",
             "history",
         );
         assert_eq!(kinds(&out), vec![Learned]);
@@ -2603,14 +2603,14 @@ mod tests {
     #[test]
     fn one_question_per_dictation_at_most() {
         let (conn, mut s) = (fresh(), settings());
-        let text = "ask Pereda and Gomes";
-        let fixed = "ask Pereira and Gomez";
+        let text = "ask Pareda and Gomes";
+        let fixed = "ask Parera and Gomez";
         edit(&conn, &mut s, text, fixed, "capture");
         let second = edit(
             &conn,
             &mut s,
-            "then Pereda and Gomes left",
-            "then Pereira and Gomez left",
+            "then Pareda and Gomes left",
+            "then Parera and Gomez left",
             "capture",
         );
         assert_eq!(kinds(&second), vec![Ask], "one question, the other waits");
@@ -2698,10 +2698,10 @@ mod tests {
 
         // A name over a word people say: no question from one person's fix.
         let (conn, mut s) = (fresh(), settings());
-        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "fuzzy");
-        let out = edit(&conn, &mut s, "go to Pereda", "go to Pereira", "capture");
+        edit(&conn, &mut s, "we use Pareda", "we use Parera", "fuzzy");
+        let out = edit(&conn, &mut s, "go to Pareda", "go to Parera", "capture");
         assert!(out.notices.is_empty());
-        assert!(rule(&s, "Pereda").is_none());
+        assert!(rule(&s, "Pareda").is_none());
     }
 
     #[test]
@@ -2830,9 +2830,9 @@ mod tests {
 
         // No collision: language-free even by default.
         let (conn, mut s) = (fresh(), settings());
-        let out = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        let out = edit(&conn, &mut s, "we use Pareda", "we use Parera", "capture");
         confirm(&conn, &mut s, out.report.added[0].id, Scope::Default, 2_000).unwrap();
-        assert_eq!(rule(&s, "Pereda").unwrap().language, None);
+        assert_eq!(rule(&s, "Pareda").unwrap().language, None);
     }
 
     #[test]
@@ -2841,41 +2841,41 @@ mod tests {
         let out = edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
         let id = out.report.added[0].id;
         let undone = reject(&conn, &mut s, id, 2_000).unwrap();
         assert!(undone.settings_changed);
-        assert!(rule(&s, "Catapult").is_none());
-        assert!(!s.custom_words.contains(&"Katapult".to_string()));
+        assert!(rule(&s, "Catalyst").is_none());
+        assert!(!s.custom_words.contains(&"Katalyst".to_string()));
         assert_eq!(undone.report.known[0].state, "rejected");
         // Learning the same pair again changes nothing.
         let again = edit(
             &conn,
             &mut s,
-            "ship Catapult now",
-            "ship Katapult now",
+            "ship Catalyst now",
+            "ship Katalyst now",
             "history",
         );
-        assert!(rule(&s, "Catapult").is_none());
+        assert!(rule(&s, "Catalyst").is_none());
         assert_eq!(again.report.known[0].state, "rejected");
     }
 
     #[test]
     fn undo_keeps_a_word_the_person_already_had() {
         let (conn, mut s) = (fresh(), settings());
-        s.custom_words.push("Katapult".into());
+        s.custom_words.push("Katalyst".into());
         let out = edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
         reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
-        assert!(s.custom_words.contains(&"Katapult".to_string()));
+        assert!(s.custom_words.contains(&"Katalyst".to_string()));
     }
 
     #[test]
@@ -2884,33 +2884,33 @@ mod tests {
         edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
-        assert!(rule(&s, "Catapult").is_some());
-        assert!(s.custom_words.contains(&"Katapult".to_string()));
+        assert!(rule(&s, "Catalyst").is_some());
+        assert!(s.custom_words.contains(&"Katalyst".to_string()));
         // Capture sees the person change the rule's output back.
         let out = edit(
             &conn,
             &mut s,
-            "the Katapult threw rocks",
-            "the Catapult threw rocks",
+            "the Katalyst threw rocks",
+            "the Catalyst threw rocks",
             "capture",
         );
-        assert!(rule(&s, "Catapult").is_none(), "demoted out of settings");
+        assert!(rule(&s, "Catalyst").is_none(), "demoted out of settings");
         assert!(
-            !s.custom_words.contains(&"Katapult".to_string()),
+            !s.custom_words.contains(&"Katalyst".to_string()),
             "its learned word goes with it"
         );
         assert!(out.notices.is_empty(), "no question about a put-back rule");
         assert_eq!(out.report.known.len(), 1, "capture closes its anchor");
-        let row = get_by_keys(&conn, "Catapult", "Katapult").unwrap().unwrap();
+        let row = get_by_keys(&conn, "Catalyst", "Katalyst").unwrap().unwrap();
         assert_eq!(row.state, HELD);
         assert!(stored_dictations(&conn, row.id).unwrap().is_empty());
         assert_eq!(counter(&conn, "demoted"), 1);
         assert!(
-            get_by_keys(&conn, "Katapult", "Catapult")
+            get_by_keys(&conn, "Katalyst", "Catalyst")
                 .unwrap()
                 .is_none(),
             "the revert is not learned as a new pair"
@@ -2921,12 +2921,12 @@ mod tests {
         edit(
             &conn,
             &mut s,
-            "the Katapult threw rocks",
-            "the Catapult threw rocks",
+            "the Katalyst threw rocks",
+            "the Catalyst threw rocks",
             "capture",
         );
-        assert!(rule(&s, "Catapult").is_some());
-        assert!(get_by_keys(&conn, "Katapult", "Catapult")
+        assert!(rule(&s, "Catalyst").is_some());
+        assert!(get_by_keys(&conn, "Katalyst", "Catalyst")
             .unwrap()
             .is_none());
     }
@@ -2934,17 +2934,17 @@ mod tests {
     fn a_rule_typed_in_settings_is_never_demoted_or_overwritten() {
         let (conn, mut s) = (fresh(), settings());
         s.word_replacements.push(WordReplacement {
-            from: "Pereda".into(),
+            from: "Pareda".into(),
             to: "Paredes".into(),
             language: None,
             match_case: false,
         });
-        let out = edit(&conn, &mut s, "we use Pereda", "we use Pereira", "history");
-        assert_eq!(rule(&s, "Pereda").unwrap().to, "Paredes");
+        let out = edit(&conn, &mut s, "we use Pareda", "we use Parera", "history");
+        assert_eq!(rule(&s, "Pareda").unwrap().to, "Paredes");
         assert!(out.notices.is_empty(), "a conflict is offered, not asked");
         assert_eq!(out.report.added[0].state, OFFERED);
-        edit(&conn, &mut s, "go to Paredes", "go to Pereda", "capture");
-        assert_eq!(rule(&s, "Pereda").unwrap().to, "Paredes");
+        edit(&conn, &mut s, "go to Paredes", "go to Pareda", "capture");
+        assert_eq!(rule(&s, "Pareda").unwrap().to, "Paredes");
     }
     #[test]
     fn a_rule_missing_from_settings_is_not_an_answer() {
@@ -2952,8 +2952,8 @@ mod tests {
         edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
         // An older build rewrote settings without the rule.
@@ -2961,12 +2961,12 @@ mod tests {
         let out = edit(
             &conn,
             &mut s,
-            "ship Catapult now",
-            "ship Katapult now",
+            "ship Catalyst now",
+            "ship Katalyst now",
             "capture",
         );
         assert!(
-            rule(&s, "Catapult").is_none(),
+            rule(&s, "Catalyst").is_none(),
             "capture does not bring it back at once"
         );
         let state = out.report.known[0].state.as_str();
@@ -2976,11 +2976,11 @@ mod tests {
         let out = edit(
             &conn,
             &mut s,
-            "the Catapult team",
-            "the Katapult team",
+            "the Catalyst team",
+            "the Katalyst team",
             "history",
         );
-        assert!(rule(&s, "Catapult").is_some());
+        assert!(rule(&s, "Catalyst").is_some());
         assert_eq!(kinds(&out), vec![Learned]);
     }
 
@@ -2990,11 +2990,11 @@ mod tests {
         edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
-        let rule_now = rule(&s, "Catapult").unwrap().clone();
+        let rule_now = rule(&s, "Catalyst").unwrap().clone();
         edit_word_replacements(
             &conn,
             &mut s,
@@ -3002,21 +3002,21 @@ mod tests {
             2_000,
         )
         .unwrap();
-        let row = get_by_keys(&conn, "Catapult", "Katapult").unwrap().unwrap();
+        let row = get_by_keys(&conn, "Catalyst", "Katalyst").unwrap().unwrap();
         assert_eq!(row.state, "rejected");
         assert!(
-            !s.custom_words.contains(&"Katapult".to_string()),
+            !s.custom_words.contains(&"Katalyst".to_string()),
             "its word went too"
         );
         // A later sighting stays rejected.
         edit(
             &conn,
             &mut s,
-            "ship Catapult now",
-            "ship Katapult now",
+            "ship Catalyst now",
+            "ship Katalyst now",
             "history",
         );
-        assert!(rule(&s, "Catapult").is_none());
+        assert!(rule(&s, "Catalyst").is_none());
     }
 
     #[test]
@@ -3031,13 +3031,13 @@ mod tests {
     #[test]
     fn learned_terms_leave_the_bias_list_after_90_days() {
         let (conn, mut s) = (fresh(), settings());
-        add_learned_term(&conn, &mut s, "Omarchy", 0).unwrap();
+        add_learned_term(&conn, &mut s, "Ollama", 0).unwrap();
         s.custom_words.push("Typed".into());
         let day = 24 * 60 * 60;
         let soon = load_usage_snapshot(&conn, 89 * day).unwrap();
-        assert!(!soon.is_archived("Omarchy"));
+        assert!(!soon.is_archived("Ollama"));
         let later = load_usage_snapshot(&conn, 91 * day).unwrap();
-        assert!(later.is_archived("omarchy"));
+        assert!(later.is_archived("ollama"));
         assert!(
             !later.is_archived("Typed"),
             "a typed word is never archived"
@@ -3047,16 +3047,16 @@ mod tests {
     #[test]
     fn usage_counts_words_terms_rules_and_corrections() {
         let (conn, mut s) = (fresh(), settings());
-        let words = vec!["Katapult".to_string(), "UX/UI".to_string(), "Vercel".into()];
+        let words = vec!["Katalyst".to_string(), "UX/UI".to_string(), "Vercel".into()];
         let applied = vec![
-            ("catapult".to_string(), "Katapult".to_string()),
-            ("Catapult".to_string(), "Katapult".to_string()),
+            ("catalyst".to_string(), "Katalyst".to_string()),
+            ("Catalyst".to_string(), "Katalyst".to_string()),
         ];
         let now = 100 * 24 * 60 * 60;
         record_usage(
             &conn,
             &words,
-            "Katapult ships the ux/ui today, katapulting",
+            "Katalyst ships the ux/ui today, katalysting",
             &applied,
             &[],
             now,
@@ -3064,17 +3064,17 @@ mod tests {
         .unwrap();
         record_usage(&conn, &words, "nothing here", &[], &[], now).unwrap();
         // Two corrections seen, one of them a fuzzy guess that does not count.
-        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
-        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "fuzzy");
+        edit(&conn, &mut s, "we use Pareda", "we use Parera", "capture");
+        edit(&conn, &mut s, "we use Pareda", "we use Parera", "fuzzy");
 
         let report = usage_report(&conn, now).unwrap();
         let entry = |label: &str| report.entries.iter().find(|e| e.label == label).cloned();
-        assert_eq!(entry("Katapult").unwrap().count, 1, "whole words only");
+        assert_eq!(entry("Katalyst").unwrap().count, 1, "whole words only");
         assert_eq!(entry("UX/UI").unwrap().last_seen, Some(now));
         assert!(entry("Vercel").is_none());
-        let rule = entry("catapult → Katapult").unwrap();
+        let rule = entry("catalyst → Katalyst").unwrap();
         assert_eq!(rule.count, 1, "one pair, once per dictation");
-        assert_eq!(rule.rule, Some(("catapult".into(), "katapult".into())));
+        assert_eq!(rule.rule, Some(("catalyst".into(), "katalyst".into())));
 
         let today = report
             .days
@@ -3094,7 +3094,7 @@ mod tests {
 
         // Recent use orders the vocabulary; the snapshot reads it.
         let snapshot = load_usage_snapshot(&conn, now).unwrap();
-        assert_eq!(snapshot.last_seen("katapult"), Some(now));
+        assert_eq!(snapshot.last_seen("katalyst"), Some(now));
         assert_eq!(snapshot.last_seen("Vercel"), None);
     }
 
@@ -3114,19 +3114,13 @@ mod tests {
         let out = edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
         reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
         // A mid-edit read, dropped at its gate.
-        edit(
-            &conn,
-            &mut s,
-            "Something broke",
-            "omething broke",
-            "capture",
-        );
+        edit(&conn, &mut s, "Anything broke", "nything broke", "capture");
         // A pure insertion is an edit, not a dropped correction.
         edit(
             &conn,
@@ -3194,11 +3188,7 @@ mod tests {
     #[test]
     fn at_most_three_questions_wait_and_the_next_one_stays_held() {
         let (conn, mut s) = (fresh(), settings());
-        for (heard, name) in [
-            ("Pereda", "Pereira"),
-            ("Gomes", "Gomez"),
-            ("Silvo", "Sylvo"),
-        ] {
+        for (heard, name) in [("Pareda", "Parera"), ("Gomes", "Gomez"), ("Silvo", "Sylvo")] {
             assert_eq!(
                 kinds(&ask_about(&conn, &mut s, heard, name, 1_000)),
                 vec![Ask]
@@ -3211,7 +3201,7 @@ mod tests {
             HELD_ASK
         );
         // One answer frees a place: the held one asks at its next sighting.
-        let id = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap().id;
+        let id = get_by_keys(&conn, "Pareda", "Parera").unwrap().unwrap().id;
         reject(&conn, &mut s, id, 2_000).unwrap();
         let out = observe_edit(
             &conn,
@@ -3230,28 +3220,28 @@ mod tests {
     #[test]
     fn a_question_left_thirty_days_expires_and_never_asks_again() {
         let (conn, mut s) = (fresh(), settings());
-        ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000);
+        ask_about(&conn, &mut s, "Pareda", "Parera", 1_000);
         let day = 24 * 60 * 60;
         // Seen again while it waits: its age still counts from the question.
-        ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000 + 20 * day);
+        ask_about(&conn, &mut s, "Pareda", "Parera", 1_000 + 20 * day);
         assert_eq!(expire_waiting(&conn, 1_000 + 29 * day).unwrap(), (0, 0));
         assert_eq!(expire_waiting(&conn, 1_001 + 30 * day).unwrap(), (1, 0));
-        let row = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap();
+        let row = get_by_keys(&conn, "Pareda", "Parera").unwrap().unwrap();
         assert_eq!(row.state, EXPIRED);
         assert_eq!(counter(&conn, "ask_expired"), 1);
-        let again = ask_about(&conn, &mut s, "Pereda", "Pereira", 1_000 + 31 * day);
+        let again = ask_about(&conn, &mut s, "Pareda", "Parera", 1_000 + 31 * day);
         assert!(again.notices.is_empty(), "an expired question stays quiet");
-        assert!(rule(&s, "Pereda").is_none());
+        assert!(rule(&s, "Pareda").is_none());
         // A fix by hand in History still acts.
-        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "history");
-        assert!(rule(&s, "Pereda").is_some());
+        edit(&conn, &mut s, "we use Pareda", "we use Parera", "history");
+        assert!(rule(&s, "Pareda").is_some());
     }
 
     #[test]
     fn held_and_offered_pairs_not_seen_for_sixty_days_are_forgotten() {
         let (conn, mut s) = (fresh(), settings());
         let day = 24 * 60 * 60;
-        edit(&conn, &mut s, "we use Pereda", "we use Pereira", "capture");
+        edit(&conn, &mut s, "we use Pareda", "we use Parera", "capture");
         edit(&conn, &mut s, "we deploy it", "we deployed it", "history");
         let states = |conn: &Connection| {
             let mut stmt = conn
@@ -3271,20 +3261,20 @@ mod tests {
     #[test]
     fn words_fixed_counts_what_reached_the_paste() {
         let fixes = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(words_fixed("Katapult ships", &fixes(&["Katapult"])), 1);
+        assert_eq!(words_fixed("Katalyst ships", &fixes(&["Katalyst"])), 1);
         // Fixed, undone by the LLM, fixed again: one word in the text.
         assert_eq!(
-            words_fixed("Katapult ships", &fixes(&["Katapult", "Katapult"])),
+            words_fixed("Katalyst ships", &fixes(&["Katalyst", "Katalyst"])),
             1
         );
         // Two real fixes of the same word.
         assert_eq!(
-            words_fixed("Katapult and katapult", &fixes(&["Katapult", "Katapult"])),
+            words_fixed("Katalyst and katalyst", &fixes(&["Katalyst", "Katalyst"])),
             2
         );
         // The LLM dropped the word; a deletion always counts.
-        assert_eq!(words_fixed("ships today", &fixes(&["Katapult", ""])), 1);
-        assert_eq!(words_fixed("Katapulting", &fixes(&["Katapult"])), 0);
+        assert_eq!(words_fixed("ships today", &fixes(&["Katalyst", ""])), 1);
+        assert_eq!(words_fixed("Katalysting", &fixes(&["Katalyst"])), 0);
     }
 
     #[test]
@@ -3292,11 +3282,11 @@ mod tests {
         let conn = fresh();
         let day = 24 * 60 * 60;
         let now = 100 * day + 12 * 60 * 60;
-        let fix = vec!["Katapult".to_string()];
-        record_usage(&conn, &[], "Katapult today", &[], &fix, now).unwrap();
+        let fix = vec!["Katalyst".to_string()];
+        record_usage(&conn, &[], "Katalyst today", &[], &fix, now).unwrap();
         record_usage(&conn, &[], "plain", &[], &[], now).unwrap();
-        record_usage(&conn, &[], "Katapult then", &[], &fix, now - 3 * day).unwrap();
-        record_usage(&conn, &[], "Katapult long ago", &[], &fix, now - 10 * day).unwrap();
+        record_usage(&conn, &[], "Katalyst then", &[], &fix, now - 3 * day).unwrap();
+        record_usage(&conn, &[], "Katalyst long ago", &[], &fix, now - 10 * day).unwrap();
         count(&conn, now, "learned_auto", 2).unwrap();
         count(&conn, now, "learned_undone", 1).unwrap();
         count(&conn, now - 2 * day, "ask_accepted", 1).unwrap();
@@ -3353,23 +3343,23 @@ mod tests {
                 app_id TEXT NOT NULL DEFAULT '', language TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL DEFAULT 5);
              INSERT INTO dictionary (wrong, right, source, state) VALUES
-                ('catapult', 'Katapult', 'history', 'active'),
-                ('Matthias', 'Matías', 'capture', 'rejected'),
-                ('Something', 'omething', 'capture', 'proposed'),
-                ('marathon', 'Marathon', 'capture', 'proposed'),
-                ('Pereda', 'Pereira', 'capture', 'proposed');
+                ('catalyst', 'Katalyst', 'history', 'active'),
+                ('Andreas', 'Andrés', 'capture', 'rejected'),
+                ('Anything', 'nything', 'capture', 'proposed'),
+                ('harvest', 'Harvest', 'capture', 'proposed'),
+                ('Pareda', 'Parera', 'capture', 'proposed');
              INSERT INTO dictionary (wrong, right, source, state, enabled) VALUES
                 ('Maine', 'Mane', 'manual', 'active', 0);",
         )
         .unwrap();
         assert_eq!(carry_over_old_rows(&conn, &settings(), 9).unwrap(), 4);
         let state = |from: &str, to: &str| get_by_keys(&conn, from, to).unwrap().map(|r| r.state);
-        assert_eq!(state("catapult", "Katapult").as_deref(), Some("active"));
-        assert_eq!(state("Matthias", "Matías").as_deref(), Some("rejected"));
-        assert_eq!(state("Something", "omething"), None, "noise dropped");
+        assert_eq!(state("catalyst", "Katalyst").as_deref(), Some("active"));
+        assert_eq!(state("Andreas", "Andrés").as_deref(), Some("rejected"));
+        assert_eq!(state("Anything", "nything"), None, "noise dropped");
         // An old suggestion is no repeat: wording drops, a name is held.
-        assert_eq!(state("marathon", "Marathon"), None);
-        assert_eq!(state("Pereda", "Pereira").as_deref(), Some(HELD_ASK));
+        assert_eq!(state("harvest", "Harvest"), None);
+        assert_eq!(state("Pareda", "Parera").as_deref(), Some(HELD_ASK));
         assert_eq!(state("Maine", "Mane").as_deref(), Some("rejected"));
     }
 
@@ -3420,49 +3410,47 @@ mod tests {
         let term = |word: &str| s.custom_words.iter().any(|w| w == word);
 
         // 7 of the 10 accepted rows take effect with no click: the manual
-        // rule, the 5 History edits ("Catapult's" is the same pair as
-        // "catapult" once the possessive is set aside), and UX/UI as a word.
-        // Omarchy, a name over a phrase no one says, was captured once: it
+        // rule, the 5 History edits ("Catalyst's" is the same pair as
+        // "catalyst" once the possessive is set aside), and UX/UI as a word.
+        // Ollama, a name over a phrase no one says, was captured once: it
         // waits for a second dictation.
         assert!(applies("Maine", "main"));
-        assert!(applies("Verselle", "Vercel"));
-        assert!(applies("claw design", "Claude Design"));
-        assert!(applies("catapult", "Katapult"));
-        assert!(applies("Bloomer", "Blumer"));
-        assert!(!applies("Omar key", "Omarchy") && !term("Omarchy"));
+        assert!(applies("Vurcell", "Vercel"));
+        assert!(applies("clod design", "Claude Design"));
+        assert!(applies("catalyst", "Katalyst"));
+        assert!(applies("Miller", "Müller"));
+        assert!(!applies("Oh lama", "Ollama") && !term("Ollama"));
         assert!(
-            rule(&s, "Bloomer").unwrap().match_case,
-            "late bloomer is safe"
+            rule(&s, "Miller").unwrap().match_case,
+            "local miller is safe"
         );
         assert!(term("UX/UI"));
-        // One rule for Katapult: "Catapult's" arrived first as "Catapult",
+        // One rule for Katalyst: "Catalyst's" arrived first as "Catalyst",
         // and the lowercase sighting is the same pair, so the rule now
         // matches either casing.
-        let katapult: Vec<_> = s
+        let katalyst: Vec<_> = s
             .word_replacements
             .iter()
-            .filter(|r| key(&r.to) == "katapult")
+            .filter(|r| key(&r.to) == "katalyst")
             .collect();
-        assert_eq!(katapult.len(), 1);
-        assert!(!katapult[0].match_case);
+        assert_eq!(katalyst.len(), 1);
+        assert!(!katalyst[0].match_case);
 
-        // Pereira waits, held, until a second dictation asks once; it is not
-        // a Custom Word yet. Capture drops Cerritos: only its first letter's
+        // Parera waits, held, until a second dictation asks once; it is not
+        // a Custom Word yet. Capture drops Laguna: only its first letter's
         // case changed, so the fix is an ordinary word.
-        assert!(!applies("Pereda", "Pereira") && !term("Pereira"));
+        assert!(!applies("Pareda", "Parera") && !term("Parera"));
         assert_eq!(
-            get_by_keys(&conn, "Pereda", "Pereira")
+            get_by_keys(&conn, "Pareda", "Parera")
                 .unwrap()
                 .unwrap()
                 .state,
             HELD_ASK
         );
-        assert!(get_by_keys(&conn, "cerritos", "Cerritos")
-            .unwrap()
-            .is_none());
+        assert!(get_by_keys(&conn, "laguna", "Laguna").unwrap().is_none());
 
         // No junk rule is active, and no question was asked.
-        let accepted: HashSet<String> = ["maine", "verselle", "claw design", "catapult", "bloomer"]
+        let accepted: HashSet<String> = ["maine", "vurcell", "clod design", "catalyst", "miller"]
             .into_iter()
             .map(String::from)
             .collect();
@@ -3473,8 +3461,8 @@ mod tests {
         assert!(notices.iter().all(|n| n.kind == Learned), "{notices:?}");
 
         // Of the 23 rows the user did not accept, 22 leave no trace; only
-        // Matthias, a name over a real name, is held, and nothing is listed
-        // as a suggestion. Omarchy and Pereira (accepted) are held too.
+        // Andreas, a name over a real name, is held, and nothing is listed
+        // as a suggestion. Ollama and Parera (accepted) are held too.
         let states: Vec<(String, String)> = {
             let mut stmt = conn
                 .prepare("SELECT from_text, state FROM learning WHERE state != 'active'")
@@ -3486,16 +3474,16 @@ mod tests {
         };
         let mut held: Vec<&str> = states.iter().map(|(from, _)| from.as_str()).collect();
         held.sort();
-        assert_eq!(held, ["Matthias", "Omar key", "Pereda"], "{states:?}");
+        assert_eq!(held, ["Andreas", "Oh lama", "Pareda"], "{states:?}");
         assert!(states
             .iter()
-            .all(|(from, state)| state == if from == "Omar key" { HELD } else { HELD_ASK }));
+            .all(|(from, state)| state == if from == "Oh lama" { HELD } else { HELD_ASK }));
     }
 
-    /// The 27 real capture proposals (fixture H's capture rows, 29 sightings
-    /// with the two seen twice), replayed: what the person would see.
+    /// Fixture H's 27 capture rows (29 sightings with the two seen twice),
+    /// replayed: what the person would see.
     #[test]
-    fn the_real_capture_events_show_nothing_at_first_sight() {
+    fn the_fixture_capture_events_show_nothing_at_first_sight() {
         let (_, _, notices) = replay_fixture_h();
         let capture_rows: Vec<_> = FIXTURE_H.iter().filter(|r| r.2 == "capture").collect();
         assert_eq!(capture_rows.len(), 27);
@@ -3504,7 +3492,7 @@ mod tests {
             .filter(|n| n.entry.source == "capture")
             .collect();
         // No pill and no question: every capture waits for a second
-        // dictation, including the rows the owner rejected.
+        // dictation, including the rows the user rejected.
         assert!(capture_notices.is_empty(), "{capture_notices:?}");
     }
 }
@@ -3517,10 +3505,10 @@ mod fixture_bars;
 #[path = "dictionary_trace_bars.rs"]
 mod trace_bars;
 
-/// One test per finding of the independent review (findings 4 to 8 and 15,
-/// the learner and store side). Each names the review's example.
+/// Regression tests for learner and store bugs. Each names the example
+/// that showed the bug.
 #[cfg(test)]
-mod review_tests {
+mod regression_tests {
     use super::*;
     use crate::correction_notices::CorrectionNoticeKind::{Ask, Learned};
 
@@ -3647,88 +3635,88 @@ mod review_tests {
         edit(
             &conn,
             &mut s,
-            "I use JFR daily",
-            "I use Yoifer daily",
+            "I use JNR daily",
+            "I use Yoiner daily",
             "capture",
         );
-        assert_eq!(forms_of(&conn, "Yoifer").0, Vec::<String>::new());
+        assert_eq!(forms_of(&conn, "Yoiner").0, Vec::<String>::new());
     }
 
     #[test]
     fn f4_a_rejected_pair_never_stores_its_form() {
         let (conn, mut s) = (fresh(), settings());
-        let out = edit(&conn, &mut s, "Y JFE está", "Y Yoifer está", "history");
-        assert_eq!(forms_of(&conn, "Yoifer").0, ["JFE"], "explicit: a form");
+        let out = edit(&conn, &mut s, "Y JNE está", "Y Yoiner está", "history");
+        assert_eq!(forms_of(&conn, "Yoiner").0, ["JNE"], "explicit: a form");
         reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
         for n in 0..3 {
             edit(
                 &conn,
                 &mut s,
-                &format!("Y JFE está {n}"),
-                &format!("Y Yoifer está {n}"),
+                &format!("Y JNE está {n}"),
+                &format!("Y Yoiner está {n}"),
                 "history",
             );
         }
-        let (heard, rejected) = forms_of(&conn, "Yoifer");
+        let (heard, rejected) = forms_of(&conn, "Yoiner");
         assert!(heard.is_empty(), "{heard:?}");
-        assert_eq!(rejected, ["JFE"]);
+        assert_eq!(rejected, ["JNE"]);
     }
 
     // ---- 5: Undo undoes ---------------------------------------------------
 
     #[test]
     fn f5_undo_removes_the_rule_the_word_and_the_sound_form() {
-        // "History fix JFE -> Yoifer, then reject: matcher still writes".
+        // "History fix JNE -> Yoiner, then reject: matcher still writes".
         let (conn, mut s) = (fresh(), settings());
-        let out = edit(&conn, &mut s, "Y JFE está.", "Y Yoifer está.", "history");
+        let out = edit(&conn, &mut s, "Y JNE está.", "Y Yoiner está.", "history");
         assert_eq!(kinds(&out), vec![Learned]);
-        assert!(s.custom_words.contains(&"Yoifer".to_string()));
+        assert!(s.custom_words.contains(&"Yoiner".to_string()));
         reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
-        assert!(rule(&s, "JFE").is_none());
-        assert!(!s.custom_words.contains(&"Yoifer".to_string()));
-        assert_eq!(forms_of(&conn, "Yoifer"), (vec![], vec!["JFE".to_string()]));
-        // Even with the word typed back, the tier never writes JFE as it.
-        s.custom_words.push("Yoifer".into());
+        assert!(rule(&s, "JNE").is_none());
+        assert!(!s.custom_words.contains(&"Yoiner".to_string()));
+        assert_eq!(forms_of(&conn, "Yoiner"), (vec![], vec!["JNE".to_string()]));
+        // Even with the word typed back, the tier never writes JNE as it.
+        s.custom_words.push("Yoiner".into());
         let matcher =
             crate::dictionary_sound::SoundMatcher::new(&s, &load_sound_state(&conn).unwrap());
-        assert!(!matcher.apply("Y JFE está.").0.contains("Yoifer"));
+        assert!(!matcher.apply("Y JNE está.").0.contains("Yoiner"));
     }
 
     #[test]
     fn f5_history_fix_of_an_invented_name_then_undo_stops_the_sound_tier() {
-        // Review 5, first case: "Y JFE está." -> "Y Yoifer está." in
-        // History, then Undo. Before, the matcher kept writing Yoifer.
+        // "Y JNE está." -> "Y Yoiner está." in
+        // History, then Undo. Before, the matcher kept writing Yoiner.
         let (conn, mut s) = (fresh(), settings());
-        let out = edit(&conn, &mut s, "Y JFE está.", "Y Yoifer está.", "history");
+        let out = edit(&conn, &mut s, "Y JNE está.", "Y Yoiner está.", "history");
         assert_eq!(kinds(&out), vec![Learned]);
         let taught = load_sound_state(&conn).unwrap();
-        assert_eq!(forms_of(&conn, "Yoifer").0, ["JFE"], "taught as evidence");
+        assert_eq!(forms_of(&conn, "Yoiner").0, ["JNE"], "taught as evidence");
         // With the rule out of the way, the tier alone writes it.
         let mut no_rule = s.clone();
         no_rule.word_replacements.clear();
         let before = crate::dictionary_sound::SoundMatcher::new(&no_rule, &taught);
-        assert!(before.apply("Y JFE está.").0.contains("Yoifer"), "premise");
+        assert!(before.apply("Y JNE está.").0.contains("Yoiner"), "premise");
 
         reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
         assert!(s.word_replacements.is_empty());
         let state = load_sound_state(&conn).unwrap();
-        assert_eq!(forms_of(&conn, "Yoifer"), (vec![], vec!["JFE".to_string()]));
+        assert_eq!(forms_of(&conn, "Yoiner"), (vec![], vec!["JNE".to_string()]));
         // Even with the word typed back as a Custom Word.
-        s.custom_words.push("Yoifer".into());
+        s.custom_words.push("Yoiner".into());
         let after = crate::dictionary_sound::SoundMatcher::new(&s, &state);
-        assert!(!after.apply("Y JFE está.").0.contains("Yoifer"));
+        assert!(!after.apply("Y JNE está.").0.contains("Yoiner"));
     }
 
     #[test]
     fn f5_undo_keeps_a_rule_the_person_typed_and_no_notice_shows() {
         let (conn, mut s) = (fresh(), settings());
         s.word_replacements
-            .push(typed("Catapult", "Katapult", Some("es")));
+            .push(typed("Catalyst", "Katalyst", Some("es")));
         let out = edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
         assert!(out.notices.is_empty(), "nothing changed: no Learned notice");
@@ -3738,7 +3726,7 @@ mod review_tests {
             "no word added behind a typed rule"
         );
         assert_eq!(
-            rule(&s, "Catapult").unwrap().language.as_deref(),
+            rule(&s, "Catalyst").unwrap().language.as_deref(),
             Some("es")
         );
         let id = out
@@ -3751,7 +3739,7 @@ mod review_tests {
         reject(&conn, &mut s, id, 2_000).unwrap();
         assert_eq!(
             s.word_replacements,
-            [typed("Catapult", "Katapult", Some("es"))]
+            [typed("Catalyst", "Katalyst", Some("es"))]
         );
         assert_eq!(counter(&conn, "learned_undone"), 0);
     }
@@ -3800,21 +3788,21 @@ mod review_tests {
     #[test]
     fn f5_a_demoted_rule_rejects_its_sound_form() {
         let (conn, mut s) = (fresh(), settings());
-        edit(&conn, &mut s, "ask JFR now", "ask Yoifer now", "history");
+        edit(&conn, &mut s, "ask JNR now", "ask Yoiner now", "history");
         edit(
             &conn,
             &mut s,
-            "then Yoifer left",
-            "then JFR left",
+            "then Yoiner left",
+            "then JNR left",
             "capture",
         );
         assert_eq!(counter(&conn, "demoted"), 1);
-        assert_eq!(forms_of(&conn, "Yoifer").1, ["JFR"]);
+        assert_eq!(forms_of(&conn, "Yoiner").1, ["JNR"]);
     }
 
     #[test]
     fn f5_a_carried_over_rule_keeps_the_casing_the_import_gave_it() {
-        // "a late bloomer" -> "a late Blumer".
+        // "a local miller" -> "a late Müller".
         let conn = fresh();
         conn.execute_batch(
             "CREATE TABLE dictionary (
@@ -3824,22 +3812,22 @@ mod review_tests {
                 app_id TEXT NOT NULL DEFAULT '', language TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL DEFAULT 5);
              INSERT INTO dictionary (wrong, right, source, state) VALUES
-                ('Bloomer', 'Blumer', 'history', 'active');",
+                ('Miller', 'Müller', 'history', 'active');",
         )
         .unwrap();
         let mut s = settings();
         crate::dictionary_import::merge_into_settings(
             &[crate::dictionary_import::ActiveRow {
-                wrong: "Bloomer".into(),
-                right: "Blumer".into(),
+                wrong: "Miller".into(),
+                right: "Müller".into(),
                 language: None,
             }],
             &mut s,
         );
-        assert!(rule(&s, "Bloomer").unwrap().match_case, "premise");
+        assert!(rule(&s, "Miller").unwrap().match_case, "premise");
         carry_over_old_rows(&conn, &s, 9).unwrap();
         assert!(
-            get_by_keys(&conn, "Bloomer", "Blumer")
+            get_by_keys(&conn, "Miller", "Müller")
                 .unwrap()
                 .unwrap()
                 .match_case
@@ -3847,20 +3835,20 @@ mod review_tests {
         edit(
             &conn,
             &mut s,
-            "ask Bloomer today",
-            "ask Blumer today",
+            "ask Miller today",
+            "ask Müller today",
             "history",
         );
         edit(
             &conn,
             &mut s,
-            "ask bloomer today",
-            "ask Blumer today",
+            "ask miller today",
+            "ask Müller today",
             "capture",
         );
         assert!(
-            rule(&s, "Bloomer").unwrap().match_case,
-            "a late bloomer stays as said"
+            rule(&s, "Miller").unwrap().match_case,
+            "a local miller stays as said"
         );
     }
 
@@ -3877,8 +3865,8 @@ mod review_tests {
         edit(
             &conn,
             &mut s,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
         );
         // A window that never saw the learned rule removes Maine: only Maine
@@ -3888,8 +3876,8 @@ mod review_tests {
         };
         edit_word_replacements(&conn, &mut s, &remove, 2).unwrap();
         assert!(rule(&s, "Maine").is_none());
-        assert!(rule(&s, "Catapult").is_some());
-        let row = get_by_keys(&conn, "Catapult", "Katapult").unwrap().unwrap();
+        assert!(rule(&s, "Catalyst").is_some());
+        let row = get_by_keys(&conn, "Catalyst", "Katalyst").unwrap().unwrap();
         assert_eq!(row.state, "active");
         // A second remove of the same rule fails instead of guessing.
         assert!(edit_word_replacements(&conn, &mut s, &remove, 3).is_err());
@@ -3912,41 +3900,35 @@ mod review_tests {
     fn f6_a_rule_typed_in_settings_is_the_persons_and_undo_keeps_it() {
         let (conn, mut s) = (fresh(), settings());
         // Held from a capture first.
-        edit(
-            &conn,
-            &mut s,
-            "ask Pereda now",
-            "ask Pereira now",
-            "capture",
-        );
+        edit(&conn, &mut s, "ask Pareda now", "ask Parera now", "capture");
         let add = WordReplacementEdit::Add {
-            rule: typed("Pereda", "Pereira", None),
+            rule: typed("Pareda", "Parera", None),
         };
         edit_word_replacements(&conn, &mut s, &add, 2).unwrap();
-        let row = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap();
+        let row = get_by_keys(&conn, "Pareda", "Parera").unwrap().unwrap();
         assert_eq!(row.state, "active");
         assert!(!rule_written(&conn, row.id).unwrap());
         reject(&conn, &mut s, row.id, 3).unwrap();
-        assert!(rule(&s, "Pereda").is_some(), "the typed rule stays");
+        assert!(rule(&s, "Pareda").is_some(), "the typed rule stays");
     }
 
     #[test]
     fn f6_rewriting_a_learned_rule_answers_the_old_pair() {
         let (conn, mut s) = (fresh(), settings());
-        edit(&conn, &mut s, "ask JFR now", "ask Yoifer now", "history");
-        let old = rule(&s, "JFR").unwrap().clone();
+        edit(&conn, &mut s, "ask JNR now", "ask Yoiner now", "history");
+        let old = rule(&s, "JNR").unwrap().clone();
         let new = WordReplacement {
-            to: "Yoyfer".into(),
+            to: "Yoyner".into(),
             ..old.clone()
         };
         edit_word_replacements(&conn, &mut s, &WordReplacementEdit::Replace { old, new }, 2)
             .unwrap();
-        assert_eq!(rule(&s, "JFR").unwrap().to, "Yoyfer");
+        assert_eq!(rule(&s, "JNR").unwrap().to, "Yoyner");
         assert_eq!(
-            get_by_keys(&conn, "JFR", "Yoifer").unwrap().unwrap().state,
+            get_by_keys(&conn, "JNR", "Yoiner").unwrap().unwrap().state,
             "rejected"
         );
-        assert!(!s.custom_words.contains(&"Yoifer".to_string()));
+        assert!(!s.custom_words.contains(&"Yoiner".to_string()));
     }
 
     // ---- 7: decisions -----------------------------------------------------
@@ -4006,27 +3988,27 @@ mod review_tests {
 
     #[test]
     fn f7_a_spanish_question_can_teach_its_first_word() {
-        // "¿JFR está listo?" -> "¿Yoifer...": dropped as an artifact. A
+        // "¿JNR está listo?" -> "¿Yoiner...": dropped as an artifact. A
         // capital after "¿" starts a sentence, so the target is a Custom Word
         // here, the way a name is known.
         let (conn, mut s) = (fresh(), settings());
-        s.custom_words.push("Yoifer".into());
+        s.custom_words.push("Yoiner".into());
         let out = edit(
             &conn,
             &mut s,
-            "¿JFR está listo?",
-            "¿Yoifer está listo?",
+            "¿JNR está listo?",
+            "¿Yoiner está listo?",
             "history",
         );
         assert_eq!(kinds(&out), vec![Learned]);
-        assert!(rule(&s, "JFR").is_some());
+        assert!(rule(&s, "JNR").is_some());
         for (original, corrected) in [
-            ("dijo «JFR» ayer", "dijo «Yoifer» ayer"),
-            ("dijo ‘JFR’ ayer", "dijo ‘Yoifer’ ayer"),
-            ("¡JFR llegó!", "¡Yoifer llegó!"),
+            ("dijo «JNR» ayer", "dijo «Yoiner» ayer"),
+            ("dijo ‘JNR’ ayer", "dijo ‘Yoiner’ ayer"),
+            ("¡JNR llegó!", "¡Yoiner llegó!"),
         ] {
             let (conn, mut s) = (fresh(), settings());
-            s.custom_words.push("Yoifer".into());
+            s.custom_words.push("Yoiner".into());
             let out = edit(&conn, &mut s, original, corrected, "history");
             assert_eq!(kinds(&out), vec![Learned], "{original}");
         }
@@ -4057,14 +4039,14 @@ mod review_tests {
         old_table(
             &conn,
             "('Maine', 'main', 'capture', 'active', 1, '[\"cove\"]'),
-             ('catapult', 'Katapult', 'history', 'active', 0, '[]')",
+             ('catalyst', 'Katalyst', 'history', 'active', 0, '[]')",
         );
         let (rows, _) = crate::dictionary_import::import_once(&conn, &mut s)
             .unwrap()
             .unwrap();
         assert_eq!(rows, 1, "only the person's row");
         assert!(rule(&s, "Maine").is_none());
-        assert!(rule(&s, "catapult").is_some());
+        assert!(rule(&s, "catalyst").is_some());
         carry_over_old_rows(&conn, &s, 50).unwrap();
         let maine = get_by_keys(&conn, "Maine", "main").unwrap().unwrap();
         assert_eq!(maine.state, HELD);
@@ -4104,7 +4086,7 @@ mod review_tests {
         let (conn, mut s) = (fresh(), settings());
         old_table(
             &conn,
-            "('catapult', 'Katapult', 'history', 'active', 0, '[]')",
+            "('catalyst', 'Katalyst', 'history', 'active', 0, '[]')",
         );
         assert!(crate::dictionary_import::import_once(&conn, &mut s)
             .unwrap()
@@ -4121,7 +4103,7 @@ mod review_tests {
         let (conn, mut s) = (fresh(), settings());
         old_table(
             &conn,
-            "('catapult', 'Katapult', 'history', 'active', 0, '[]')",
+            "('catalyst', 'Katalyst', 'history', 'active', 0, '[]')",
         );
         s.dictionary_imported_to_settings = true;
         assert!(crate::dictionary_import::import_once(&conn, &mut s)
@@ -4144,14 +4126,14 @@ mod review_tests {
             observe(
                 &conn,
                 &mut s,
-                "ask Pereda now",
-                "ask Pereira now",
+                "ask Pareda now",
+                "ask Parera now",
                 "capture",
                 Close::Unknown,
                 "d1",
             );
         }
-        let row = get_by_keys(&conn, "Pereda", "Pereira").unwrap().unwrap();
+        let row = get_by_keys(&conn, "Pareda", "Parera").unwrap().unwrap();
         assert_eq!(row.seen_count, 1);
         let corrections: i64 = conn
             .query_row(
@@ -4167,12 +4149,12 @@ mod review_tests {
     #[test]
     fn f15_a_read_that_may_be_mid_edit_leaves_the_sound_hits_for_the_final_read() {
         let (conn, mut s) = (fresh(), settings());
-        s.custom_words.push("Yoifer".into());
-        let text = "Y Yoifer está listo";
+        s.custom_words.push("Yoiner".into());
+        let text = "Y Yoiner está listo";
         let dictation = dictation_id(text);
         let hit = crate::dictionary_sound::SoundHit {
-            term: "Yoifer".into(),
-            heard: "JFE".into(),
+            term: "Yoiner".into(),
+            heard: "JNE".into(),
             score: 0.0,
         };
         crate::dictionary_sound::remember(&dictation, vec![hit.clone()]);
@@ -4180,7 +4162,7 @@ mod review_tests {
             &conn,
             &mut s,
             text,
-            "Y Yoifer está list",
+            "Y Yoiner está list",
             "capture",
             Close::Unknown,
             &dictation,
@@ -4196,8 +4178,8 @@ mod review_tests {
         observe(
             &conn,
             &mut s,
-            "ask Pereda",
-            "ask Pereira",
+            "ask Pareda",
+            "ask Parera",
             "capture",
             Close::Unknown,
             "a",
@@ -4215,8 +4197,8 @@ mod review_tests {
         let first = observe(
             &conn,
             &mut s,
-            "then Pereda",
-            "then Pereira",
+            "then Pareda",
+            "then Parera",
             "capture",
             Close::Unknown,
             "c",
@@ -4271,7 +4253,7 @@ mod review_tests {
             conn.busy_timeout(BUSY_TIMEOUT).unwrap();
             conn
         };
-        // Premise, as the review's probe: a deferred read-then-write fails
+        // Premise: a deferred read-then-write fails
         // when another connection wrote in between.
         {
             let mut c1 = open();

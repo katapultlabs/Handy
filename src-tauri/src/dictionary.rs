@@ -15,7 +15,7 @@ use crate::audio_toolkit::replacements::{fold_key, language_key};
 /// Punctuation trimmed from the edges of a diff run before it becomes a pair.
 /// Deliberately conservative: `+`, `#`, `@`, `.` inside identifiers survive.
 /// Spanish opening marks (`¿`, `¡`), guillemets, curly single quotes, and
-/// square brackets are edges too: "¿JFR" is the word "JFR" asked about.
+/// square brackets are edges too: "¿JNR" is the word "JNR" asked about.
 const EDGE_PUNCT: &[char] = &[
     ',', '.', '!', '?', ';', ':', '"', '\'', '(', ')', '“', '”', '¿', '¡', '«', '»', '‘', '’', '[',
     ']',
@@ -23,7 +23,7 @@ const EDGE_PUNCT: &[char] = &[
 
 /// Punctuation a learned word may hold besides letters, digits, and spaces:
 /// "UX/UI", "C++", "Jean-Luc", "O'Neil", "AT&T", "C#", "node.js", "snake_case".
-/// Anything else ("confirmar´å", "automatically? ⏺ Y", "want…") is an
+/// Anything else ("revisar´ø", "carefully? ⏺ Y", "need…") is an
 /// editing artifact, not a word.
 const WORD_PUNCT: &[char] = &['-', '\'', '’', '.', '/', '&', '+', '#', '@', '_'];
 
@@ -36,7 +36,7 @@ fn trim_edges(s: &str) -> &str {
 
 /// Normalize a run for similarity tests: lowercase, alphanumeric only, and
 /// accents removed. A Spanish fix usually adds an accent the model left out
-/// ("acylon" -> "asadón"); counting "ó" as a different letter from "o"
+/// ("mallekon" -> "malecón"); counting "ó" as a different letter from "o"
 /// failed the edit-distance gate, and the accent also turned off the
 /// phonetic gate, which needs ASCII. Stored and applied text keeps its
 /// accents; only the comparison folds them.
@@ -51,7 +51,7 @@ fn norm_key(s: &str) -> String {
 
 fn phonetic_key(s: &str) -> Option<String> {
     // Double Metaphone is defined for ASCII letters. Skip the phonetic gate
-    // for anything else (CJK, Cyrillic, digits-only) per the design doc.
+    // for anything else (CJK, Cyrillic, digits-only).
     if s.is_empty() || !s.chars().all(|c| c.is_ascii_alphabetic()) {
         return None;
     }
@@ -349,7 +349,7 @@ fn is_strict_token_subsequence(shorter: &[String], longer: &[String]) -> bool {
     next == shorter.len()
 }
 
-/// "Catapult's" → "Catapult".
+/// "Catalyst's" → "Catalyst".
 fn without_possessive(s: &str) -> Option<&str> {
     s.strip_suffix("'s")
         .or_else(|| s.strip_suffix("’s"))
@@ -362,8 +362,8 @@ fn has_word_charset(s: &str) -> bool {
         .all(|c| c.is_alphanumeric() || c == ' ' || WORD_PUNCT.contains(&c))
 }
 
-/// Gate 1: `to` is `from` with characters cut from its start ("Something"
-/// → "omething", "Where" → "ere"). A read in the middle of an edit looks
+/// Gate 1: `to` is `from` with characters cut from its start ("Anything"
+/// → "nything", "Where" → "ere"). A read in the middle of an edit looks
 /// like this; a misheard word does not. A cut end is not dropped: "Maine"
 /// → "main" is a real fix, and a stray trailing cut needs a second sighting
 /// or an explicit History edit anyway.
@@ -375,7 +375,7 @@ fn is_truncation(from: &str, to: &str) -> bool {
 
 /// A capital that the word's place in the sentence does not explain: one
 /// after the first letter of a word ("GitHub", "UX"), or a first letter
-/// that is not the sentence's first ("we use Bloomer").
+/// that is not the sentence's first ("we use Miller").
 fn has_unexplained_capital(s: &str, at_sentence_start: bool) -> bool {
     s.split_whitespace().enumerate().any(|(index, word)| {
         let mut letters = word.chars().filter(|c| c.is_alphabetic());
@@ -427,8 +427,8 @@ pub struct LearnedPair {
     pub to: String,
     pub verdict: Verdict,
     /// The misheard form had a capital its position does not explain
-    /// ("we use Bloomer"), so the rule matches that casing only and "a late
-    /// bloomer" stays as said.
+    /// ("we use Miller"), so the rule matches that casing only and "a late
+    /// miller" stays as said.
     pub match_case: bool,
     /// `to` is namey: it joins the Custom Words when its pair acts.
     pub namey: bool,
@@ -469,7 +469,7 @@ impl ToClass {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FromClass {
     /// Every token is a letter clump or a token no spoken language can say
-    /// ("JFER", "jfr"): no one says it, so a rule over it is safe.
+    /// ("JNER", "jnr"): no one says it, so a rule over it is safe.
     NotAWord,
     /// Two or three tokens, not all of them common words ("super base").
     Phrase,
@@ -488,7 +488,7 @@ impl FromClass {
     }
 }
 
-/// What the learner does with a pair at this sighting (review section 3.3).
+/// What the learner does with a pair at this sighting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
     /// A rule (and a Custom Word for a term) now, with a "learned" notice.
@@ -624,7 +624,7 @@ fn case_only(from: &str, to: &str) -> bool {
     from != to && from.to_lowercase() == to.to_lowercase()
 }
 
-/// The decision table of review section 3.3, without a lexicon. Returns the
+/// The decision table, without a lexicon. Returns the
 /// decision and a machine reason.
 fn decide(
     verdict: &Verdict,
@@ -784,7 +784,7 @@ fn gate_run(run: &ChangedRun, ctx: &LearnContext, trace: &mut Trace) -> Option<L
     }
     trace.pass("shape", || "1 to 3 words a side".to_string());
     // The exact tier carries a trailing 's past a match, so the bare pair
-    // covers the possessive too ("Catapult's" → "Katapult's").
+    // covers the possessive too ("Catalyst's" → "Katalyst's").
     if let (Some(w), Some(r)) = (without_possessive(wrong), without_possessive(right)) {
         (wrong, right) = (w, r);
     }
@@ -898,7 +898,7 @@ fn gate_run(run: &ChangedRun, ctx: &LearnContext, trace: &mut Trace) -> Option<L
                 });
                 return None;
             }
-            // "cerritos" -> "Cerritos" may be a name or plain casing. A
+            // "laguna" -> "Laguna" may be a name or plain casing. A
             // Custom Word would not fix it (the exact tier leaves a name
             // written as an ordinary lowercase word alone), so ask.
             trace.step("fold", true, "ask_capital", || {
@@ -916,7 +916,7 @@ fn gate_run(run: &ChangedRun, ctx: &LearnContext, trace: &mut Trace) -> Option<L
         }
         if from_is_common {
             // A term made of common words would fold-match ordinary speech
-            // ("del U" -> "de Lu").
+            // ("a la" -> "al a").
             trace.step("fold", true, "ask_common_term", || {
                 "same letters, but the heard form is common: a term would match speech; ask"
                     .to_string()
@@ -959,7 +959,7 @@ fn gate_run(run: &ChangedRun, ctx: &LearnContext, trace: &mut Trace) -> Option<L
     }
 
     // How alike the two sides sound by the sound tier's classes, a letter
-    // clump also read as spelled letters ("JFR" as "jay ef ar"). A model
+    // clump also read as spelled letters ("JNR" as "jay en ar"). A model
     // spells a name it never heard far from the name, so this can carry a
     // pair that the spelling and Double Metaphone gates below would drop.
     let classes = crate::dictionary_sound::sounds_alike(wrong, right, ctx.spoken);
@@ -989,7 +989,7 @@ fn gate_run(run: &ChangedRun, ctx: &LearnContext, trace: &mut Trace) -> Option<L
 
     // Gate 5b, sound similar: equal Double Metaphone keys, or keys one apart,
     // are a strong match. Badly misheard proper nouns can differ more.
-    // Example: "Bededa" -> "Pereira" folds to PTT vs PRR. So a weak match,
+    // Example: "Bareda" -> "Parera" folds to PRT vs PRR. So a weak match,
     // where the keys begin with the same sound, is also accepted for a
     // right-hand side that carries named casing. That keeps the fallback
     // focused on its purpose instead of turning ordinary lowercase wording
@@ -1134,7 +1134,7 @@ pub fn classify_pair(from: &str, to: &str, ctx: &LearnContext) -> Option<Learned
 
 /// The language a rule for `from` should keep to by default: the
 /// dictation's language when `from` is a common word in another spoken
-/// language (decision D5), otherwise none.
+/// language, otherwise none.
 pub fn scope_language(from: &str, spoken: &[String], language: Option<&str>) -> Option<String> {
     guard_language(
         from,
@@ -1165,7 +1165,7 @@ pub fn changed_pairs(original: &str, corrected: &str) -> Vec<(String, String)> {
 }
 
 // ---------------------------------------------------------------------------
-// Observation: rules on the whole reading (learning review, section 3.2)
+// Observation: rules on the whole reading
 // ---------------------------------------------------------------------------
 
 /// Text that stood still this long closes a capture as final
@@ -1429,8 +1429,8 @@ fn reading_rules(
 }
 
 /// Judges one observation: the gates and decision table on the final text
-/// ([`explain_edit`]), then, for a capture, the rules on the whole reading
-/// (learning review section 3.2). Pure: no store, no clock, no system call.
+/// ([`explain_edit`]), then, for a capture, the rules on the whole reading.
+/// Pure: no store, no clock, no system call.
 ///
 /// - **Final**: capture never acts at a first sighting (it holds for a
 ///   second dictation). Of the rules below, any one that fires also keeps a
@@ -1620,21 +1620,21 @@ pub(crate) mod tests {
 
     #[test]
     fn capital_at_sentence_start_is_not_a_name() {
-        let pairs = learn("Catapult ships today", "Katapult ships today");
+        let pairs = learn("Catalyst ships today", "Katalyst ships today");
         assert_eq!(pairs.len(), 1);
         assert!(!pairs[0].match_case, "position explains the capital");
         assert!(!pairs[0].namey);
-        let pairs = learn("It works. Catapult ships", "It works. Katapult ships");
+        let pairs = learn("It works. Catalyst ships", "It works. Katalyst ships");
         assert!(!pairs[0].match_case);
-        let pairs = learn("we use Catapult", "we use Katapult");
+        let pairs = learn("we use Catalyst", "we use Katalyst");
         assert!(pairs[0].match_case);
         assert!(pairs[0].namey);
     }
 
     #[test]
     fn namey_test() {
-        assert!(is_namey("Katapult", false));
-        assert!(!is_namey("Katapult", true));
+        assert!(is_namey("Katalyst", false));
+        assert!(!is_namey("Katalyst", true));
         assert!(is_namey("GitHub", true));
         assert!(is_namey("UX/UI", true));
         assert!(is_namey("5G", true));
@@ -1642,8 +1642,8 @@ pub(crate) mod tests {
         assert!(is_namey("Claude Design", true), "second word's capital");
         assert!(!is_namey("main", false));
         assert!(!is_namey("end-to-end", false));
-        assert!(!is_namey("asadón", false));
-        assert!(is_namey("Katapult's", false));
+        assert!(!is_namey("malecón", false));
+        assert!(is_namey("Katalyst's", false));
     }
 
     #[test]
@@ -1658,7 +1658,7 @@ pub(crate) mod tests {
     fn fold_equal_pairs_become_terms() {
         for (wrong, right) in [
             ("UXUI", "UX/UI"),
-            ("Medellin", "Medellín"),
+            ("Malaga", "Málaga"),
             ("nodejs", "node.js"),
             ("Work flowy", "WorkFlowy"),
         ] {
@@ -1689,17 +1689,17 @@ pub(crate) mod tests {
 
     #[test]
     fn learn_spanish_fix_that_adds_an_accent() {
-        // From a real capture: accents used to fail both similarity gates.
+        // Accents used to fail both similarity gates.
         let pairs = learn(
-            "then I'm going to go grab the acylon to do some work.",
-            "then I'm going to go grab the asadón to do some work.",
+            "then I'm going to go grab the mallekon to do some work.",
+            "then I'm going to go grab the malecón to do some work.",
         );
         assert_eq!(pairs.len(), 1, "{pairs:?}");
-        assert_eq!(pairs[0].from, "acylon");
-        assert_eq!(pairs[0].to, "asadón");
+        assert_eq!(pairs[0].from, "mallekon");
+        assert_eq!(pairs[0].to, "malecón");
         assert_eq!(pairs[0].verdict, Verdict::Act);
         // Folding does not loosen the gates: different words stay rejected.
-        assert!(learn("grab the acylon now", "grab the hammer now").is_empty());
+        assert!(learn("grab the mallekon now", "grab the hammer now").is_empty());
     }
 
     #[test]
@@ -1760,21 +1760,21 @@ pub(crate) mod tests {
 
     #[test]
     fn possessive_pairs_learn_the_bare_word() {
-        let pairs = learn("ask about Catapult's build", "ask about Katapult's build");
+        let pairs = learn("ask about Catalyst's build", "ask about Katalyst's build");
         assert_eq!(pairs.len(), 1);
-        assert_eq!(pairs[0].from, "Catapult");
-        assert_eq!(pairs[0].to, "Katapult");
+        assert_eq!(pairs[0].from, "Catalyst");
+        assert_eq!(pairs[0].to, "Katalyst");
     }
 
     #[test]
     fn learns_badly_misheard_proper_noun() {
         let pairs = learn(
-            "I'm gonna be in Bededa for the rest of the day",
-            "I'm gonna be in Pereira for the rest of the day",
+            "I'm gonna be in Bareda for the rest of the day",
+            "I'm gonna be in Parera for the rest of the day",
         );
         assert_eq!(pairs.len(), 1);
-        assert_eq!(pairs[0].from, "Bededa");
-        assert_eq!(pairs[0].to, "Pereira");
+        assert_eq!(pairs[0].from, "Bareda");
+        assert_eq!(pairs[0].to, "Parera");
     }
 
     #[test]
@@ -1798,7 +1798,7 @@ pub(crate) mod tests {
     #[test]
     fn rejects_full_rewrite_of_paragraph() {
         let orig = "This is a long paragraph about one topic entirely.";
-        let edit = "Something different altogether, restructured and rephrased fully.";
+        let edit = "Anything different altogether, restructured and rephrased fully.";
         assert!(learn(orig, edit).is_empty());
     }
 
@@ -1832,10 +1832,10 @@ pub(crate) mod tests {
     #[test]
     fn truncation_gate_drops_dropped_letters() {
         for (wrong, right) in [
-            ("Something", "omething"),
-            ("Nice", "ice"),
-            ("Where", "ere"),
-            ("Telegram", "elegram"),
+            ("Anything", "nything"),
+            ("Swing", "wing"),
+            ("Which", "hich"),
+            ("Instagram", "nstagram"),
         ] {
             let pairs = learn(
                 &format!("we said {wrong} again"),
@@ -1848,14 +1848,14 @@ pub(crate) mod tests {
     #[test]
     fn charset_gate_drops_editing_artifacts() {
         for corrected in [
-            "automatically? ● Y",
-            "automatically? • Y",
-            "automatically?\n• Y",
-            "automatically? ⏺ Y",
+            "carefully? ● Y",
+            "carefully? • Y",
+            "carefully?\n• Y",
+            "carefully? ⏺ Y",
         ] {
-            assert!(learn("automatically", corrected).is_empty(), "{corrected}");
+            assert!(learn("carefully", corrected).is_empty(), "{corrected}");
         }
-        assert!(learn("please confirma ya", "please confirmar´å ya").is_empty());
+        assert!(learn("please revisa ya", "please revisar´ø ya").is_empty());
         // Word punctuation stays allowed.
         assert_eq!(learn("the UXUI team", "the UX/UI team").len(), 1);
         assert_eq!(learn("I use nodejs", "I use node.js").len(), 1);
@@ -1891,8 +1891,8 @@ pub(crate) mod tests {
     fn unknown_spoken_language_has_no_common_words() {
         let spoken = vec!["xx".to_string()];
         let pairs = classify_edit(
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             &LearnContext {
                 spoken: &spoken,
                 language: None,
@@ -2139,67 +2139,61 @@ pub(crate) mod tests {
 
     // ------------------------- replay fixture H ----------------------------
     //
-    // The shapes of the 33 rows in a real `dictionary.db` after about two
-    // months of daily use, replayed through the gates. Pairs are as stored;
-    // each is dictated mid-sentence. The plan's hand count expected 15 of the
-    // 23 unaccepted rows dropped; the gates drop 17 (see `fixture_h_gates`).
+    // 33 invented rows shaped like real use: accepted fixes, rejected noise,
+    // and suggestions a capture read mid-edit (dropped first letters, editing
+    // artifacts). They are replayed through the gates; each pair is dictated
+    // mid-sentence. The gates drop 17 of the 23 unaccepted rows (see
+    // `fixture_h_gates`).
 
     /// (from, to, source, the user's decision, seen count, language)
     pub(crate) const FIXTURE_H: &[(&str, &str, &str, &str, u32, &str)] = &[
-        ("Matthias", "Matías", "capture", "rejected", 1, ""),
+        ("Andreas", "Andrés", "capture", "rejected", 1, ""),
         ("Maine", "main", "manual", "active", 1, ""),
-        ("Pereda", "Pereira", "capture", "active", 1, ""),
+        ("Pareda", "Parera", "capture", "active", 1, ""),
         ("UXUI", "UX/UI", "capture", "active", 1, ""),
-        ("Verselle", "Vercel", "history", "active", 1, ""),
-        ("claw design", "Claude Design", "history", "active", 1, ""),
-        ("Catapult's", "Katapult's", "history", "active", 1, ""),
-        ("catapult", "Katapult", "history", "active", 4, ""),
+        ("Vurcell", "Vercel", "history", "active", 1, ""),
+        ("clod design", "Claude Design", "history", "active", 1, ""),
+        ("Catalyst's", "Katalyst's", "history", "active", 1, ""),
+        ("catalyst", "Katalyst", "history", "active", 4, ""),
+        ("carefully", "carefully? ▸ N", "capture", "rejected", 1, ""),
+        ("Las", "as", "capture", "rejected", 1, ""),
+        ("need", "need…", "capture", "rejected", 1, ""),
         (
-            "automatically",
-            "automatically? ⏺ Y",
-            "capture",
-            "rejected",
-            1,
-            "",
-        ),
-        ("Los", "os", "capture", "rejected", 1, ""),
-        ("want", "want…", "capture", "rejected", 1, ""),
-        (
-            "stakeholders with",
-            "stakeholders, at",
+            "customers with",
+            "customers, at",
             "capture",
             "rejected",
             1,
             "",
         ),
         ("Work OS", "WorkOS", "capture", "rejected", 1, ""),
-        ("control", "controler", "capture", "rejected", 1, "en"),
-        ("cerritos", "Cerritos", "capture", "active", 1, "es"),
-        ("Omar key", "Omarchy", "capture", "active", 1, ""),
-        ("Bloomer", "Blumer", "history", "active", 1, "en"),
-        ("Something", "omething", "capture", "proposed", 2, "en"),
-        ("Nice", "ice", "capture", "proposed", 2, "en"),
-        ("Alright", "lright", "capture", "proposed", 1, "en"),
-        ("Close", "lose", "capture", "proposed", 1, "en"),
-        ("Here's", "ere's", "capture", "proposed", 1, "en"),
-        ("They", "hey", "capture", "proposed", 1, "en"),
+        ("monitor", "monitorer", "capture", "rejected", 1, "en"),
+        ("laguna", "Laguna", "capture", "active", 1, "es"),
+        ("Oh lama", "Ollama", "capture", "active", 1, ""),
+        ("Miller", "Müller", "history", "active", 1, "en"),
+        ("Anything", "nything", "capture", "proposed", 2, "en"),
+        ("Swing", "wing", "capture", "proposed", 2, "en"),
+        ("Already", "lready", "capture", "proposed", 1, "en"),
+        ("Plane", "lane", "capture", "proposed", 1, "en"),
+        ("Let's", "et's", "capture", "proposed", 1, "en"),
+        ("Them", "hem", "capture", "proposed", 1, "en"),
         (
-            "dueños slash socios",
-            "dueñossocios",
+            "clientes slash aliados",
+            "clientesaliados",
             "capture",
             "proposed",
             1,
             "es",
         ),
-        ("That's", "hat's", "capture", "proposed", 1, "en"),
-        ("We're", "e're", "capture", "proposed", 1, "en"),
-        ("Where", "ere", "capture", "proposed", 1, "en"),
-        ("Telegram", "elegram", "capture", "proposed", 1, "en"),
-        ("del U", "de Lu", "capture", "proposed", 1, "es"),
-        ("marathon", "Marathon", "capture", "proposed", 1, "en"),
-        ("That", "hat", "capture", "proposed", 1, "en"),
-        ("confirma", "confirmar´å", "capture", "proposed", 1, "es"),
-        ("neon", "Neon", "capture", "proposed", 1, "en"),
+        ("Don't", "on't", "capture", "proposed", 1, "en"),
+        ("You're", "ou're", "capture", "proposed", 1, "en"),
+        ("Which", "hich", "capture", "proposed", 1, "en"),
+        ("Instagram", "nstagram", "capture", "proposed", 1, "en"),
+        ("a la", "al a", "capture", "proposed", 1, "es"),
+        ("harvest", "Harvest", "capture", "proposed", 1, "en"),
+        ("What", "hat", "capture", "proposed", 1, "en"),
+        ("revisa", "revisar´ø", "capture", "proposed", 1, "es"),
+        ("notion", "Notion", "capture", "proposed", 1, "en"),
     ];
 
     /// The edit that taught a fixture row: the pair, mid-sentence.
@@ -2239,30 +2233,30 @@ pub(crate) mod tests {
         let accepted_dropped: Vec<_> = dropped.iter().filter(|(_, d)| *d == "active").collect();
         assert!(accepted_dropped.is_empty(), "{accepted_dropped:?}");
         assert_eq!(verdict_of("UXUI"), Some(Verdict::TermOnly));
-        assert_eq!(verdict_of("cerritos"), Some(ask(None)));
+        assert_eq!(verdict_of("laguna"), Some(ask(None)));
         for name in [
             "Maine",
-            "Pereda",
-            "Verselle",
-            "claw design",
-            "Catapult's",
-            "catapult",
-            "Omar key",
-            "Bloomer",
+            "Pareda",
+            "Vurcell",
+            "clod design",
+            "Catalyst's",
+            "catalyst",
+            "Oh lama",
+            "Miller",
         ] {
             assert_eq!(verdict_of(name), Some(Verdict::Act), "{name}");
         }
 
         // Of the 23 rows the user did not accept, 17 never reach them: the
-        // 12 dropped first letters, 4 editing artifacts, and "del U" ->
-        // "de Lu", common words on both sides.
+        // 12 dropped first letters, 4 editing artifacts, and "a la" ->
+        // "al a", common words on both sides.
         let unaccepted = FIXTURE_H.iter().filter(|r| r.3 != "active").count();
         assert_eq!(unaccepted, 23);
         let unaccepted_dropped = dropped.iter().filter(|(_, d)| *d != "active").count();
         assert_eq!(unaccepted_dropped, 17, "{dropped:?}");
-        assert!(dropped.iter().any(|(from, _)| *from == "del U"));
+        assert!(dropped.iter().any(|(from, _)| *from == "a la"));
         // The other six reach the decision table, and none of them acts from
-        // the source it came from: the owner rejected or never accepted
+        // the source it came from: the user rejected or never accepted
         // them. A capture waits for a second dictation, or drops wording.
         for &(from, to, source, decision, _, language) in FIXTURE_H {
             if decision == "active" || source != "capture" {
@@ -2285,10 +2279,10 @@ pub(crate) mod tests {
                 "{from} -> {to} ({decision}): {decided:?}"
             );
         }
-        for name in ["Matthias", "control", "dueños slash socios"] {
+        for name in ["Andreas", "monitor", "clientes slash aliados"] {
             assert!(verdict_of(name).is_some(), "{name} reaches the table");
         }
-        for name in ["Work OS", "marathon", "neon"] {
+        for name in ["Work OS", "harvest", "notion"] {
             assert!(
                 matches!(verdict_of(name), Some(Verdict::Ask { .. })),
                 "{name}: {:?}",
@@ -2296,8 +2290,8 @@ pub(crate) mod tests {
             );
         }
         // The two rows seen twice, which would have activated without gate 1.
-        assert!(dropped.iter().any(|(from, _)| *from == "Something"));
-        assert!(dropped.iter().any(|(from, _)| *from == "Nice"));
+        assert!(dropped.iter().any(|(from, _)| *from == "Anything"));
+        assert!(dropped.iter().any(|(from, _)| *from == "Swing"));
     }
 
     #[test]
@@ -2311,15 +2305,11 @@ pub(crate) mod tests {
             })
             .collect();
         edits.push((
-            "I think we should ship catapult and catapult".into(),
-            "we should ship Katapult and Katapult".into(),
+            "I think we should ship catalyst and catalyst".into(),
+            "we should ship Katalyst and Katalyst".into(),
             "en",
         ));
-        edits.push((
-            "Something broke. ok".into(),
-            "omething broke! ok".into(),
-            "",
-        ));
+        edits.push(("Anything broke. ok".into(), "nything broke! ok".into(), ""));
         for (original, corrected, language) in &edits {
             let ctx = LearnContext {
                 spoken: &spoken,
@@ -2479,7 +2469,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_sent_message_skips_still_typing_but_not_a_caret_on_the_word() {
-        // Review finding 3: a send used to switch off the caret rule, so a
+        // a send used to switch off the caret rule, so a
         // half-typed "Supab" sent with Enter acted at first sight.
         let mut snapshots = typing(TEMPLATE, "Supab");
         snapshots.last_mut().unwrap().caret = Caret::At("open the Supab".len());
@@ -2628,7 +2618,7 @@ pub(crate) mod tests {
         );
     }
 
-    // ---- review findings 7 (learner side) ------------------------------
+    // ---- learner decision gaps -----------------------------------------
 
     #[test]
     fn a_custom_word_waits_for_a_read_the_rules_pass() {
@@ -2676,21 +2666,21 @@ pub(crate) mod tests {
             ..Default::default()
         };
         for (original, corrected) in [
-            ("¿JFR está listo?", "¿Yoifer está listo?"),
-            ("¡JFR llegó!", "¡Yoifer llegó!"),
-            ("dijo «JFR» ayer", "dijo «Yoifer» ayer"),
-            ("dijo ‘JFR’ ayer", "dijo ‘Yoifer’ ayer"),
-            ("dijo [JFR] ayer", "dijo [Yoifer] ayer"),
+            ("¿JNR está listo?", "¿Yoiner está listo?"),
+            ("¡JNR llegó!", "¡Yoiner llegó!"),
+            ("dijo «JNR» ayer", "dijo «Yoiner» ayer"),
+            ("dijo ‘JNR’ ayer", "dijo ‘Yoiner’ ayer"),
+            ("dijo [JNR] ayer", "dijo [Yoiner] ayer"),
         ] {
             let pairs = classify_edit(original, corrected, &ctx);
             assert_eq!(pairs.len(), 1, "{original}");
             assert_eq!(
                 (pairs[0].from.as_str(), pairs[0].to.as_str()),
-                ("JFR", "Yoifer")
+                ("JNR", "Yoiner")
             );
         }
         // A capital after "¿" or "¡" starts a sentence.
-        let pairs = classify_edit("y luego ¿JFR viene?", "y luego ¿Yoifer viene?", &ctx);
+        let pairs = classify_edit("y luego ¿JNR viene?", "y luego ¿Yoiner viene?", &ctx);
         assert!(!pairs[0].namey, "sentence casing, not a name");
     }
 

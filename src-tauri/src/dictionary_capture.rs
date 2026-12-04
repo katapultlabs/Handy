@@ -1,8 +1,7 @@
 //! In-place dictionary capture (macOS). Handy learns corrections from edits
 //! the user makes to pasted text in the target application.
 //!
-//! This implements `docs/DICTIONARY_DESIGN.md` sections 7.3 and 16.3, with
-//! the observation rules of the learning review (section 3.5):
+//! See `docs/DICTIONARY_DESIGN.md`. The observation rules:
 //!
 //! - **Snapshot**, just before the paste. Read the focused AX element and the
 //!   caret position. This runs on a dedicated AX thread with a 100 ms budget.
@@ -87,7 +86,7 @@ const RUN_LOOP_SLICE_MS: u64 = 50;
 const PRE_MARGIN: usize = 8;
 const POST_MARGIN: usize = 96;
 /// Fallback full-value reads are truncated to this many UTF-16 units around
-/// the anchor before anything else looks at them (design doc section 16.4).
+/// the anchor before anything else looks at them.
 const FALLBACK_WINDOW: usize = 16 * 1024;
 /// Bound the fallback edit alignment. Larger inputs need an unchanged suffix
 /// anchor or capture skips them rather than doing quadratic work.
@@ -435,7 +434,7 @@ impl CaptureTemporalState {
     }
 }
 
-/// The per-application name of a coverage counter: `skip_no_element@net.whatsapp.WhatsApp`.
+/// The per-application name of a coverage counter: `skip_no_element@com.example.chat`.
 /// Only a bundle identifier is ever recorded, never a window title or text.
 /// An identifier with other characters, or none, counts as `unknown`.
 fn app_counter_name(name: &str, bundle_id: Option<&str>) -> String {
@@ -548,7 +547,7 @@ fn align_end(
     let sentence_end = last.is_ascii_punctuation();
     let end = match best_ends.as_slice() {
         [end] if !sentence_end || tail[*end - 1] == last => *end,
-        // A fix that lengthens the last word ("the SLN." -> "the asadón.")
+        // A fix that lengthens the last word ("the MLC." -> "the malecón.")
         // aligns best as a deletion that stops early, often with ties. When
         // the paste ended in punctuation, its end is the first such mark at a
         // word boundary after the best match, on the same line. The search
@@ -1212,7 +1211,7 @@ mod macos_impl {
         noted_reformatted: bool,
     }
 
-    /// Adds one to a coverage counter (review section 4.6), and to its
+    /// Adds one to a coverage counter and to its
     /// per-application twin (`name@bundle.id`). Counts only.
     fn count(app: &AppHandle, name: &str, app_id: Option<&str>) {
         if let Some(manager) = app.try_state::<Arc<crate::dictionary_store::DictionaryManager>>() {
@@ -1903,8 +1902,7 @@ mod macos_impl {
         };
         match manager.learn_from_capture(original, trajectory, language, close) {
             // Log counts only. Learned pairs can contain confidential names,
-            // and the log file must never hold field content (design doc
-            // section 12).
+            // and the log file must never hold field content.
             Ok(report) => info!(
                 "capture: judged {} snapshot(s) at {}: {} new, {} known pair(s)",
                 trajectory.snapshots.len(),
@@ -1923,26 +1921,26 @@ mod tests {
 
     #[test]
     fn alignment_excludes_surrounding_window_text() {
-        let pasted = "We use Catapult for releases.";
+        let pasted = "We use Catalyst for releases.";
         let prefix = "before: ";
-        let window = format!("{prefix}We use Katapult for releases. after");
+        let window = format!("{prefix}We use Katalyst for releases. after");
         let aligned = align_captured_edit(pasted, &window, prefix.encode_utf16().count());
-        assert_eq!(aligned.as_deref(), Some("We use Katapult for releases."));
+        assert_eq!(aligned.as_deref(), Some("We use Katalyst for releases."));
     }
 
     #[test]
     fn alignment_handles_utf16_caret_offset() {
-        let pasted = "Catapult";
+        let pasted = "Catalyst";
         let prefix = "🙂 ";
-        let window = format!("{prefix}Katapult trailing context");
+        let window = format!("{prefix}Katalyst trailing context");
         let aligned = align_captured_edit(pasted, &window, prefix.encode_utf16().count());
-        assert_eq!(aligned.as_deref(), Some("Katapult"));
+        assert_eq!(aligned.as_deref(), Some("Katalyst"));
     }
 
     #[test]
     fn alignment_keeps_simple_full_field_correction() {
-        let aligned = align_captured_edit("Catapult", "Katapult", 0);
-        assert_eq!(aligned.as_deref(), Some("Katapult"));
+        let aligned = align_captured_edit("Catalyst", "Katalyst", 0);
+        assert_eq!(aligned.as_deref(), Some("Katalyst"));
     }
 
     #[test]
@@ -1954,23 +1952,24 @@ mod tests {
 
     #[test]
     fn alignment_keeps_a_fix_to_the_last_word() {
-        // From a real capture in Notes: the suffix anchor contains the edit,
-        // and the fallback tied "…asadón" with "…asadón.".
-        let pasted = "We're gonna eat some great lunch and then I'm gonna grab the SLN.";
+        // A capture in a notes app: the suffix anchor contains the edit,
+        // and the fallback tied "…malecón" with "…malecón.".
+        let pasted = "We're gonna eat some great lunch and then I'm gonna grab the MLC.";
         let prefix = "notes: ";
-        let window = format!("{prefix}We're gonna eat some great lunch and then I'm gonna grab the asadón.\nNext line");
+        let window = format!("{prefix}We're gonna eat some great lunch and then I'm gonna grab the malecón.\nNext line");
         let aligned = align_captured_edit(pasted, &window, prefix.encode_utf16().count());
         assert_eq!(
             aligned.as_deref(),
-            Some("We're gonna eat some great lunch and then I'm gonna grab the asadón.")
+            Some("We're gonna eat some great lunch and then I'm gonna grab the malecón.")
         );
         // At the very end of the field, too.
-        let window =
-            format!("{prefix}We're gonna eat some great lunch and then I'm gonna grab the asadón.");
+        let window = format!(
+            "{prefix}We're gonna eat some great lunch and then I'm gonna grab the malecón."
+        );
         let aligned = align_captured_edit(pasted, &window, prefix.encode_utf16().count());
-        assert!(aligned.is_some_and(|text| text.ends_with("asadón.")));
+        assert!(aligned.is_some_and(|text| text.ends_with("malecón.")));
         // The final mark was removed: never borrow one from the next line.
-        let window = format!("{prefix}We're gonna eat some great lunch and then I'm gonna grab the asadón\nNext line.");
+        let window = format!("{prefix}We're gonna eat some great lunch and then I'm gonna grab the malecón\nNext line.");
         assert_eq!(
             align_captured_edit(pasted, &window, prefix.encode_utf16().count()),
             None
@@ -1995,7 +1994,7 @@ mod tests {
         }
     }
 
-    const PASTED: &str = "we use catapult daily";
+    const PASTED: &str = "we use catalyst daily";
 
     /// With notifications, the read that confirms new text stood still.
     fn confirm(state: &mut CaptureTemporalState, read_at: std::time::Instant, text: &str) {
@@ -2053,8 +2052,8 @@ mod tests {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         let read = ms(start, 1_000);
-        assert_eq!(state.observed(read, edited("we use Katapult daily")), None);
-        confirm(&mut state, read, "we use Katapult daily");
+        assert_eq!(state.observed(read, edited("we use Katalyst daily")), None);
+        confirm(&mut state, read, "we use Katalyst daily");
         // The old 5 s idle close is gone: focus checks run, nothing judges.
         let mut now = read;
         while now < ms(read, STABLE_CLOSE_MS - FOCUS_CHECK_MS) {
@@ -2082,11 +2081,11 @@ mod tests {
         let mut state = CaptureTemporalState::new(start, true, PASTED);
         state.observed(start, edited("we use Kata daily"));
         let later = ms(start, 20_000);
-        state.observed(later, edited("we use Katapult daily"));
+        state.observed(later, edited("we use Katalyst daily"));
         assert_eq!(state.stable_at, Some(ms(later, STABLE_CLOSE_MS)));
         assert_eq!(judge_due(&mut state, ms(start, STABLE_CLOSE_MS)), None);
         let texts: Vec<&str> = state.snapshots.iter().map(|s| s.text.as_str()).collect();
-        assert_eq!(texts, ["we use Kata daily", "we use Katapult daily"]);
+        assert_eq!(texts, ["we use Kata daily", "we use Katalyst daily"]);
     }
 
     #[test]
@@ -2110,7 +2109,7 @@ mod tests {
         assert_eq!(state.snapshots.len(), 1);
         assert!(state.pending().is_some());
         // Back in the field, typing goes on and is judged later.
-        state.observed(ms(start, 9_000), edited("we use Katapult daily"));
+        state.observed(ms(start, 9_000), edited("we use Katalyst daily"));
         assert_eq!(state.snapshots.len(), 2);
     }
 
@@ -2118,8 +2117,8 @@ mod tests {
     fn the_next_dictation_judges_and_a_second_fix_is_still_seen() {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
-        state.observed(start, edited("we use Katapult daily"));
-        confirm(&mut state, start, "we use Katapult daily");
+        state.observed(start, edited("we use Katalyst daily"));
+        confirm(&mut state, start, "we use Katalyst daily");
         assert_eq!(
             state.close_now(Close::NextDictation, false),
             Some(TemporalAction::Judge {
@@ -2135,13 +2134,13 @@ mod tests {
             "the same text is not judged twice"
         );
         // A stable close with the same text does not judge again either.
-        state.observed(ms(start, 1_000), edited("we use Katapult daily"));
+        state.observed(ms(start, 1_000), edited("we use Katalyst daily"));
         assert_eq!(
             judge_due(&mut state, ms(start, 1_000 + STABLE_CLOSE_MS)),
             None
         );
         // A second fix in the same paste (review L9).
-        state.observed(ms(start, 40_000), edited("we use Katapult weekly"));
+        state.observed(ms(start, 40_000), edited("we use Katalyst weekly"));
         assert_eq!(
             judge_due(&mut state, ms(start, 40_000 + STABLE_CLOSE_MS)),
             Some(TemporalAction::Judge {
@@ -2155,7 +2154,7 @@ mod tests {
     fn clearing_the_field_after_the_text_settled_is_a_sent_message() {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
-        state.observed(start, edited("we use Katapult daily"));
+        state.observed(start, edited("we use Katalyst daily"));
         // With notifications, a second read confirms the text stood still.
         assert_eq!(state.next_read, Some(ms(start, SETTLE_CONFIRM_MS)));
         assert_eq!(
@@ -2164,7 +2163,7 @@ mod tests {
         );
         state.observed(
             ms(start, SETTLE_CONFIRM_MS),
-            edited("we use Katapult daily"),
+            edited("we use Katalyst daily"),
         );
         assert_eq!(
             state.observed(ms(start, 900), SettledObservation::Cleared),
@@ -2175,7 +2174,7 @@ mod tests {
         );
         // Read once, then emptied: maybe half-typed. Judged, not final.
         let mut once = CaptureTemporalState::new(start, true, PASTED);
-        once.observed(start, edited("we use Katapult daily"));
+        once.observed(start, edited("we use Katalyst daily"));
         assert_eq!(
             once.observed(ms(start, 250), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
@@ -2197,8 +2196,8 @@ mod tests {
         let start = std::time::Instant::now();
         // A polled app (WhatsApp sends no value notifications).
         let mut polled = CaptureTemporalState::new(start, false, PASTED);
-        polled.observed(start, edited("we use Katapult daily"));
-        polled.observed(ms(start, 200), edited("we use Katapult daily"));
+        polled.observed(start, edited("we use Katalyst daily"));
+        polled.observed(ms(start, 200), edited("we use Katalyst daily"));
         assert_eq!(
             polled.observed(ms(start, 400), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
@@ -2209,8 +2208,8 @@ mod tests {
         // The last look was long before the field emptied: maybe not what
         // was sent.
         let mut stale = CaptureTemporalState::new(start, false, PASTED);
-        stale.observed(start, edited("we use Katapult daily"));
-        stale.observed(ms(start, 200), edited("we use Katapult daily"));
+        stale.observed(start, edited("we use Katalyst daily"));
+        stale.observed(ms(start, 200), edited("we use Katalyst daily"));
         assert_eq!(
             stale.observed(ms(start, SENT_FRESH_MS + 700), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
@@ -2224,7 +2223,7 @@ mod tests {
     fn a_newer_value_that_cannot_be_aligned_is_never_judged_final() {
         let start = std::time::Instant::now();
         let mut state = CaptureTemporalState::new(start, true, PASTED);
-        state.observed(start, edited("we use Katapult daily"));
+        state.observed(start, edited("we use Katalyst daily"));
         assert_eq!(
             state.observed(ms(start, 500), SettledObservation::Unresolved),
             None
@@ -2239,9 +2238,9 @@ mod tests {
         );
         // Aligned again: the stable window runs again.
         let mut state = CaptureTemporalState::new(start, true, PASTED);
-        state.observed(start, edited("we use Katapult daily"));
+        state.observed(start, edited("we use Katalyst daily"));
         state.observed(ms(start, 500), SettledObservation::Unresolved);
-        state.observed(ms(start, 900), edited("we use Katapult daily"));
+        state.observed(ms(start, 900), edited("we use Katalyst daily"));
         assert_eq!(state.stable_at, Some(ms(start, 900 + STABLE_CLOSE_MS)));
     }
 
@@ -2315,11 +2314,11 @@ mod tests {
         state.observed(late, SettledObservation::Unchanged);
         assert_eq!(state.next_deadline(), Some(ms(late, FALLBACK_CHECK_MS)));
         let edit = ms(late, FALLBACK_CHECK_MS);
-        state.observed(edit, edited("we use Katapult daily"));
+        state.observed(edit, edited("we use Katalyst daily"));
         assert_eq!(state.next_read, Some(ms(edit, FALLBACK_FAST_MS)));
         // The same text again is no new work.
         let quiet = ms(edit, FALLBACK_FAST_AFTER_CHANGE_MS);
-        state.observed(quiet, edited("we use Katapult daily"));
+        state.observed(quiet, edited("we use Katalyst daily"));
         assert_eq!(state.next_read, Some(ms(quiet, FALLBACK_CHECK_MS)));
     }
 
@@ -2329,7 +2328,7 @@ mod tests {
         let mut state = CaptureTemporalState::new(start, false, PASTED);
         let first = ms(start, FALLBACK_CHECK_MS);
         assert_eq!(state.due_action(first), Some(TemporalAction::Read));
-        state.observed(first, edited("we use Katapult daily"));
+        state.observed(first, edited("we use Katalyst daily"));
         let close_at = ms(first, STABLE_CLOSE_MS);
         let mut judged = None;
         while let Some(next) = state.next_deadline() {
@@ -2338,7 +2337,7 @@ mod tests {
             }
             match state.due_action(next) {
                 Some(TemporalAction::Read) => {
-                    state.observed(next, edited("we use Katapult daily"));
+                    state.observed(next, edited("we use Katalyst daily"));
                 }
                 Some(TemporalAction::CheckFocus) => state.focus_unchanged(next),
                 Some(action) => {
@@ -2364,14 +2363,14 @@ mod tests {
     #[test]
     fn the_caret_is_read_relative_to_the_aligned_span() {
         let prefix = "notes: ";
-        let window = format!("{prefix}we use Katap daily. Later text");
+        let window = format!("{prefix}we use Katal daily. Later text");
         let start = prefix.encode_utf16().count();
-        let caret = start + "we use Katap".len();
+        let caret = start + "we use Katal".len();
         assert_eq!(
             settle_window(PASTED, &window, start, Some(caret)),
             SettledObservation::Edited {
-                text: "we use Katap daily".into(),
-                caret: Caret::At("we use Katap".len()),
+                text: "we use Katal daily".into(),
+                caret: Caret::At("we use Katal".len()),
             }
         );
         // The caret moved past the pasted span, or before it.
@@ -2403,12 +2402,12 @@ mod tests {
     #[test]
     fn per_app_counters_record_only_a_clean_bundle_id() {
         assert_eq!(
-            app_counter_name("skip_no_element", Some("net.whatsapp.WhatsApp")),
-            "skip_no_element@net.whatsapp.WhatsApp"
+            app_counter_name("skip_no_element", Some("com.example.chat")),
+            "skip_no_element@com.example.chat"
         );
         assert_eq!(
-            app_counter_name("anchor", Some("com.superlogical.rex")),
-            "anchor@com.superlogical.rex"
+            app_counter_name("anchor", Some("com.example.terminal")),
+            "anchor@com.example.terminal"
         );
         // Anything that is not a bundle identifier never reaches the store.
         for odd in [None, Some(""), Some("My Chat — draft"), Some("a/b")] {
@@ -2420,13 +2419,13 @@ mod tests {
         );
     }
 
-    const LONG: &str = "we use catapult for releases every single day of the week";
+    const LONG: &str = "we use catalyst for releases every single day of the week";
 
     #[test]
     fn a_paste_the_field_wrapped_onto_new_lines_is_unchanged() {
         // A terminal prompt (Claude Code in Rex) breaks the paste at its
         // width and indents the next line.
-        let window = "> we use catapult for releases every\n  single day of the week\n";
+        let window = "> we use catalyst for releases every\n  single day of the week\n";
         assert_eq!(
             settle_window_detailed(LONG, window, 2, None),
             (SettledObservation::Unchanged, true)
@@ -2435,12 +2434,12 @@ mod tests {
 
     #[test]
     fn an_edit_in_a_wrapped_paste_aligns_with_single_spaces() {
-        let window = "> we use Katapult for releases every\n  single day of the week\n───";
+        let window = "> we use Katalyst for releases every\n  single day of the week\n───";
         assert_eq!(
             settle_window_detailed(LONG, window, 2, None),
             (
                 SettledObservation::Edited {
-                    text: "we use Katapult for releases every single day of the week".into(),
+                    text: "we use Katalyst for releases every single day of the week".into(),
                     caret: Caret::Unknown,
                 },
                 // Short enough that the raw text aligns too.
@@ -2470,14 +2469,14 @@ mod tests {
 
     #[test]
     fn a_long_wrapped_paste_aligns_only_in_the_compared_form() {
-        let pasted = "so the plan for tomorrow is that we use catapult for the releases, \
+        let pasted = "so the plan for tomorrow is that we use catalyst for the releases, \
             then we ask the design team for the new icons, after that we review the \
             onboarding copy with the writers, and on friday we send the build to the \
             testers so they can tell us what still feels slow, which pages break on small \
             screens, and what we should cut before the launch next week."
             .to_string();
         assert!(pasted.chars().count() > 300);
-        let fixed = pasted.replacen("catapult", "Katapult", 1);
+        let fixed = pasted.replacen("catalyst", "Katalyst", 1);
         // A line break in the last 24 characters.
         let window = format!(
             "{}\n\n",
@@ -2502,30 +2501,30 @@ mod tests {
 
     #[test]
     fn smart_quotes_and_dashes_from_the_app_are_not_an_edit() {
-        let pasted = "don't ship it - say \"no\" to catapult";
-        let window = "don\u{2019}t ship it \u{2013} say \u{201C}no\u{201D} to catapult";
+        let pasted = "don't ship it - say \"no\" to catalyst";
+        let window = "don\u{2019}t ship it \u{2013} say \u{201C}no\u{201D} to catalyst";
         assert_eq!(
             settle_window(pasted, window, 0, None),
             SettledObservation::Unchanged
         );
         // The person's fix comes back in the paste's own quote style.
-        let window = "don\u{2019}t ship it \u{2013} say \u{201C}no\u{201D} to Katapult";
+        let window = "don\u{2019}t ship it \u{2013} say \u{201C}no\u{201D} to Katalyst";
         assert_eq!(
             settle_window(pasted, window, 0, None),
-            edited("don't ship it - say \"no\" to Katapult")
+            edited("don't ship it - say \"no\" to Katalyst")
         );
         // A curly quote the paste had is kept.
-        let pasted = "don\u{2019}t use catapult";
+        let pasted = "don\u{2019}t use catalyst";
         assert_eq!(
-            settle_window(pasted, "don\u{2019}t use Katapult", 0, None),
-            edited("don\u{2019}t use Katapult")
+            settle_window(pasted, "don\u{2019}t use Katalyst", 0, None),
+            edited("don\u{2019}t use Katalyst")
         );
     }
 
     #[test]
     fn non_breaking_spaces_and_emoji_selectors_are_not_an_edit() {
-        let pasted = "see you at 5 \u{2764} catapult";
-        let window = "see\u{00A0}you at 5 \u{2764}\u{FE0F} catapult";
+        let pasted = "see you at 5 \u{2764} catalyst";
+        let window = "see\u{00A0}you at 5 \u{2764}\u{FE0F} catalyst";
         assert_eq!(
             settle_window(pasted, window, 0, None),
             SettledObservation::Unchanged
@@ -2536,9 +2535,9 @@ mod tests {
     fn a_wrapped_line_break_still_stops_the_end_search() {
         // As with a raw newline: never borrow the final mark from the next
         // line.
-        let pasted = "We're gonna eat some great lunch and then I'm gonna grab the SLN.";
+        let pasted = "We're gonna eat some great lunch and then I'm gonna grab the MLC.";
         let window =
-            "We're gonna eat some great lunch and then I'm gonna grab the asadón\n  Next line.";
+            "We're gonna eat some great lunch and then I'm gonna grab the malecón\n  Next line.";
         assert_eq!(
             settle_window(pasted, window, 0, None),
             SettledObservation::Unresolved
@@ -2547,24 +2546,24 @@ mod tests {
 
     #[test]
     fn the_caret_counts_collapsed_whitespace_once() {
-        let pasted = "we use catapult daily";
-        let window = "we use\n   Katap daily";
-        let caret = "we use\n   Katap".encode_utf16().count();
+        let pasted = "we use catalyst daily";
+        let window = "we use\n   Katal daily";
+        let caret = "we use\n   Katal".encode_utf16().count();
         assert_eq!(
             settle_window(pasted, window, 0, Some(caret)),
             SettledObservation::Edited {
-                text: "we use Katap daily".into(),
-                caret: Caret::At("we use Katap".len()),
+                text: "we use Katal daily".into(),
+                caret: Caret::At("we use Katal".len()),
             }
         );
     }
 
     #[test]
     fn plain_text_needs_no_compared_form() {
-        let window = "we use Katapult daily";
+        let window = "we use Katalyst daily";
         assert_eq!(
             settle_window_detailed(PASTED, window, 0, None),
-            (edited("we use Katapult daily"), false)
+            (edited("we use Katalyst daily"), false)
         );
         assert_eq!(
             settle_window_detailed(PASTED, PASTED, 0, None),
@@ -2581,12 +2580,12 @@ mod tests {
         let snapshots = typed(&[
             "we use K daily",
             "we use Kat daily",
-            "we use Katapult daily",
+            "we use Katalyst daily",
         ]);
         let replay = replay(PASTED, &snapshots, ReplayClose::NextDictation);
         assert_eq!(replay.outcome, "learned");
         assert_eq!(replay.close, Close::NextDictation);
-        assert_eq!(replay.learned(), Some("we use Katapult daily"));
+        assert_eq!(replay.learned(), Some("we use Katalyst daily"));
         assert_eq!(replay.snapshots.len(), 3);
         let last = replay.snapshots.last().unwrap().at_ms;
         assert_eq!(replay.close_at_ms, last + REPLAY_PAUSE_MS);
@@ -2594,7 +2593,7 @@ mod tests {
 
     #[test]
     fn replay_focus_change_reads_once_then_waits_for_still_text() {
-        let snapshots = typed(&["we use Katapult daily"]);
+        let snapshots = typed(&["we use Katalyst daily"]);
         let replay = replay(PASTED, &snapshots, ReplayClose::FocusChange);
         assert_eq!(replay.outcome, "learned");
         assert_eq!(replay.close, Close::Stable, "focus loss is not a close");
@@ -2607,7 +2606,7 @@ mod tests {
 
     #[test]
     fn replay_idle_closes_after_thirty_still_seconds() {
-        let snapshots = typed(&["we use Katapult daily"]);
+        let snapshots = typed(&["we use Katalyst daily"]);
         let replay = replay(PASTED, &snapshots, ReplayClose::Idle);
         assert_eq!(replay.close, Close::Stable);
         let last = replay.snapshots.last().unwrap().at_ms;
@@ -2617,7 +2616,7 @@ mod tests {
         assert_eq!(replay.outcome, "nothing_waiting");
     }
 
-    /// Finding 9: AX text cut inside an emoji used to panic the capture
+    /// AX text cut inside an emoji used to panic the capture
     /// thread in `CFString::to_string`.
     #[cfg(target_os = "macos")]
     #[test]
@@ -2656,7 +2655,7 @@ mod tests {
         );
     }
 
-    /// Finding 10: the first fallback read comes 200 ms after the snapshot
+    /// The first fallback read comes 200 ms after the snapshot
     /// and can come before the paste lands. An empty field then is not a
     /// cleared one.
     #[test]
@@ -2689,7 +2688,7 @@ mod tests {
         );
     }
 
-    /// Finding 10: a changed final mark used to extend the span to the next
+    /// A changed final mark used to extend the span to the next
     /// matching mark, taking in text Handy did not paste.
     #[test]
     fn the_end_search_stops_at_the_first_sentence_mark() {
@@ -2723,7 +2722,7 @@ mod tests {
         );
     }
 
-    /// Review finding 3, reproduced: keys 100 ms apart, Enter 100 ms after
+    /// keys 100 ms apart, Enter 100 ms after
     /// the last one, in an app with notifications. The clear is read with
     /// "open the Supab console" as the last text. It used to be judged as a
     /// send, and the learner acted on the half-typed word.
@@ -2796,9 +2795,9 @@ mod tests {
         // Settled, then changed again and emptied: the text before the
         // clear is not the settled one.
         let mut state = CaptureTemporalState::new(start, false, PASTED);
-        state.observed(ms(start, 200), edited("we use Katapult daily"));
-        state.observed(ms(start, 400), edited("we use Katapult daily"));
-        state.observed(ms(start, 600), edited("we use Katapult dail"));
+        state.observed(ms(start, 200), edited("we use Katalyst daily"));
+        state.observed(ms(start, 400), edited("we use Katalyst daily"));
+        state.observed(ms(start, 600), edited("we use Katalyst dail"));
         assert_eq!(
             state.observed(ms(start, 800), SettledObservation::Cleared),
             Some(TemporalAction::Judge {
@@ -2808,9 +2807,9 @@ mod tests {
         );
         // A newer value that could not be aligned resets the count.
         let mut state = CaptureTemporalState::new(start, false, PASTED);
-        state.observed(ms(start, 200), edited("we use Katapult daily"));
+        state.observed(ms(start, 200), edited("we use Katalyst daily"));
         state.observed(ms(start, 400), SettledObservation::Unresolved);
-        state.observed(ms(start, 600), edited("we use Katapult daily"));
+        state.observed(ms(start, 600), edited("we use Katalyst daily"));
         assert_eq!(
             state.observed(ms(start, 800), SettledObservation::Cleared),
             Some(TemporalAction::Judge {

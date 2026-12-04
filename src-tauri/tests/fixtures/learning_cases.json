@@ -158,8 +158,8 @@
     {
       "kind": "T",
       "language": "es",
-      "original": "el equipo de catapulta lo hizo",
-      "corrected": "el equipo de Katapulta lo hizo",
+      "original": "el equipo de catalysta lo hizo",
+      "corrected": "el equipo de Katalysta lo hizo",
       "expect": {
         "history": "act",
         "capture_final": "hold_ask",
@@ -169,8 +169,8 @@
     {
       "kind": "T",
       "language": "es",
-      "original": "usa el asa don para eso",
-      "corrected": "usa el asadón para eso",
+      "original": "usa el male con para eso",
+      "corrected": "usa el malecón para eso",
       "expect": {
         "history": "offer",
         "capture_final": "drop",
@@ -268,8 +268,8 @@
     {
       "kind": "M",
       "language": "en",
-      "original": "we use catapult daily",
-      "corrected": "we use Katap daily",
+      "original": "we use catalyst daily",
+      "corrected": "we use Katal daily",
       "expect": {
         "history": "act",
         "capture_final": "hold_ask",
@@ -279,7 +279,7 @@
     {
       "kind": "M",
       "language": "en",
-      "original": "we use catapult daily",
+      "original": "we use catalyst daily",
       "corrected": "we use K daily",
       "expect": {
         "history": "drop",

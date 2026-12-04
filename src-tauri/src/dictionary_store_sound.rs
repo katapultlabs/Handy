@@ -378,7 +378,7 @@ mod tests {
         let mut s = get_default_settings();
         s.experimental_enabled = true;
         s.spoken_languages = vec!["en".into(), "es".into()];
-        s.custom_words = vec!["Yoifer".into()];
+        s.custom_words = vec!["Yoiner".into()];
         let spoken = s.spoken_languages.clone();
         let fix = |conn: &Connection, text: &str| {
             SoundMatcher::new(&s, &load_sound_state(conn).unwrap())
@@ -386,25 +386,25 @@ mod tests {
                 .0
         };
         // Seen only: no evidence.
-        note_form(&conn, "Yoifer", "JFE", &spoken, "d0", 900).unwrap();
-        assert_eq!(fix(&conn, "Y JFR está."), "Y JFR está.");
+        note_form(&conn, "Yoiner", "JNE", &spoken, "d0", 900).unwrap();
+        assert_eq!(fix(&conn, "Y JNR está."), "Y JNR está.");
         // Taught: evidence.
-        teach_form(&conn, "Yoifer", "JFE", &spoken, "d1", 1_000).unwrap();
+        teach_form(&conn, "Yoiner", "JNE", &spoken, "d1", 1_000).unwrap();
         let state = load_sound_state(&conn).unwrap();
         assert_eq!(
-            state.term("Yoifer").unwrap().forms,
-            vec![SoundForm::taught("JFE")]
+            state.term("Yoiner").unwrap().forms,
+            vec![SoundForm::taught("JNE")]
         );
-        assert_eq!(term_dictations(&conn, "Yoifer").unwrap(), 2);
-        assert_eq!(fix(&conn, "Y JFR está."), "Y Yoifer está.");
+        assert_eq!(term_dictations(&conn, "Yoiner").unwrap(), 2);
+        assert_eq!(fix(&conn, "Y JNR está."), "Y Yoiner está.");
         // Seen again: still taught.
-        note_form(&conn, "Yoifer", "JFE", &spoken, "d2", 1_100).unwrap();
-        assert_eq!(fix(&conn, "Y JFR está."), "Y Yoifer está.");
+        note_form(&conn, "Yoiner", "JNE", &spoken, "d2", 1_100).unwrap();
+        assert_eq!(fix(&conn, "Y JNR está."), "Y Yoiner está.");
         // Rejected: no evidence, and teaching it again leaves it rejected.
-        reject_form(&conn, "Yoifer", "JFE", 2_000).unwrap();
-        teach_form(&conn, "Yoifer", "JFE", &spoken, "d3", 3_000).unwrap();
+        reject_form(&conn, "Yoiner", "JNE", 2_000).unwrap();
+        teach_form(&conn, "Yoiner", "JNE", &spoken, "d3", 3_000).unwrap();
         let state = load_sound_state(&conn).unwrap();
-        assert!(state.term("Yoifer").unwrap().forms.is_empty());
-        assert_eq!(fix(&conn, "Y JFR está."), "Y JFR está.");
+        assert!(state.term("Yoiner").unwrap().forms.is_empty());
+        assert_eq!(fix(&conn, "Y JNR está."), "Y JNR está.");
     }
 }

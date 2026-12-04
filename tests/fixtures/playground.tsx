@@ -24,8 +24,8 @@ Object.assign(window, {
 
 const settings: Partial<AppSettings> = {
   app_language: "en",
-  custom_words: ["Katapult", "Vercel"],
-  word_replacements: [{ from: "catapult", to: "Katapult", match_case: false }],
+  custom_words: ["Katalyst", "Vercel"],
+  word_replacements: [{ from: "catalyst", to: "Katalyst", match_case: false }],
   spoken_languages: ["en"],
   experimental_enabled: true,
 };
@@ -72,10 +72,10 @@ const applyTraced = (heard: string) => {
 };
 
 const pair = (state: string, reason: string): BenchPair => ({
-  wrong: "verselle",
+  wrong: "vurcell",
   right: "Vercel",
   gates: [],
-  from: "verselle",
+  from: "vurcell",
   to: "Vercel",
   verdict: "act",
   decision: state === "active" ? "act" : "hold_ask",
@@ -94,7 +94,7 @@ const pair = (state: string, reason: string): BenchPair => ({
       ? {
           kind: "learned",
           entry_id: 7,
-          wrong: "verselle",
+          wrong: "vurcell",
           right: "Vercel",
           guard_language: null,
         }
@@ -168,7 +168,7 @@ mockIPC(
         if (sightings < 2)
           return report(pair("held_ask", "asks_on_repeat"), id);
         const rule: WordReplacement = {
-          from: "verselle",
+          from: "vurcell",
           to: "Vercel",
           match_case: false,
         };
@@ -177,7 +177,7 @@ mockIPC(
       }
       case "bench_act":
         sandbox.word_replacements = sandbox.word_replacements.filter(
-          (rule) => rule.from !== "verselle",
+          (rule) => rule.from !== "vurcell",
         );
         return structuredClone(sandbox);
       case "bench_remove_word":
