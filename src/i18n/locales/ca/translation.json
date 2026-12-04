@@ -971,6 +971,7 @@
         "tip": {
           "word": "De les teves paraules",
           "form": "Sona com una de les teves paraules",
+          "sound": "Sona com {{word}}",
           "rule": "De les teves substitucions",
           "fuzzy": "Semblant a una de les teves paraules",
           "ai": "Reescrit pel postprocessament amb IA",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} no és una cosa que la gent digui, així que la correcció és segura.",
+          "notAWord": "{{from}} no és una paraula en cap dels teus idiomes, així que la correcció és segura.",
           "spelling": "Només ha canviat l'ortografia, així que Handy conserva la paraula tal com l'has escrit.",
           "asking": "{{from}} també és una paraula real, així que Handy pregunta abans de canviar-la a tot arreu.",
           "twice": "Handy espera a veure la mateixa correcció en dos dictats.",

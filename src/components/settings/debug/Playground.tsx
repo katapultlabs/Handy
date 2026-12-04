@@ -641,7 +641,9 @@ export const Playground: React.FC = () => {
                 {t(`${p}.tip.removed`, { heard: tip.mark.heard })}
               </span>
             )}
-            <span className="pg-tip-why">{t(`${p}.tip.${tip.mark.why}`)}</span>
+            <span className="pg-tip-why">
+              {t(`${p}.tip.${tip.mark.why}`, { word: tip.mark.wrote })}
+            </span>
           </div>
         )}
         {segments.length > 0 && (

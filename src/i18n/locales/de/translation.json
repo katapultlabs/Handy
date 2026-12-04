@@ -971,6 +971,7 @@
         "tip": {
           "word": "Aus deinen Wörtern",
           "form": "Klingt wie eines deiner Wörter",
+          "sound": "Klingt wie {{word}}",
           "rule": "Aus deinen Ersetzungen",
           "fuzzy": "Ähnlich wie eines deiner Wörter",
           "ai": "Von der KI-Nachbearbeitung umgeschrieben",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} sagt niemand so, deshalb ist die Korrektur sicher.",
+          "notAWord": "{{from}} ist in keiner deiner Sprachen ein Wort, deshalb ist die Korrektur sicher.",
           "spelling": "Nur die Schreibweise hat sich geändert, deshalb behält Handy das Wort so, wie du es geschrieben hast.",
           "asking": "{{from}} ist auch ein echtes Wort, deshalb fragt Handy nach, bevor es das überall ändert.",
           "twice": "Handy wartet, bis es dieselbe Korrektur in zwei Diktaten sieht.",

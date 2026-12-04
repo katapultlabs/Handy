@@ -56,6 +56,18 @@ const applyTraced = (heard: string) => {
       why: sandbox.custom_words.includes(rule.to) ? "form" : "rule",
     });
   }
+  // The sound tier, faked: a letter clump that sounds like a word.
+  const clump = text.indexOf("VRCL");
+  if (clump >= 0 && sandbox.custom_words.includes("Vercel")) {
+    text = text.slice(0, clump) + "Vercel" + text.slice(clump + 4);
+    changes.push({
+      start: clump,
+      end: clump + "Vercel".length,
+      heard: "VRCL",
+      wrote: "Vercel",
+      why: "sound",
+    });
+  }
   return { text, changes };
 };
 

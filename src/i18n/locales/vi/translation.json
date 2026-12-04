@@ -971,6 +971,7 @@
         "tip": {
           "word": "Từ danh sách của bạn",
           "form": "Nghe giống một từ của bạn",
+          "sound": "Nghe giống {{word}}",
           "rule": "Từ quy tắc thay thế của bạn",
           "fuzzy": "Gần giống một từ của bạn",
           "ai": "Được AI hậu xử lý viết lại",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "Không ai nói {{from}}, nên việc sửa này an toàn.",
+          "notAWord": "{{from}} không phải là từ trong bất kỳ ngôn ngữ nào của bạn, nên sửa là an toàn.",
           "spelling": "Chỉ chính tả thay đổi, nên Handy giữ từ đúng như bạn viết.",
           "asking": "{{from}} cũng là một từ thật, nên Handy hỏi trước khi đổi ở mọi nơi.",
           "twice": "Handy chờ thấy cùng một lần sửa ở hai lần đọc.",

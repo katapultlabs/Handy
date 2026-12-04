@@ -971,6 +971,7 @@
         "tip": {
           "word": "Dalle tue parole",
           "form": "Suona come una delle tue parole",
+          "sound": "Suona come {{word}}",
           "rule": "Dalle tue sostituzioni",
           "fuzzy": "Simile a una delle tue parole",
           "ai": "Riscritto dalla post-elaborazione IA",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} non è una cosa che la gente dice, quindi la correzione è sicura.",
+          "notAWord": "{{from}} non è una parola in nessuna delle tue lingue, quindi la correzione è sicura.",
           "spelling": "È cambiata solo l'ortografia, quindi Handy tiene la parola come l'hai scritta.",
           "asking": "{{from}} è anche una parola vera, quindi Handy chiede prima di cambiarla ovunque.",
           "twice": "Handy aspetta di vedere la stessa correzione in due dettature.",

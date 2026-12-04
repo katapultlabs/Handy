@@ -121,6 +121,19 @@ test("a dictation lands at the caret with its changes highlighted", async ({
   });
 });
 
+test("a sound-alike change names the word it sounds like", async ({ page }) => {
+  const box = page.getByLabel("Dictation playground");
+  await box.focus();
+  await dictate(page, "we deploy on VRCL now");
+  await expect(box).toHaveValue("we deploy on Vercel now");
+  const mark = page.locator("[data-mark]");
+  await expect(mark).toHaveAttribute("data-why", "sound");
+  await pointAt(page, mark);
+  const tip = page.getByRole("tooltip");
+  await expect(tip).toContainText("VRCL");
+  await expect(tip).toContainText("Sounds like Vercel");
+});
+
 test("a fix shows in the feed, then teaches a rule that can be undone", async ({
   page,
 }) => {

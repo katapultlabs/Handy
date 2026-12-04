@@ -971,6 +971,7 @@
         "tip": {
           "word": "Uit jouw woorden",
           "form": "Klinkt als een van jouw woorden",
+          "sound": "Klinkt als {{word}}",
           "rule": "Uit jouw vervangingen",
           "fuzzy": "Lijkt op een van jouw woorden",
           "ai": "Herschreven door AI-nabewerking",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} zegt niemand echt, dus de verbetering is veilig.",
+          "notAWord": "{{from}} is in geen van je talen een woord, dus de correctie is veilig.",
           "spelling": "Alleen de spelling veranderde, dus Handy houdt het woord zoals jij het schreef.",
           "asking": "{{from}} is ook een echt woord, dus Handy vraagt eerst voordat het dat overal verandert.",
           "twice": "Handy wacht tot het dezelfde verbetering in twee dictaten ziet.",

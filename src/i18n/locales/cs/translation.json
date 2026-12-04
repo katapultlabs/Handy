@@ -971,6 +971,7 @@
         "tip": {
           "word": "Z vašich slov",
           "form": "Zní jako jedno z vašich slov",
+          "sound": "Zní jako {{word}}",
           "rule": "Z vašich nahrazení",
           "fuzzy": "Blízké jednomu z vašich slov",
           "ai": "Přepsáno následným zpracováním AI",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} lidé neříkají, takže oprava je bezpečná.",
+          "notAWord": "{{from}} není slovo v žádném z tvých jazyků, takže oprava je bezpečná.",
           "spelling": "Změnil se jen pravopis, takže Handy ponechá slovo tak, jak jste ho napsali.",
           "asking": "{{from}} je také skutečné slovo, takže se Handy zeptá, než ho všude změní.",
           "twice": "Handy čeká, až uvidí stejnou opravu ve dvou diktováních.",
