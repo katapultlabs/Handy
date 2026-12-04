@@ -1,19 +1,19 @@
-//! The Dictionary database, `dictionary.db`, next to `history.db`.
+//! The learner's database, `dictionary.db`, next to `history.db`.
 //!
-//! The Dictionary has its own file so that `history.db` keeps upstream's
+//! The learner has its own file so that `history.db` keeps upstream's
 //! schema. Upstream Handy refuses to open a database with a `user_version`
 //! higher than its own migration count. If a person installs upstream Handy
-//! over a fork build, it must still start; it only loses the Dictionary.
+//! over a fork build, it must still start; it only loses what was learned.
 //!
-//! Fork builds up to 0.9.8-katapult.1 kept the `dictionary` table in
+//! Fork builds up to 0.9.8-katapult.1 kept the old `dictionary` table in
 //! `history.db` as migrations 5 to 7. [`move_out_of_history`] moves that table
 //! here once and sets `history.db` back to upstream's version 4.
 //!
 //! Rule for upstream merges: never add a migration to `managers/history.rs`.
-//! Dictionary schema changes never go in [`MIGRATIONS`] either: a higher
-//! `user_version` stops older fork builds at start. Add a column to
-//! [`ADDED_COLUMNS`] (or `LEARNING_ADDED_COLUMNS`), or a table with
-//! `CREATE TABLE IF NOT EXISTS`.
+//! Schema changes never go in [`MIGRATIONS`] either, and nothing may raise
+//! `user_version`: a higher one stops older fork builds at start. Add a
+//! column to [`ADDED_COLUMNS`] (or `LEARNING_ADDED_COLUMNS`), or a table with
+//! `CREATE TABLE IF NOT EXISTS`. `docs/FORK.md` section 3 has the same rule.
 
 use anyhow::Result;
 use log::{info, warn};
@@ -28,7 +28,8 @@ pub const FILE_NAME: &str = "dictionary.db";
 /// this version after the move.
 const UPSTREAM_HISTORY_VERSION: i32 = 4;
 
-// Dictionary entries (see docs/DICTIONARY_DESIGN.md section 5). Keys are
+// The old Dictionary entries. The app adds no rows here now;
+// `dictionary_import` and `carry_over_old_rows` read them once. Keys are
 // normalized copies for uniqueness; `''` sentinels, never NULL, so the
 // unique index and the UPSERT behave. `dictionary_active_wrong` enforces
 // one active replacement per wrong text. Owned by dictionary_store.rs.
@@ -90,7 +91,7 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
     ("language", "TEXT NOT NULL DEFAULT ''"),
 ];
 
-// The learner's evidence (plan section 3.4). Created outside `MIGRATIONS`
+// The learner's evidence. Created outside `MIGRATIONS`
 // with IF NOT EXISTS, like `ADDED_COLUMNS`, so `user_version` stays at 3
 // and older fork builds still open the file; they never read these tables.
 // Rules that apply live in settings, not here.

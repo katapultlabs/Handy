@@ -886,7 +886,7 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             }
 
-                            // Fork: Dictionary capture tags what it learns
+                            // Fork: capture tags what it learns
                             // from this paste with its language.
                             let paste_language = language
                                 .as_ref()

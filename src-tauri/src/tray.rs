@@ -689,9 +689,8 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
         true,
         None::<&str>,
     )?;
-    // Enabled only while the experimental Dictionary is on; the item opens
-    // the History editor for the latest entry so its edit can teach the
-    // Dictionary.
+    // Enabled only while Experimental features are on; the item opens the
+    // History editor for the latest entry so its edit can teach the learner.
     let correct_enabled = {
         let s = settings::get_settings(app);
         s.experimental_enabled

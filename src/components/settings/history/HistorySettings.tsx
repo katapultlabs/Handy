@@ -442,7 +442,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const textRef = useRef<HTMLParagraphElement>(null);
-  // Dictionary: this entry's correction editor is open.
+  // This entry's correction editor is open.
   const [editing, setEditing] = useState(false);
 
   // Queued or being transcribed in the background.
@@ -464,7 +464,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     return () => observer.disconnect();
   }, [folded, editing, entry.transcription_text]);
 
-  // --- Dictionary: edit this entry and learn corrections from the edit ---
+  // --- Edit this entry and learn corrections from the edit ---
   // Exact rules always apply now; learning from edits stays experimental.
   const dictionaryEnabled = Boolean(getSetting("experimental_enabled"));
   // Diff against what Handy actually pasted (post-processed when it exists),
@@ -519,7 +519,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     try {
       // The backend diffs, applies the learn gates, and stores what passes.
       // Clear matches to trusted vocabulary learn automatically; other pairs
-      // wait for approval in Dictionary.
+      // wait for approval under Custom Words.
       // New entries apply only to the language this entry was in.
       const result = await commands.learnDictionaryFromEdit(
         pastedText,
