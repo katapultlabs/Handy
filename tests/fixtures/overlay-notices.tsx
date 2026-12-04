@@ -47,8 +47,8 @@ const rows: QueuedNotice[] = [
   {
     entry: makeRow(
       1,
-      longPair ? "catapult catapult catapult ".repeat(12).trim() : "catapult",
-      longPair ? "Katapult Labs Platform ".repeat(12).trim() : "Katapult",
+      longPair ? "catalyst catalyst catalyst ".repeat(12).trim() : "catalyst",
+      longPair ? "Katalyst Labs Platform ".repeat(12).trim() : "Katalyst",
     ),
     kind: "ask",
     guard_language: null,

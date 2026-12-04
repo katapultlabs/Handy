@@ -1,6 +1,5 @@
-//! The observation rules (learning review sections 3.2 and 4.4), measured
-//! on invented capture traces in `tests/fixtures/capture_traces.json`, and
-//! the review's mid-edit shapes replayed as typing. A change to a rule that
+//! The observation rules, measured on invented capture traces in
+//! `tests/fixtures/capture_traces.json`, and 15 invented mid-edit shapes replayed as typing. A change to a rule that
 //! moves a trace's decision fails here with the trace named.
 
 use super::*;
@@ -195,7 +194,7 @@ fn a_half_typed_name_shows_nothing_and_needs_the_same_half_word_twice() {
     assert!(!s.word_replacements.iter().any(|r| r.to == "Supa"));
 }
 
-/// The owner's case: fix a name in a chat app and send it. Sent quickly,
+/// A common case: fix a name in a chat app and send it. Sent quickly,
 /// before the fix was read twice, or with the caret still on the name, the
 /// first send holds; the same fix sent in a second dictation is learned.
 /// Capture never writes a rule at first sight, so every case waits for the
@@ -239,7 +238,7 @@ fn counter(conn: &Connection, name: &str) -> i64 {
     .unwrap()
 }
 
-// -------------------- the review's mid-edit shapes, typed --------------------
+// ------------------------- mid-edit shapes, typed -----------------------------
 
 #[derive(Deserialize)]
 struct Corpus {
@@ -358,9 +357,9 @@ fn first_sight(case: &Case, trajectory: Option<Vec<Snapshot>>) -> FirstSight {
     }
 }
 
-/// Before (Phase A: the read at the next dictation judged as it stood) and
-/// after (the typed snapshots with the observation rules): how many of the
-/// review's 15 mid-edit shapes act, show, or are stored at first sight.
+/// Before (the old path: the read at the next dictation judged as it
+/// stood) and after (the typed snapshots with the observation rules): how
+/// many of the 15 mid-edit shapes act, show, or are stored at first sight.
 #[test]
 fn mid_edit_shapes_left_before_the_next_dictation_no_longer_act() {
     let cases: Vec<Case> = corpus().into_iter().filter(|c| c.kind == "M").collect();
@@ -369,7 +368,7 @@ fn mid_edit_shapes_left_before_the_next_dictation_no_longer_act() {
     let mut after = (0, 0, 0);
     let mut still_act = Vec::new();
     for case in &cases {
-        // Phase A's path: the same final text, no snapshots.
+        // The old path: the same final text, no snapshots.
         let b = first_sight(case, None);
         let a = first_sight(case, Some(typed(case)));
         before.0 += b.acted as usize;
@@ -387,7 +386,7 @@ fn mid_edit_shapes_left_before_the_next_dictation_no_longer_act() {
          stored {}; after acted {} visible {} stored {}",
         before.0, before.1, before.2, after.0, after.1, after.2
     );
-    // Phase A acted on half-typed names read at the next dictation. Capture
+    // The old path acted on half-typed names read at the next dictation. Capture
     // now waits for a second dictation, with or without the reading.
     assert_eq!(before.0, 0, "acted on a half-typed name at first sight");
     assert!(still_act.is_empty(), "still act or show: {still_act:#?}");
@@ -400,17 +399,17 @@ fn typed_term_fixes_act_once_the_caret_moves_on() {
     let cases: Vec<Case> = corpus().into_iter().filter(|c| c.kind == "T").collect();
     let mut glued = 0;
     let mut moved = 0;
-    let mut phase_a = 0;
+    let mut old_path = 0;
     for case in &cases {
-        phase_a += first_sight(case, None).acted as usize;
+        old_path += first_sight(case, None).acted as usize;
         glued += first_sight(case, Some(typed(case))).acted as usize;
         let mut snapshots = typed(case);
         snapshots.last_mut().unwrap().caret = Caret::Outside;
         moved += first_sight(case, Some(snapshots)).acted as usize;
     }
     println!(
-        "term fixes (18), act at first sight: Phase A {phase_a}; typed, caret left on the \
+        "term fixes (18), act at first sight: old path {old_path}; typed, caret left on the \
          word {glued}; typed, caret moved on {moved}"
     );
-    assert_eq!(moved, phase_a, "a finished fix acts as it did");
+    assert_eq!(moved, old_path, "a finished fix acts as it did");
 }

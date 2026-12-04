@@ -548,7 +548,7 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
     });
 }
 
-/// Dictionary decisions remain visible when recording visuals are disabled.
+/// Correction notices remain visible when recording visuals are disabled.
 /// Called by the notice presenter while already on the native main thread.
 pub(crate) fn show_correction_notice_on_main(app_handle: &AppHandle) {
     show_overlay_state_on_main(app_handle, "learned");

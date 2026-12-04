@@ -27,10 +27,10 @@ test("observe, read the gate trail, undo, and try a sentence", async ({
   const lab = page.getByTestId("correction-lab");
   await lab.getByRole("button", { name: "Name fix" }).click();
   await expect(page.getByLabel("Handy wrote")).toHaveValue(
-    "we shipped the catapult build today",
+    "we shipped the catalyst build today",
   );
   await expect(page.getByLabel("You corrected it to")).toHaveValue(
-    "we shipped the Katapult build today",
+    "we shipped the Katalyst build today",
   );
   await lab.getByRole("radio", { name: "Capture" }).click();
   await lab.getByRole("radio", { name: "History" }).click();
@@ -38,24 +38,24 @@ test("observe, read the gate trail, undo, and try a sentence", async ({
 
   expect(await lastPayload(page, "bench_observe")).toEqual({
     sandbox: "lab",
-    original: "we shipped the catapult build today",
-    corrected: "we shipped the Katapult build today",
+    original: "we shipped the catalyst build today",
+    corrected: "we shipped the Katalyst build today",
     source: "history",
     dictationId: "lab-1",
     language: "en",
     close: null,
   });
   const pair = page.getByTestId("bench-pair");
-  await expect(pair).toContainText("catapult → Katapult");
+  await expect(pair).toContainText("catalyst → Katalyst");
   await expect(pair.locator("[data-state=active]")).toHaveText("Active");
   await expect(pair).toContainText("Cut-off word");
-  await expect(pair).toContainText("Added to Custom Words: Katapult");
+  await expect(pair).toContainText("Added to Custom Words: Katalyst");
   await expect(pair.getByTestId("notice-preview")).toContainText(
-    "Learned: catapult → Katapult",
+    "Learned: catalyst → Katalyst",
   );
 
   const sandboxRow = page.getByTestId("bench-row");
-  await expect(sandboxRow).toContainText("catapult → Katapult");
+  await expect(sandboxRow).toContainText("catalyst → Katalyst");
   await sandboxRow.getByRole("button", { name: "Undo" }).click();
   expect(await lastPayload(page, "bench_act")).toEqual({
     sandbox: "lab",
@@ -64,11 +64,11 @@ test("observe, read the gate trail, undo, and try a sentence", async ({
   });
   await expect(sandboxRow.locator("[data-state=rejected]")).toBeVisible();
 
-  await page.getByLabel("Try a sentence").fill("the catapult is ready");
+  await page.getByLabel("Try a sentence").fill("the catalyst is ready");
   await page.getByRole("button", { name: "Apply" }).click();
   const output = page.getByTestId("bench-output");
-  await expect(output).toContainText("the Katapult is ready");
-  await expect(output.locator("mark")).toHaveText("Katapult");
+  await expect(output).toContainText("the Katalyst is ready");
+  await expect(output.locator("mark")).toHaveText("Katalyst");
   await page.screenshot({
     path: "test-results/correction-lab.png",
     fullPage: true,
@@ -131,9 +131,9 @@ test("a new dictation changes the id; capture replays its snapshots", async ({
   await page.getByRole("button", { name: "Replay" }).click();
   expect(await lastPayload(page, "bench_capture")).toEqual({
     sandbox: "lab",
-    snapshots: ["we shipped the Katapult build today"],
+    snapshots: ["we shipped the Katalyst build today"],
     close: "idle",
-    pasted: "we shipped the catapult build today",
+    pasted: "we shipped the catalyst build today",
     dictationId: "lab-2",
     language: null,
   });

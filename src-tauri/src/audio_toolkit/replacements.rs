@@ -4,7 +4,7 @@
 //!
 //! - **Custom Words by fold.** A span of the text that equals a Custom Word
 //!   once case, accents, spaces, and punctuation are ignored is written in
-//!   the word's own spelling: "work os" → "WorkOS", "medellin" → "Medellín",
+//!   the word's own spelling: "work os" → "WorkOS", "malaga" → "Málaga",
 //!   "uxui" / "ux ui" → "UX/UI". Nothing else matches: no edit distance, no
 //!   phonetics, so an ordinary word that only resembles a term is left alone.
 //!   A fold match can also be an ordinary word: "it" for "IT", "si" for
@@ -16,7 +16,7 @@
 //! - **Word replacements.** "When you hear `from`, write `to`", whole words,
 //!   case-insensitive unless `match_case`. A trailing `s` after a match is
 //!   carried onto the replacement only where it reads as a plural
-//!   ("Catapults" → "Katapults"; see [`carries_plural`]); a trailing `'s`
+//!   ("Catalysts" → "Katalysts"; see [`carries_plural`]); a trailing `'s`
 //!   stays in the text as it is. An empty `to` deletes the words, and one of
 //!   the spaces around them goes too ("it is basically done" → "it is
 //!   done"), with a comma the words leave dangling; a capital that started
@@ -206,7 +206,7 @@ pub(crate) fn claim<K: Ord>(mut candidates: Vec<Candidate<K>>) -> BTreeMap<usize
     claims
 }
 
-/// Lowercase, without accents: "Medellín" → "medellin".
+/// Lowercase, without accents: "Málaga" → "malaga".
 fn fold(s: &str) -> String {
     s.nfd()
         .filter(|c| !is_combining_mark(*c))
@@ -222,7 +222,7 @@ pub(crate) fn fold_key(s: &str) -> String {
 
 /// Byte ranges of the runs of word characters in `s`. A combining mark
 /// stays with the word it follows, so a match never ends before an accent.
-fn word_runs(s: &str) -> Vec<(usize, usize)> {
+pub(crate) fn word_runs(s: &str) -> Vec<(usize, usize)> {
     let mut runs = Vec::new();
     let mut start = None;
     for (i, c) in s.char_indices() {
@@ -326,7 +326,7 @@ fn inside_an_address(text: &str, start: usize, end: usize) -> bool {
 }
 
 /// True when an `s` right after a match of `from` reads as its plural, so
-/// the replacement carries it ("catapults" → "Katapults"). Only after a
+/// the replacement carries it ("catalysts" → "Katalysts"). Only after a
 /// last word of four or more letters that ends in a consonant: a short
 /// word plus `s` is often a word of its own ("con" / "cons", "new" /
 /// "news"), and a vowel plus `s` often makes a name or a Spanish word
@@ -841,7 +841,7 @@ impl Replacer {
 }
 
 /// True when the model wrote a plain name as an ordinary lowercase word:
-/// "cerritos" (small hills) for "Cerritos", "comes" (you eat) for "Comés".
+/// "laguna" (a lagoon) for "Laguna", "comes" (you eat) for "Comés".
 /// A model capitalizes a name it recognizes, so lowercase is a sign it heard
 /// the ordinary word, and capitalizing it would be a wrong change. Terms
 /// with inner capitals or digits ("WorkOS", "UX/UI", "5G") still match.
@@ -1025,14 +1025,14 @@ mod tests {
 
     #[test]
     fn a_trailing_s_or_possessive_is_carried() {
-        let r = rules(&[("catapult", "Katapult")]);
+        let r = rules(&[("catalyst", "Katalyst")]);
         assert_eq!(
-            fix(&r, "Catapult's release and two catapults."),
-            "Katapult's release and two Katapults."
+            fix(&r, "Catalyst's release and two catalysts."),
+            "Katalyst's release and two Katalysts."
         );
-        assert_eq!(fix(&r, "catapult’s"), "Katapult’s");
+        assert_eq!(fix(&r, "catalyst’s"), "Katalyst’s");
         // Only one `s`, and only at the end of a word.
-        assert_eq!(fix(&r, "catapultss catapulted"), "catapultss catapulted");
+        assert_eq!(fix(&r, "catalystss catalysted"), "catalystss catalysted");
     }
 
     #[test]
@@ -1047,8 +1047,8 @@ mod tests {
         let r = rules(&[("Carlo", "Karlo"), ("marte", "Marte")]);
         assert_eq!(fix(&r, "Carlos viene el martes"), "Carlos viene el martes");
         assert_eq!(fix(&r, "ask Carlo"), "ask Karlo");
-        assert!(carries_plural("catapult"));
-        assert!(carries_plural("claw design"));
+        assert!(carries_plural("catalyst"));
+        assert!(carries_plural("clod design"));
         for from in ["con", "new", "Carlo", "basically", "bus", "box", "C++", ""] {
             assert!(!carries_plural(from), "{from}");
         }
@@ -1107,16 +1107,16 @@ mod tests {
     #[test]
     fn apply_and_report_names_each_rule_that_fired() {
         let r = Replacer::new(
-            ["Katapult"],
-            [rule("catapult", "Katapult"), rule("Verselle", "Vercel")],
+            ["Katalyst"],
+            [rule("catalyst", "Katalyst"), rule("Vurcell", "Vercel")],
         );
-        let (out, applied) = r.apply_and_report("catapult and Catapult on Katapult", None);
-        assert_eq!(out, "Katapult and Katapult on Katapult");
+        let (out, applied) = r.apply_and_report("catalyst and Catalyst on Katalyst", None);
+        assert_eq!(out, "Katalyst and Katalyst on Katalyst");
         assert_eq!(
             applied,
             vec![
-                ("catapult".to_string(), "Katapult".to_string()),
-                ("catapult".to_string(), "Katapult".to_string()),
+                ("catalyst".to_string(), "Katalyst".to_string()),
+                ("catalyst".to_string(), "Katalyst".to_string()),
             ],
             "a Custom Word fold is no rule"
         );
@@ -1124,8 +1124,8 @@ mod tests {
 
     #[test]
     fn apply_and_report_fixes_counts_custom_words_too() {
-        let r = Replacer::new(["WorkOS"], [rule("catapult", "Katapult"), rule("um", "")]);
-        let text = "catapult um moved to work os, then WorkOS";
+        let r = Replacer::new(["WorkOS"], [rule("catalyst", "Katalyst"), rule("um", "")]);
+        let text = "catalyst um moved to work os, then WorkOS";
         let (out, applied, fixes) = r.apply_and_report_fixes(text, None);
         assert_eq!(out, r.apply(text, None));
         assert_eq!(applied.len(), 2, "the two rules, not the Custom Word");
@@ -1141,15 +1141,15 @@ mod tests {
         let r = Replacer::new(
             [],
             [ReplacementRule {
-                from: "Bloomer",
-                to: "Blumer",
+                from: "Miller",
+                to: "Müller",
                 language: Some("en"),
                 match_case: true,
             }],
         );
-        assert_eq!(fix(&r, "She is a late bloomer."), "She is a late bloomer.");
-        assert_eq!(fix(&r, "Ask Bloomer about it."), "Ask Blumer about it.");
-        assert_eq!(fix(&r, "BLOOMER"), "BLOOMER");
+        assert_eq!(fix(&r, "She is a local miller."), "She is a local miller.");
+        assert_eq!(fix(&r, "Ask Miller about it."), "Ask Müller about it.");
+        assert_eq!(fix(&r, "MILLER"), "MILLER");
     }
 
     #[test]
@@ -1188,22 +1188,22 @@ mod tests {
             [],
             [
                 ReplacementRule {
-                    from: "cerritos",
-                    to: "Cerritos",
+                    from: "laguna",
+                    to: "Laguna",
                     language: Some("es"),
                     match_case: false,
                 },
-                rule("Pereda", "Pereira"),
+                rule("Pareda", "Parera"),
             ],
         );
         assert_eq!(
-            r.apply("¿Vamos a cerritos con Pereda?", Some("es")),
-            "¿Vamos a Cerritos con Pereira?"
+            r.apply("¿Vamos a laguna con Pareda?", Some("es")),
+            "¿Vamos a Laguna con Parera?"
         );
         // An English utterance keeps the Spanish-only rule off.
         assert_eq!(
-            r.apply("the cerritos with Pereda", Some("en")),
-            "the cerritos with Pereira"
+            r.apply("the laguna with Pareda", Some("en")),
+            "the laguna with Parera"
         );
     }
 
@@ -1211,30 +1211,30 @@ mod tests {
 
     #[test]
     fn custom_words_fix_case_accents_spaces_and_punctuation() {
-        let r = words(&["WorkOS", "Medellín", "UX/UI", "Claude Design", "Cerritos"]);
+        let r = words(&["WorkOS", "Málaga", "UX/UI", "Claude Design", "Laguna"]);
         assert_eq!(
             fix(&r, "we moved auth to work os last week"),
             "we moved auth to WorkOS last week"
         );
         assert_eq!(fix(&r, "we use workos"), "we use WorkOS");
-        assert_eq!(fix(&r, "Vivo en Medellin."), "Vivo en Medellín.");
-        assert_eq!(fix(&r, "Vivo en MEDELLIN."), "Vivo en Medellín.");
+        assert_eq!(fix(&r, "Vivo en Malaga."), "Vivo en Málaga.");
+        assert_eq!(fix(&r, "Vivo en MALAGA."), "Vivo en Málaga.");
         assert_eq!(fix(&r, "the uxui team"), "the UX/UI team");
         assert_eq!(fix(&r, "the ux ui team"), "the UX/UI team");
         assert_eq!(fix(&r, "the ux-ui team"), "the UX/UI team");
         assert_eq!(fix(&r, "open claude design now"), "open Claude Design now");
-        assert_eq!(fix(&r, "en Cerritos hay sol"), "en Cerritos hay sol");
+        assert_eq!(fix(&r, "en Laguna hay sol"), "en Laguna hay sol");
         // Already right: untouched.
         assert_eq!(fix(&r, "WorkOS and UX/UI"), "WorkOS and UX/UI");
     }
 
     #[test]
     fn a_plain_name_heard_as_a_lowercase_word_stays_as_said() {
-        let r = words(&["Cerritos", "Comés", "Medellín", "WorkOS", "UX/UI"]);
+        let r = words(&["Laguna", "Comés", "Málaga", "WorkOS", "UX/UI"]);
         // Ordinary words that fold to a name: the model wrote them lowercase.
-        assert_eq!(fix(&r, "subimos a los cerritos"), "subimos a los cerritos");
+        assert_eq!(fix(&r, "subimos a la laguna"), "subimos a la laguna");
         assert_eq!(fix(&r, "si comes el pan"), "si comes el pan");
-        assert_eq!(fix(&r, "vivo en medellin"), "vivo en medellin");
+        assert_eq!(fix(&r, "vivo en malaga"), "vivo en malaga");
         // Capitalized by the model: a name, so the accent is fixed.
         assert_eq!(fix(&r, "hola Comes"), "hola Comés");
         // Inner capitals mark a term, not a word: still fixed.
@@ -1244,18 +1244,18 @@ mod tests {
 
     #[test]
     fn a_capital_that_only_starts_the_sentence_is_no_sign_of_a_name() {
-        let r = words(&["Comés", "Medellín", "Peña"]);
+        let r = words(&["Comés", "Málaga", "Peña"]);
         // "Comes" (you eat) at a sentence start is still the verb.
         assert_eq!(fix(&r, "Comes el pan y te vas."), "Comes el pan y te vas.");
         assert_eq!(fix(&r, "Pena me da. ¿Pena?"), "Pena me da. ¿Pena?");
         // So a name there is a miss, never a wrong change; mid-sentence it
         // is fixed.
         assert_eq!(
-            fix(&r, "Medellin es linda. Vivo en Medellin."),
-            "Medellin es linda. Vivo en Medellín."
+            fix(&r, "Malaga es linda. Vivo en Malaga."),
+            "Malaga es linda. Vivo en Málaga."
         );
         // All capitals are the model's own.
-        assert_eq!(fix(&r, "MEDELLIN es linda"), "Medellín es linda");
+        assert_eq!(fix(&r, "MALAGA es linda"), "Málaga es linda");
     }
 
     #[test]
@@ -1313,8 +1313,8 @@ mod tests {
     #[test]
     fn nothing_inside_an_email_url_or_path_changes() {
         let r = Replacer::new(
-            ["WorkOS", "GitHub", "Medellín", "UX/UI"],
-            [rule("catapult", "Katapult")],
+            ["WorkOS", "GitHub", "Málaga", "UX/UI"],
+            [rule("catalyst", "Katalyst")],
         );
         for text in [
             "mail ana@workos.com today",
@@ -1322,16 +1322,16 @@ mod tests {
             "open https://github.com/foo now",
             "see github.com/foo",
             "go to www.workos.com",
-            "C:\\Users\\catapult\\notes.txt",
-            "the catapult.dev site",
-            "ana.Medellin@mail.co",
+            "C:\\Users\\catalyst\\notes.txt",
+            "the catalyst.dev site",
+            "ana.Malaga@mail.co",
         ] {
             assert_eq!(fix(&r, text), text, "{text}");
         }
         // Plain words around an address are still fixed.
         assert_eq!(
-            fix(&r, "work os docs at docs.example.com, catapult."),
-            "WorkOS docs at docs.example.com, Katapult."
+            fix(&r, "work os docs at docs.example.com, catalyst."),
+            "WorkOS docs at docs.example.com, Katalyst."
         );
         assert_eq!(fix(&r, "the ux/ui kit"), "the UX/UI kit");
     }
@@ -1340,17 +1340,17 @@ mod tests {
     fn text_and_terms_compare_in_nfc() {
         // A decomposed accent in the text: one accent in the result. Text
         // already right is no change, so it comes back as given.
-        let r = words(&["Café", "Medellín"]);
-        let decomposed = "vamos al Cafe\u{301} y a Medelli\u{301}n";
+        let r = words(&["Café", "Málaga"]);
+        let decomposed = "vamos al Cafe\u{301} y a Ma\u{301}laga";
         assert_eq!(fix(&r, decomposed), decomposed);
         assert_eq!(
-            fix(&r, "vamos al Cafe\u{301} y a Medellin"),
-            "vamos al Café y a Medellín"
+            fix(&r, "vamos al Cafe\u{301} y a Malaga"),
+            "vamos al Café y a Málaga"
         );
         assert_eq!(fix(&r, "vamos al Cafe central"), "vamos al Café central");
         // A decomposed term writes its composed spelling.
-        let r = words(&["Medelli\u{301}n"]);
-        assert_eq!(fix(&r, "en Medellin"), "en Medellín");
+        let r = words(&["Ma\u{301}laga"]);
+        assert_eq!(fix(&r, "en Malaga"), "en Málaga");
         // Nothing to change: the text comes back exactly as given.
         let decomposed = "un cafe\u{301} solo";
         assert_eq!(fix(&r, decomposed), decomposed);
@@ -1361,21 +1361,21 @@ mod tests {
 
     #[test]
     fn custom_words_keep_a_possessive() {
-        let r = words(&["Medellín", "WorkOS"]);
+        let r = words(&["Málaga", "WorkOS"]);
         assert_eq!(
-            fix(&r, "I love Medellin's weather"),
-            "I love Medellín's weather"
+            fix(&r, "I love Malaga's weather"),
+            "I love Málaga's weather"
         );
         assert_eq!(fix(&r, "work os's docs"), "WorkOS's docs");
     }
 
     #[test]
     fn custom_words_never_rewrite_part_of_a_word_or_a_lookalike() {
-        let r = words(&["Katapult", "Blumer", "Vercel", "WorkOS"]);
+        let r = words(&["Katalyst", "Müller", "Vercel", "WorkOS"]);
         for text in [
             // Lookalikes are fuzzy correction's or a replacement's job.
-            "she is a late bloomer",
-            "a catapult launches rocks",
+            "she is a local miller",
+            "a catalyst launches rocks",
             "deployed on versal",
             // Part of a longer word.
             "workosity and reworkos",
@@ -1436,15 +1436,15 @@ mod tests {
     #[test]
     fn learned_forms_and_custom_words_together() {
         let r = Replacer::new(
-            ["Katapult", "Vercel", "Claude Design", "UX/UI", "Omarchy"],
+            ["Katalyst", "Vercel", "Claude Design", "UX/UI", "Ollama"],
             [
-                rule("catapult", "Katapult"),
-                rule("Verselle", "Vercel"),
-                rule("claw design", "Claude Design"),
-                rule("Omar key", "Omarchy"),
+                rule("catalyst", "Katalyst"),
+                rule("Vurcell", "Vercel"),
+                rule("clod design", "Claude Design"),
+                rule("Oh lama", "Ollama"),
                 ReplacementRule {
-                    from: "Bloomer",
-                    to: "Blumer",
+                    from: "Miller",
+                    to: "Müller",
                     language: None,
                     match_case: true,
                 },
@@ -1453,11 +1453,11 @@ mod tests {
         assert_eq!(
             fix(
                 &r,
-                "Catapult's site runs on verselle. Open claw design, ask Bloomer, \
-                 install omar key and the uxui kit. A late bloomer."
+                "Catalyst's site runs on vurcell. Open clod design, ask Miller, \
+                 install oh lama and the uxui kit. A local miller."
             ),
-            "Katapult's site runs on Vercel. Open Claude Design, ask Blumer, \
-             install Omarchy and the UX/UI kit. A late bloomer."
+            "Katalyst's site runs on Vercel. Open Claude Design, ask Müller, \
+             install Ollama and the UX/UI kit. A local miller."
         );
     }
 
@@ -1474,11 +1474,11 @@ mod tests {
     #[test]
     fn apply_traced_writes_what_apply_writes() {
         let r = Replacer::new(
-            ["Katapult", "WorkOS"],
-            [rule("catapult", "Katapult"), rule("basically", "")],
+            ["Katalyst", "WorkOS"],
+            [rule("catalyst", "Katalyst"), rule("basically", "")],
         );
         for text in [
-            "Catapult's site uses work os, basically.",
+            "Catalyst's site uses work os, basically.",
             "it is basically done",
             "nothing to change here",
             "",
@@ -1490,33 +1490,33 @@ mod tests {
     #[test]
     fn apply_traced_reports_spans_in_the_output() {
         let r = Replacer::new(
-            ["Katapult", "Claude Design", "WorkOS"],
+            ["Katalyst", "Claude Design", "WorkOS"],
             [
-                rule("catapult", "Katapult"),
-                rule("claw design", "Claude Design"),
+                rule("catalyst", "Katalyst"),
+                rule("clod design", "Claude Design"),
                 rule("Maine", "main"),
             ],
         );
         let (out, rows) = traced(
             &r,
-            "the catapult team opened claw design on work os in maine",
+            "the catalyst team opened clod design on work os in maine",
         );
         assert_eq!(
             out,
-            "the Katapult team opened Claude Design on WorkOS in main"
+            "the Katalyst team opened Claude Design on WorkOS in main"
         );
         assert_eq!(
             rows,
             vec![
                 (
-                    "Katapult".into(),
-                    "catapult".into(),
-                    "Katapult".into(),
+                    "Katalyst".into(),
+                    "catalyst".into(),
+                    "Katalyst".into(),
                     ChangeKind::Form
                 ),
                 (
                     "Claude Design".into(),
-                    "claw design".into(),
+                    "clod design".into(),
                     "Claude Design".into(),
                     ChangeKind::Form
                 ),
@@ -1538,23 +1538,23 @@ mod tests {
 
     #[test]
     fn apply_traced_carries_a_suffix_and_keeps_a_possessive_outside() {
-        let r = Replacer::new(["Katapult"], [rule("catapult", "Katapult")]);
-        let (out, rows) = traced(&r, "two catapults and the catapult's logo");
-        assert_eq!(out, "two Katapults and the Katapult's logo");
-        assert_eq!(rows[0].0, "Katapults");
-        assert_eq!(rows[0].1, "catapults");
+        let r = Replacer::new(["Katalyst"], [rule("catalyst", "Katalyst")]);
+        let (out, rows) = traced(&r, "two catalysts and the catalyst's logo");
+        assert_eq!(out, "two Katalysts and the Katalyst's logo");
+        assert_eq!(rows[0].0, "Katalysts");
+        assert_eq!(rows[0].1, "catalysts");
         // The possessive stays in the text, outside the span.
-        assert_eq!(rows[1].0, "Katapult");
-        assert_eq!(rows[1].1, "catapult");
+        assert_eq!(rows[1].0, "Katalyst");
+        assert_eq!(rows[1].1, "catalyst");
     }
 
     #[test]
     fn apply_traced_leaves_out_a_word_already_right() {
-        let r = words(&["Katapult"]);
-        let (out, rows) = traced(&r, "Katapult and KATAPULT");
-        assert_eq!(out, "Katapult and Katapult");
+        let r = words(&["Katalyst"]);
+        let (out, rows) = traced(&r, "Katalyst and KATALYST");
+        assert_eq!(out, "Katalyst and Katalyst");
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].1, "KATAPULT");
+        assert_eq!(rows[0].1, "KATALYST");
     }
 
     #[test]
@@ -1572,10 +1572,10 @@ mod tests {
 
     #[test]
     fn apply_traced_offsets_count_bytes_of_multibyte_text() {
-        let r = words(&["Medellín"]);
-        let (out, spans) = r.apply_traced("café en Medellin", None);
-        assert_eq!(out, "café en Medellín");
-        assert_eq!(&out[spans[0].start..spans[0].end], "Medellín");
+        let r = words(&["Málaga"]);
+        let (out, spans) = r.apply_traced("café en Malaga", None);
+        assert_eq!(out, "café en Málaga");
+        assert_eq!(&out[spans[0].start..spans[0].end], "Málaga");
     }
 
     #[test]

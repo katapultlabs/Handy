@@ -939,7 +939,7 @@ fn paste_as_configured(
         paste_method, paste_delay_ms, paste_delay_after_ms
     );
 
-    // Dictionary in-place capture: anchor the focused field just before the
+    // In-place capture: anchor the focused field just before the
     // paste (bounded 100 ms wait; see dictionary_capture.rs). Skipped when the
     // paste target is unknowable (external script / none). Password fields
     // are refused by the capture thread from the element's AX role; a global

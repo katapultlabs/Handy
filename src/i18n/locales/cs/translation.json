@@ -618,10 +618,16 @@
           "week": "Tento týden",
           "separator": " · ",
           "dictations_one": "Diktování: {{count}}",
+          "dictations_few": "Diktování: {{count}}",
+          "dictations_many": "Diktování: {{count}}",
           "dictations_other": "Diktování: {{count}}",
           "fixed_one": "Opravená slova: {{count}}",
+          "fixed_few": "Opravená slova: {{count}}",
+          "fixed_many": "Opravená slova: {{count}}",
           "fixed_other": "Opravená slova: {{count}}",
           "learned_one": "Naučeno: {{count}}",
+          "learned_few": "Naučeno: {{count}}",
+          "learned_many": "Naučeno: {{count}}",
           "learned_other": "Naučeno: {{count}}",
           "showWeek": "Zobrazit tento týden",
           "showToday": "Zobrazit dnes"
@@ -672,7 +678,7 @@
       },
       "dictionary": {
         "captureLabel": "Učit se z úprav (macOS)",
-        "captureDescription": "Poté, co Handy vloží text, krátce sleduje okolní text. Jasné shody se slovní zásobou, kterou jste Handy naučili, se automaticky uloží s možností vrácení; nejisté dvojice čekají na vaše schválení. Místně se ukládají pouze dvojice oprav a několik slov kontextu."
+        "captureDescription": "Po vložení Handy krátce čte text kolem vloženého místa, aby viděl, co opravujete. Oprava viděná ve dvou diktátech se naučí, s možností Zpět; nejisté se nejdřív zeptají. Ukládá se jen v tomto zařízení: páry oprav a počty za den a za ID aplikace. Diktovaný text se neukládá a staré počty se po 90 dnech mažou."
       },
       "chineseScript": {
         "title": "Čínské písmo",
@@ -777,10 +783,7 @@
         "saveEdit": "Naučit se z opravy",
         "cancelEdit": "Zrušit",
         "nothingLearned": "Z této úpravy nevznikly žádné nové návrhy",
-        "added": "Navrženo: {{wrong}} → {{right}}",
-        "undo": "Ignorovat",
         "alreadyKnown": "Již zkontrolováno nebo navrženo: {{wrong}} → {{right}}",
-        "autoAdded": "Naučeno: {{wrong}} → {{right}}",
         "learnedFor": "Naučeno pro {{language}}: {{pairs}}",
         "waiting": "Čeká na vaše schválení: {{pairs}}",
         "approved": "Nyní se vždy nahrazuje: {{pairs}}",
@@ -966,6 +969,8 @@
         "startOver": "Začít znovu",
         "keep": "Ponechat, co se naučil",
         "keepConfirm_one": "Přidat 1 novou položku do skutečného seznamu?",
+        "keepConfirm_few": "Přidat {{count}} nové položky do skutečného seznamu?",
+        "keepConfirm_many": "Přidat nové položky ({{count}}) do skutečného seznamu?",
         "keepConfirm_other": "Přidat nové položky ({{count}}) do skutečného seznamu?",
         "keepYes": "Přidat do mého seznamu",
         "cancel": "Zrušit",
@@ -997,6 +1002,8 @@
           "rewording": "Ignorováno: vypadá to na přeformulování, ne na špatně slyšené slovo.",
           "off": "Učení je vypnuté, takže se Handy nic nenaučil.",
           "kept_one": "Ponechána 1 položka. Je teď ve vašem skutečném seznamu.",
+          "kept_few": "Ponechány {{count}} položky. Jsou teď ve vašem skutečném seznamu.",
+          "kept_many": "Ponechány položky: {{count}}. Jsou teď ve vašem skutečném seznamu.",
           "kept_other": "Ponechány položky: {{count}}. Jsou teď ve vašem skutečném seznamu."
         },
         "why": {
@@ -1021,10 +1028,9 @@
         }
       },
       "correctionLab": {
-        "title": "Laboratoř oprav",
         "captureByApp": "Zachycení podle aplikace (30 dní)",
         "captureByAppNone": "Zatím nebylo započítáno žádné vložení",
-        "description": "Vyzkoušejte opravy na izolované kopii učení. Váš slovník a nastavení se nikdy nezmění.",
+        "description": "Vyzkoušejte opravy na oddělené kopii učení. Vaše slova, náhrady a nastavení se nikdy nezmění.",
         "handyWrote": "Handy napsal",
         "youCorrected": "Opravili jste na",
         "source": "Zdroj",
@@ -1089,8 +1095,6 @@
           "heard": "Slyšený tvar",
           "decision": "Rozhodnutí"
         },
-        "noticeLabel": "Oznámení",
-        "noNotice": "Žádné oznámení",
         "wordAdded": "Přidáno do Vlastních slov: {{word}}",
         "seen": "Viděno {{count}}×",
         "dictations": "Diktování: {{list}}",

@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Aprender com edições (macOS)",
-        "captureDescription": "Depois que o Handy cola o texto, ele observa brevemente o texto próximo. Correspondências claras com o vocabulário que você ensinou ao Handy são aprendidas automaticamente com a opção de desfazer; pares incertos aguardam sua aprovação. Somente os pares de correção e algumas palavras de contexto são salvos localmente."
+        "captureDescription": "Depois de colar, o Handy lê brevemente o texto ao redor do que foi colado para ver o que você corrige. Uma correção vista em dois ditados é aprendida, com Desfazer; as incertas perguntam antes. Guardado apenas neste dispositivo: os pares de correção e contagens por dia e por ID de app. Nenhum texto ditado é guardado, e contagens antigas são apagadas após 90 dias."
       },
       "chineseScript": {
         "title": "Escrita chinesa",
@@ -777,10 +777,7 @@
         "saveEdit": "Aprender com a correção",
         "cancelEdit": "Cancelar",
         "nothingLearned": "Nenhuma nova sugestão desta edição",
-        "added": "Sugerido: {{wrong}} → {{right}}",
-        "undo": "Ignorar",
         "alreadyKnown": "Já analisado ou sugerido: {{wrong}} → {{right}}",
-        "autoAdded": "Aprendida: {{wrong}} → {{right}}",
         "learnedFor": "Aprendido para {{language}}: {{pairs}}",
         "waiting": "Aguardando sua aprovação: {{pairs}}",
         "approved": "Agora sempre substituído: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Laboratório de correções",
         "captureByApp": "Captura por app (30 dias)",
         "captureByAppNone": "Nenhuma colagem contada ainda",
-        "description": "Teste correções em uma cópia isolada do aprendizado. Seu dicionário e suas configurações nunca mudam.",
+        "description": "Teste correções numa cópia isolada do aprendizado. Suas palavras, substituições e configurações nunca mudam.",
         "handyWrote": "O Handy escreveu",
         "youCorrected": "Você corrigiu para",
         "source": "Fonte",
@@ -1089,8 +1085,6 @@
           "heard": "Forma ouvida",
           "decision": "Decisão"
         },
-        "noticeLabel": "Aviso",
-        "noNotice": "Sem aviso",
         "wordAdded": "Adicionada às Palavras Personalizadas: {{word}}",
         "seen": "Vista {{count}}×",
         "dictations": "Ditados: {{list}}",

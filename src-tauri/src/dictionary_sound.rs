@@ -4,7 +4,7 @@
 //! taught the tier that word.
 //!
 //! The model writes a word it has never heard in many ways: one name came
-//! back as "JFE", "JFR", and "JFER" in three dictations. An exact rule fixes
+//! back as "JNE", "JNR", and "JNER" in three dictations. An exact rule fixes
 //! only the spelling it was taught. This tier compares sounds instead:
 //!
 //! - **Keys.** A word becomes a string of sound classes, by English rules
@@ -14,7 +14,7 @@
 //!   sounds: English J and soft G (/dʒ/) share `Y` with Spanish Y and LL
 //!   (/ʝ/); Spanish J and soft G share `H` with English H.
 //! - **Readings.** A span gets one key per spoken language. A letter clump
-//!   ("JFE", "JFr") is also read as its spelled letter names in each
+//!   ("JNE", "JNr") is also read as its spelled letter names in each
 //!   language ("jay ef ee", "jota efe e"), since that is how the model got
 //!   there. A term is read in each language too, and so is every form the
 //!   person taught for it (a rule's `from`, a heard form in the store).
@@ -29,7 +29,7 @@
 //!   evidence is never written by sound.
 //! - **Spans.** A span may change only when none of its words is a stop
 //!   word, a Custom Word (or its plural), or a rule's side, and when each
-//!   word is a letter clump ("JFE", never a sayable acronym like "REST"), a
+//!   word is a letter clump ("JNE", never a sayable acronym like "REST"), a
 //!   token no language can say ("jfer"; digraphs count as one sound, so
 //!   "months" is sayable), or the whole span is a form the person taught.
 //!   Abbreviations ("Dr", "Sra") and plural acronyms ("PRs") are words. A
@@ -40,7 +40,7 @@
 //!   like it.
 //! - **Language.** When the dictation's language is known, spans and terms
 //!   are read in that language only.
-//! - **Names.** A capitalized, pronounceable word mid-sentence ("Jeifer")
+//! - **Names.** A capitalized, pronounceable word mid-sentence ("Jeiner")
 //!   may change only for a term the model has written as a non-word, on a
 //!   stricter score, when it also sounds like that non-word and keeps the
 //!   term's vowels: "Sarah", "Sierra", and "Syria" stay for "Sara".
@@ -61,8 +61,8 @@
 //! ch, `M`, `N` n, ñ, `L`, `R`, `W`.
 
 use crate::audio_toolkit::replacements::{
-    at_sentence_start, capitalize_first, fold_key, is_word_char, language_key, AppliedSpan,
-    ChangeKind,
+    at_sentence_start, capitalize_first, fold_key, is_word_char, language_key, word_runs,
+    AppliedSpan, ChangeKind,
 };
 use crate::settings::AppSettings;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -526,12 +526,12 @@ const ONSETS: &[&str] = &[
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenKind {
     /// 2 to 5 letters with at least two capitals that no language can say:
-    /// "JFE", "JFr", "TMS".
+    /// "JNE", "JFr", "TMS".
     Clump,
     /// No spoken language can say it ("jfer", "xqz"), or the lexicon says
     /// it is no word.
     Odd,
-    /// Capitalized and pronounceable, mid-sentence ("Jeifer"): the model
+    /// Capitalized and pronounceable, mid-sentence ("Jeiner"): the model
     /// took it for a name. May be a real name.
     Name,
     /// An ordinary word, a stop word, a number: never changed.
@@ -545,7 +545,7 @@ fn clump_shaped(token: &str) -> bool {
     (2..=5).contains(&letters) && token.chars().all(char::is_alphabetic) && capitals >= 2
 }
 
-/// A letter clump: clump-shaped, and no language can say it ("JFE", "JFr",
+/// A letter clump: clump-shaped, and no language can say it ("JNE", "JFr",
 /// "TMS"). A clump people can say ("REST", "SEO", "IDE", "NASA") is an
 /// acronym: a word.
 fn is_clump(token: &str) -> bool {
@@ -690,7 +690,7 @@ pub fn token_kind(token: &str, sentence_start: bool, langs: &[Lang]) -> TokenKin
 /// Capitalized words people write often that the cross-language classes
 /// read like a Spanish name (English j and soft g share `Y` with Spanish y:
 /// "German" sounds like "Yorman", "Jason" like "Yeison"), or that sound
-/// like a common Spanish name ("Thomas", "Tomás"). They stay as written
+/// like a common Spanish name ("Nicholas", "Nicolás"). They stay as written
 /// until the lexicon hook ([`is_known_word`]) can say so for every word.
 const COMMON_NAMES: &[&str] = &[
     "gene",
@@ -760,6 +760,7 @@ const COMMON_NAMES: &[&str] = &[
     "june",
     "jupiter",
     "justin",
+    "nicholas",
     "thomas",
     "yahoo",
     "yale",
@@ -850,7 +851,7 @@ fn trim_punct(token: &str) -> &str {
 /// A heard form the store holds for a term.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundForm {
-    /// The heard form as the model wrote it ("JFE").
+    /// The heard form as the model wrote it ("JNE").
     pub form: String,
     /// The person's own fix: an explicit edit, or the pair of a rule that
     /// reached active (`polarity = 'taught'` in `sound_forms`). Only such a
@@ -939,7 +940,7 @@ struct TermEntry {
     /// The person's evidence for this term: the `from` of every rule to it,
     /// and every form they taught. Empty: the tier never writes the term.
     forms: Vec<FormEntry>,
-    /// Some evidence form, read as letters, sounds like the term ("JFE"),
+    /// Some evidence form, read as letters, sounds like the term ("JNE"),
     /// so the model spells this term: only then is a span's spelled reading
     /// compared with it.
     spells: bool,
@@ -1046,7 +1047,7 @@ fn words_of(s: &str) -> Vec<&str> {
 }
 
 /// A token that may be letters read out: a clump, or 2 to 5 letters with
-/// no vowel ("jfr").
+/// no vowel ("jnr").
 fn spellable(token: &str) -> bool {
     let count = token.chars().count();
     is_clump(token)
@@ -1081,7 +1082,7 @@ fn best_score(keys: &[&Key], targets: &[&Key]) -> f32 {
 /// share their consonants ("Paris" and "Pérez", "Dumas" and "Tamés"). y is
 /// a vowel unless a vowel follows it; ay, ey, oy, uy read as ai, ei, oi,
 /// ui; ai and ei are one class (an English spelling of a Spanish ei, as in
-/// "Jaifer" for "Yeifer"). A second variant drops a silent final e.
+/// "Jainer" for "Yeiner"). A second variant drops a silent final e.
 fn vowel_skeletons(word: &str) -> Vec<Vec<u8>> {
     let w = ascii_letters(word);
     let mut runs: Vec<Vec<u8>> = Vec::new();
@@ -1255,7 +1256,7 @@ impl SoundMatcher {
                     .filter(|reading| reading.key.len() >= 2)
                     .collect();
                 // The model spells this term when a taught form, read as
-                // letters, sounds like it ("JFE": "jay ef ee"). A clump
+                // letters, sounds like it ("JNE": "jay ef ee"). A clump
                 // that does not (an abbreviation the person expands) says
                 // nothing about how the model writes the term.
                 spells |= best_score(
@@ -1625,23 +1626,6 @@ impl SoundMatcher {
             best_score(&keys, &keys_of(entry.readings.iter())).max(best_score(&keys, &forms));
         Some((score, entry.threshold))
     }
-}
-
-/// Byte ranges of the runs of word characters in `s`.
-fn word_runs(s: &str) -> Vec<(usize, usize)> {
-    let mut runs = Vec::new();
-    let mut start = None;
-    for (i, c) in s.char_indices() {
-        if is_word_char(c) {
-            start.get_or_insert(i);
-        } else if let Some(begin) = start.take() {
-            runs.push((begin, i));
-        }
-    }
-    if let Some(begin) = start {
-        runs.push((begin, s.len()));
-    }
-    runs
 }
 
 // ---------------------------------------------------------------------------

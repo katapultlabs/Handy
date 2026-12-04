@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Lær af ændringer (macOS)",
-        "captureDescription": "Når Handy har indsat tekst, holder appen kort øje med tekst i nærheden. Tydelige match til ordforråd, du har lært Handy, læres automatisk med mulighed for at fortryde; usikre par venter på din godkendelse. Kun rettelsespar og nogle få kontekstord gemmes lokalt."
+        "captureDescription": "Efter indsættelse læser Handy kort teksten omkring det indsatte for at se, hvad du retter. En rettelse set i to dikteringer bliver lært, med Fortryd; usikre spørger først. Gemmes kun på denne enhed: rettelsesparrene og optællinger pr. dag og pr. app-id. Ingen dikteret tekst gemmes, og gamle optællinger slettes efter 90 dage."
       },
       "chineseScript": {
         "title": "Kinesisk skrift",
@@ -777,10 +777,7 @@
         "saveEdit": "Lær af rettelsen",
         "cancelEdit": "Annuller",
         "nothingLearned": "Ingen nye forslag fra denne ændring",
-        "added": "Foreslået: {{wrong}} → {{right}}",
-        "undo": "Ignorer",
         "alreadyKnown": "Allerede gennemgået eller foreslået: {{wrong}} → {{right}}",
-        "autoAdded": "Lært: {{wrong}} → {{right}}",
         "learnedFor": "Lært for {{language}}: {{pairs}}",
         "waiting": "Venter på din godkendelse: {{pairs}}",
         "approved": "Erstattes nu altid: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Korrektionslab",
         "captureByApp": "Opfangning pr. app (30 dage)",
         "captureByAppNone": "Ingen indsættelser talt endnu",
-        "description": "Prøv rettelser på en isoleret kopi af indlæringen. Din ordbog og dine indstillinger ændres aldrig.",
+        "description": "Prøv rettelser på en afskærmet kopi af indlæringen. Dine ord, erstatninger og indstillinger ændres aldrig.",
         "handyWrote": "Handy skrev",
         "youCorrected": "Du rettede det til",
         "source": "Kilde",
@@ -1089,8 +1085,6 @@
           "heard": "Hørt form",
           "decision": "Beslutning"
         },
-        "noticeLabel": "Meddelelse",
-        "noNotice": "Ingen meddelelse",
         "wordAdded": "Føjet til Brugerdefinerede ord: {{word}}",
         "seen": "Set {{count}}×",
         "dictations": "Diktater: {{list}}",

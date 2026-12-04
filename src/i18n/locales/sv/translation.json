@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Lär från ändringar (macOS)",
-        "captureDescription": "När Handy har klistrat in text tittar appen kort på texten i närheten. Tydliga matchningar mot ordförråd som du har lärt Handy lärs in automatiskt med möjlighet att ångra; osäkra par väntar på ditt godkännande. Endast korrigeringspar och några få sammanhangsord sparas lokalt."
+        "captureDescription": "Efter inklistring läser Handy kort texten runt det inklistrade för att se vad du rättar. En rättelse som syns i två dikteringar lärs in, med Ångra; osäkra frågar först. Sparas bara på den här enheten: rättelseparen och räkningar per dag och per app-id. Ingen dikterad text sparas, och gamla räkningar raderas efter 90 dagar."
       },
       "chineseScript": {
         "title": "Kinesisk skrift",
@@ -777,10 +777,7 @@
         "saveEdit": "Lär från korrigering",
         "cancelEdit": "Avbryt",
         "nothingLearned": "Inga nya förslag från den här ändringen",
-        "added": "Föreslaget: {{wrong}} → {{right}}",
-        "undo": "Ignorera",
         "alreadyKnown": "Redan granskat eller föreslaget: {{wrong}} → {{right}}",
-        "autoAdded": "Inlärt: {{wrong}} → {{right}}",
         "learnedFor": "Inlärt för {{language}}: {{pairs}}",
         "waiting": "Väntar på ditt godkännande: {{pairs}}",
         "approved": "Ersätts nu alltid: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Korrigeringslabb",
         "captureByApp": "Fångst per app (30 dagar)",
         "captureByAppNone": "Inga inklistringar räknade än",
-        "description": "Testa korrigeringar på en isolerad kopia av inlärningen. Din ordbok och dina inställningar ändras aldrig.",
+        "description": "Prova rättelser på en avskild kopia av inlärningen. Dina ord, ersättningar och inställningar ändras aldrig.",
         "handyWrote": "Handy skrev",
         "youCorrected": "Du rättade till",
         "source": "Källa",
@@ -1089,8 +1085,6 @@
           "heard": "Hörd form",
           "decision": "Beslut"
         },
-        "noticeLabel": "Avisering",
-        "noNotice": "Ingen avisering",
         "wordAdded": "Tillagt i Anpassade ord: {{word}}",
         "seen": "Sedd {{count}}×",
         "dictations": "Diktamen: {{list}}",

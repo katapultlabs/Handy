@@ -83,7 +83,7 @@ test("accepting a suggestion confirms it; the backend writes the rule", async ({
     page.getByRole("button", { name: /^Always replace / }),
   ).toHaveCount(3);
   await page
-    .getByRole("button", { name: "Always replace catapult with Katapult" })
+    .getByRole("button", { name: "Always replace catalyst with Katalyst" })
     .click();
   await expect(
     page.getByRole("button", { name: /^Always replace / }),

@@ -618,10 +618,16 @@
           "week": "W tym tygodniu",
           "separator": " · ",
           "dictations_one": "Dyktowania: {{count}}",
+          "dictations_few": "Dyktowania: {{count}}",
+          "dictations_many": "Dyktowania: {{count}}",
           "dictations_other": "Dyktowania: {{count}}",
           "fixed_one": "Poprawione słowa: {{count}}",
+          "fixed_few": "Poprawione słowa: {{count}}",
+          "fixed_many": "Poprawione słowa: {{count}}",
           "fixed_other": "Poprawione słowa: {{count}}",
           "learned_one": "Nauczone: {{count}}",
+          "learned_few": "Nauczone: {{count}}",
+          "learned_many": "Nauczone: {{count}}",
           "learned_other": "Nauczone: {{count}}",
           "showWeek": "Pokaż ten tydzień",
           "showToday": "Pokaż dziś"
@@ -672,7 +678,7 @@
       },
       "dictionary": {
         "captureLabel": "Uczenie się ze zmian (macOS)",
-        "captureDescription": "Po wklejeniu tekstu Handy przez chwilę obserwuje tekst w pobliżu. Wyraźne dopasowania do słownictwa nauczonego Handy są zapamiętywane automatycznie z możliwością cofnięcia; niepewne pary czekają na Twoje zatwierdzenie. Lokalnie zapisywane są tylko pary poprawek i kilka słów kontekstu."
+        "captureDescription": "Po wklejeniu Handy przez chwilę czyta tekst wokół wklejenia, aby zobaczyć, co poprawiasz. Poprawka widziana w dwóch dyktowaniach zostaje zapamiętana, z opcją Cofnij; niepewne najpierw pytają. Zapisywane tylko na tym urządzeniu: pary poprawek oraz liczniki na dzień i na identyfikator aplikacji. Podyktowany tekst nie jest zapisywany, a stare liczniki są usuwane po 90 dniach."
       },
       "chineseScript": {
         "title": "Pismo chińskie",
@@ -777,10 +783,7 @@
         "saveEdit": "Naucz się z poprawki",
         "cancelEdit": "Anuluj",
         "nothingLearned": "Brak nowych propozycji z tej zmiany",
-        "added": "Zaproponowano: {{wrong}} → {{right}}",
-        "undo": "Ignoruj",
         "alreadyKnown": "Już przejrzano lub zaproponowano: {{wrong}} → {{right}}",
-        "autoAdded": "Nauczono: {{wrong}} → {{right}}",
         "learnedFor": "Nauczono dla języka {{language}}: {{pairs}}",
         "waiting": "Czeka na Twoją akceptację: {{pairs}}",
         "approved": "Teraz zawsze zastępowane: {{pairs}}",
@@ -966,6 +969,8 @@
         "startOver": "Zacznij od nowa",
         "keep": "Zachowaj to, czego się nauczył",
         "keepConfirm_one": "Dodać 1 nowy element do prawdziwej listy?",
+        "keepConfirm_few": "Dodać {{count}} nowe elementy do prawdziwej listy?",
+        "keepConfirm_many": "Dodać {{count}} nowych elementów do prawdziwej listy?",
         "keepConfirm_other": "Dodać nowe elementy ({{count}}) do prawdziwej listy?",
         "keepYes": "Dodaj do mojej listy",
         "cancel": "Anuluj",
@@ -997,6 +1002,8 @@
           "rewording": "Pominięto: to wygląda na przeformułowanie, a nie źle usłyszane słowo.",
           "off": "Uczenie jest wyłączone, więc Handy niczego się nie nauczył.",
           "kept_one": "Zachowano 1 element. Jest już na prawdziwej liście.",
+          "kept_few": "Zachowano {{count}} elementy. Są już na prawdziwej liście.",
+          "kept_many": "Zachowano {{count}} elementów. Są już na prawdziwej liście.",
           "kept_other": "Zachowano elementy: {{count}}. Są już na prawdziwej liście."
         },
         "why": {
@@ -1021,10 +1028,9 @@
         }
       },
       "correctionLab": {
-        "title": "Laboratorium poprawek",
         "captureByApp": "Przechwytywanie według aplikacji (30 dni)",
         "captureByAppNone": "Nie policzono jeszcze żadnych wklejeń",
-        "description": "Wypróbuj poprawki na odizolowanej kopii mechanizmu uczenia. Twój słownik i ustawienia nigdy się nie zmieniają.",
+        "description": "Wypróbuj poprawki na odizolowanej kopii uczenia. Twoje słowa, zamiany i ustawienia nigdy się nie zmieniają.",
         "handyWrote": "Handy napisał",
         "youCorrected": "Poprawiono na",
         "source": "Źródło",
@@ -1089,8 +1095,6 @@
           "heard": "Usłyszana forma",
           "decision": "Decyzja"
         },
-        "noticeLabel": "Powiadomienie",
-        "noNotice": "Brak powiadomienia",
         "wordAdded": "Dodano do Własnych słów: {{word}}",
         "seen": "Widziano {{count}}×",
         "dictations": "Dyktowania: {{list}}",

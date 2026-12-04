@@ -447,7 +447,7 @@
     transform: rotate(1turn);
   }
 }
-/* Reliable Dictionary correction notice. The native learned window is 560x112,
+/* Reliable correction notice. The native learned window is 560x112,
    so this card keeps its actions and any retry error inside that footprint. */
 .correction-card {
   width: min(536px, calc(100vw - 8px));

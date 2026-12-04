@@ -18,7 +18,7 @@ const params = new URLSearchParams(location.search);
 
 const rows: DictionaryRow[] = [
   [1, "sense again", "sense", 1, null],
-  [2, "catapult", "Katapult", 3, "en"],
+  [2, "catalyst", "Katalyst", 3, "en"],
   [3, "versal", "Vercel", 2, null],
 ].map(([id, wrong, right, seen, language]) => ({
   id: Number(id),

@@ -17,7 +17,7 @@ pub async fn list_dictionary_entries(
     let manager = Arc::clone(&manager);
     tauri::async_runtime::spawn_blocking(move || manager.list())
         .await
-        .map_err(|err| format!("Dictionary list task panicked: {err}"))?
+        .map_err(|err| format!("Learner list task panicked: {err}"))?
         .map_err(|err| err.to_string())
 }
 
@@ -33,7 +33,7 @@ pub async fn confirm_dictionary_entry(
     let manager = Arc::clone(&manager);
     tauri::async_runtime::spawn_blocking(move || manager.confirm_dictionary_entry(id))
         .await
-        .map_err(|err| format!("Dictionary confirmation task panicked: {err}"))?
+        .map_err(|err| format!("Learner confirmation task panicked: {err}"))?
         .map_err(|err| err.to_string())
 }
 
@@ -47,7 +47,7 @@ pub async fn reject_dictionary_entry(
     let manager = Arc::clone(&manager);
     tauri::async_runtime::spawn_blocking(move || manager.reject_dictionary_entry(id))
         .await
-        .map_err(|err| format!("Dictionary rejection task panicked: {err}"))?
+        .map_err(|err| format!("Learner rejection task panicked: {err}"))?
         .map_err(|err| err.to_string())
 }
 
@@ -62,7 +62,7 @@ pub async fn get_dictionary_usage(
     let manager = Arc::clone(&manager);
     tauri::async_runtime::spawn_blocking(move || manager.usage_report())
         .await
-        .map_err(|err| format!("Dictionary usage task panicked: {err}"))?
+        .map_err(|err| format!("Learner usage task panicked: {err}"))?
         .map_err(|err| err.to_string())
 }
 
@@ -106,6 +106,6 @@ pub async fn learn_dictionary_from_edit(
         )
     })
     .await
-    .map_err(|err| format!("Dictionary learning task panicked: {err}"))?
+    .map_err(|err| format!("Learner learning task panicked: {err}"))?
     .map_err(|err| err.to_string())
 }

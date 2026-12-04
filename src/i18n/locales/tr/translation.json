@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Düzenlemelerden öğren (macOS)",
-        "captureDescription": "Handy metni yapıştırdıktan sonra çevredeki metni kısa süre izler. Handy'ye öğrettiğiniz sözcük dağarcığıyla belirgin eşleşmeler Geri Al seçeneğiyle otomatik olarak öğrenilir; belirsiz çiftler onayınızı bekler. Yalnızca düzeltme çiftleri ve birkaç bağlam sözcüğü yerel olarak kaydedilir."
+        "captureDescription": "Handy yapıştırdıktan sonra neyi düzelttiğinizi görmek için yapıştırılan yerin çevresindeki metni kısa süre okur. İki dikte içinde görülen bir düzeltme Geri Al seçeneğiyle öğrenilir; emin olunamayanlar önce sorar. Yalnızca bu cihazda saklanır: düzeltme çiftleri ile gün başına ve uygulama kimliği başına sayımlar. Dikte edilen metin saklanmaz ve eski sayımlar 90 gün sonra silinir."
       },
       "chineseScript": {
         "title": "Çince yazı",
@@ -777,10 +777,7 @@
         "saveEdit": "Düzeltmeden öğren",
         "cancelEdit": "İptal",
         "nothingLearned": "Bu düzenlemeden yeni bir öneri çıkmadı",
-        "added": "Önerildi: {{wrong}} → {{right}}",
-        "undo": "Yok say",
         "alreadyKnown": "Zaten incelendi veya önerildi: {{wrong}} → {{right}}",
-        "autoAdded": "Öğrenildi: {{wrong}} → {{right}}",
         "learnedFor": "{{language}} için öğrenildi: {{pairs}}",
         "waiting": "Onayınızı bekliyor: {{pairs}}",
         "approved": "Artık her zaman değiştiriliyor: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Düzeltme Laboratuvarı",
         "captureByApp": "Uygulamaya göre yakalama (30 gün)",
         "captureByAppNone": "Henüz sayılan yapıştırma yok",
-        "description": "Düzeltmeleri öğrenme sisteminin yalıtılmış bir kopyasında deneyin. Sözlüğünüz ve ayarlarınız asla değişmez.",
+        "description": "Düzeltmeleri öğrenmenin yalıtılmış bir kopyasında deneyin. Kelimeleriniz, değiştirmeleriniz ve ayarlarınız asla değişmez.",
         "handyWrote": "Handy şunu yazdı",
         "youCorrected": "Şuna düzelttiniz",
         "source": "Kaynak",
@@ -1089,8 +1085,6 @@
           "heard": "Duyulan biçim",
           "decision": "Karar"
         },
-        "noticeLabel": "Bildirim",
-        "noNotice": "Bildirim yok",
         "wordAdded": "Özel Kelimeler'e eklendi: {{word}}",
         "seen": "{{count}}× görüldü",
         "dictations": "Diktelar: {{list}}",

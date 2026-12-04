@@ -419,36 +419,36 @@ mod tests {
 
     #[test]
     fn carry_keeps_changes_whose_words_survive() {
-        let from = "um the Katapult team  shipped";
-        let to = "The Katapult team shipped";
-        let changes = vec![change(from, "Katapult", "catapult", "form")];
+        let from = "um the Katalyst team  shipped";
+        let to = "The Katalyst team shipped";
+        let changes = vec![change(from, "Katalyst", "catalyst", "form")];
         let carried = carry(from, to, changes, None);
         assert_eq!(carried.len(), 1);
-        assert_eq!(&to[carried[0].start..carried[0].end], "Katapult");
+        assert_eq!(&to[carried[0].start..carried[0].end], "Katalyst");
     }
 
     #[test]
     fn carry_marks_what_differs_with_the_other_kind() {
-        let from = "the Katapult team shiped it";
-        let to = "The Katapult team shipped it.";
-        let changes = vec![change(from, "Katapult", "catapult", "form")];
+        let from = "the Katalyst team shiped it";
+        let to = "The Katalyst team shipped it.";
+        let changes = vec![change(from, "Katalyst", "catalyst", "form")];
         let carried = carry(from, to, changes, Some("ai"));
         let words: Vec<_> = carried
             .iter()
             .map(|c| (&to[c.start..c.end], c.why))
             .collect();
-        assert!(words.contains(&("Katapult", "form")), "{words:?}");
+        assert!(words.contains(&("Katalyst", "form")), "{words:?}");
         assert!(words.contains(&("shipped", "ai")), "{words:?}");
         assert!(words.contains(&("The", "ai")), "{words:?}");
     }
 
     #[test]
     fn utf16_offsets_count_like_javascript() {
-        let text = "café 🎉 Medellín";
-        let changes = vec![change(text, "Medellín", "medellin", "word")];
+        let text = "café 🎉 Málaga";
+        let changes = vec![change(text, "Málaga", "malaga", "word")];
         let out = for_frontend(text, changes);
         // "café " is 5 units, the emoji 2, the space 1.
         assert_eq!(out[0].start, 8);
-        assert_eq!(out[0].end, 16);
+        assert_eq!(out[0].end, 14);
     }
 }

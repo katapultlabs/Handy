@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Impara dalle modifiche (macOS)",
-        "captureDescription": "Dopo che Handy ha incollato il testo, osserva brevemente il testo nelle vicinanze. Le corrispondenze nette con il vocabolario che hai insegnato a Handy vengono apprese automaticamente con l'opzione Annulla; le coppie incerte attendono la tua approvazione. Solo le coppie di correzione e alcune parole di contesto vengono salvate localmente."
+        "captureDescription": "Dopo aver incollato, Handy legge brevemente il testo intorno all'incollato per vedere cosa correggi. Una correzione vista in due dettature viene appresa, con Annulla; quelle incerte chiedono prima. Salvato solo su questo dispositivo: le coppie di correzione e conteggi per giorno e per ID app. Nessun testo dettato viene salvato e i conteggi vecchi vengono eliminati dopo 90 giorni."
       },
       "chineseScript": {
         "title": "Scrittura cinese",
@@ -777,10 +777,7 @@
         "saveEdit": "Impara dalla correzione",
         "cancelEdit": "Annulla",
         "nothingLearned": "Nessun nuovo suggerimento da questa modifica",
-        "added": "Suggerimento: {{wrong}} → {{right}}",
-        "undo": "Ignora",
         "alreadyKnown": "Già esaminato o suggerito: {{wrong}} → {{right}}",
-        "autoAdded": "Appresa: {{wrong}} → {{right}}",
         "learnedFor": "Appreso per {{language}}: {{pairs}}",
         "waiting": "In attesa della tua approvazione: {{pairs}}",
         "approved": "Ora sempre sostituito: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Laboratorio di correzioni",
         "captureByApp": "Acquisizione per app (30 giorni)",
         "captureByAppNone": "Nessun incolla ancora conteggiato",
-        "description": "Prova le correzioni su una copia isolata dell'apprendimento. Il tuo dizionario e le tue impostazioni non cambiano mai.",
+        "description": "Prova le correzioni su una copia isolata dell'apprendimento. Le tue parole, sostituzioni e impostazioni non cambiano mai.",
         "handyWrote": "Handy ha scritto",
         "youCorrected": "Hai corretto in",
         "source": "Fonte",
@@ -1089,8 +1085,6 @@
           "heard": "Forma udita",
           "decision": "Decisione"
         },
-        "noticeLabel": "Avviso",
-        "noNotice": "Nessun avviso",
         "wordAdded": "Aggiunta alle Parole personalizzate: {{word}}",
         "seen": "Vista {{count}}×",
         "dictations": "Dettature: {{list}}",

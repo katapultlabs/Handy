@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "편집 내용에서 학습 (macOS)",
-        "captureDescription": "Handy가 텍스트를 붙여넣은 뒤 주변 텍스트를 잠시 확인합니다. Handy에 등록한 어휘와 명확히 일치하는 내용은 실행 취소 옵션과 함께 자동으로 학습되며, 확실하지 않은 단어 쌍은 승인을 기다립니다. 교정 단어 쌍과 몇 개의 문맥 단어만 로컬에 저장됩니다."
+        "captureDescription": "Handy는 붙여넣은 뒤 무엇을 고치는지 보려고 붙여넣은 부분 주변의 텍스트를 잠시 읽습니다. 두 번의 받아쓰기에서 보인 수정은 실행 취소와 함께 학습되고, 확실하지 않은 수정은 먼저 묻습니다. 이 기기에만 저장되는 것은 수정 쌍과 날짜별·앱 ID별 횟수입니다. 받아쓴 텍스트는 저장되지 않으며, 오래된 횟수는 90일 후 삭제됩니다."
       },
       "chineseScript": {
         "title": "중국어 간체/번체",
@@ -777,10 +777,7 @@
         "saveEdit": "교정 내용에서 학습",
         "cancelEdit": "취소",
         "nothingLearned": "이 편집에서 나온 새 제안이 없습니다",
-        "added": "제안됨: {{wrong}} → {{right}}",
-        "undo": "무시",
         "alreadyKnown": "이미 검토했거나 제안됨: {{wrong}} → {{right}}",
-        "autoAdded": "학습함: {{wrong}} → {{right}}",
         "learnedFor": "{{language}}용으로 학습함: {{pairs}}",
         "waiting": "승인 대기 중: {{pairs}}",
         "approved": "이제 항상 바꿉니다: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "수정 실험실",
         "captureByApp": "앱별 캡처 (30일)",
         "captureByAppNone": "아직 집계된 붙여넣기가 없습니다",
-        "description": "학습기의 샌드박스 사본에서 수정을 시험해 보세요. 사전과 설정은 절대 바뀌지 않습니다.",
+        "description": "학습 기능의 격리된 복사본에서 수정을 시험해 보세요. 내 단어, 바꾸기, 설정은 바뀌지 않습니다.",
         "handyWrote": "Handy가 쓴 내용",
         "youCorrected": "수정한 내용",
         "source": "소스",
@@ -1089,8 +1085,6 @@
           "heard": "들린 형태",
           "decision": "결정"
         },
-        "noticeLabel": "알림",
-        "noNotice": "알림 없음",
         "wordAdded": "사용자 정의 단어에 추가됨: {{word}}",
         "seen": "{{count}}회 확인됨",
         "dictations": "받아쓰기: {{list}}",

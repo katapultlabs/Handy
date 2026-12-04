@@ -842,8 +842,8 @@ mod tests {
         let mut sandbox = Sandbox::new(Some(&seed)).unwrap();
         sandbox
             .observe(
-                "Y JFE está programado.",
-                "Y Yoifer está programado.",
+                "Y JNE está programado.",
+                "Y Yoiner está programado.",
                 "history",
                 None,
                 Some("es"),
@@ -852,24 +852,24 @@ mod tests {
             .unwrap();
         let mut base = crate::settings::get_default_settings();
         base.filler_word_removal_enabled = false;
-        let (text, changes) = sandbox.apply_traced("le dije a Yoyfer y a JFR", None, &base);
-        assert_eq!(text, "le dije a Yoifer y a Yoifer");
+        let (text, changes) = sandbox.apply_traced("le dije a Yoyner y a JNR", None, &base);
+        assert_eq!(text, "le dije a Yoiner y a Yoiner");
         let marked: Vec<_> = changes.iter().map(|c| (c.heard.as_str(), c.why)).collect();
-        assert_eq!(marked, vec![("Yoyfer", "sound"), ("JFR", "sound")]);
+        assert_eq!(marked, vec![("Yoyner", "sound"), ("JNR", "sound")]);
     }
 
     #[test]
     fn apply_traced_uses_the_sandbox_rules_and_marks_each_change() {
         let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
         sandbox.settings.word_replacements.push(WordReplacement {
-            from: "verselle".into(),
+            from: "vurcell".into(),
             to: "Vercel".into(),
             language: None,
             match_case: false,
         });
         let mut base = crate::settings::get_default_settings();
         base.filler_word_removal_enabled = false;
-        let (text, changes) = sandbox.apply_traced("um deploy verselle to maine", None, &base);
+        let (text, changes) = sandbox.apply_traced("um deploy vurcell to maine", None, &base);
         assert_eq!(text, "um deploy Vercel to main");
         let marked: Vec<_> = changes
             .iter()
@@ -877,7 +877,7 @@ mod tests {
             .collect();
         assert_eq!(
             marked,
-            vec![("Vercel", "verselle", "form"), ("main", "maine", "rule")]
+            vec![("Vercel", "vurcell", "form"), ("main", "maine", "rule")]
         );
     }
 
@@ -891,7 +891,7 @@ mod tests {
         bench.reset(BenchSandbox::Playground, Some(&real)).unwrap();
         bench
             .with(BenchSandbox::Lab, |lab| {
-                lab.settings.custom_words.push("Katapult".into());
+                lab.settings.custom_words.push("Katalyst".into());
                 Ok(())
             })
             .unwrap();
@@ -899,13 +899,13 @@ mod tests {
         assert_eq!(additions(BenchSandbox::Playground), (vec![], vec![]));
         assert_eq!(
             additions(BenchSandbox::Lab),
-            (vec!["Katapult".to_string()], vec![])
+            (vec!["Katalyst".to_string()], vec![])
         );
         // Resetting one leaves the other alone.
         bench.reset(BenchSandbox::Playground, None).unwrap();
         assert_eq!(
             additions(BenchSandbox::Lab),
-            (vec!["Katapult".to_string()], vec![])
+            (vec!["Katalyst".to_string()], vec![])
         );
     }
 
@@ -914,19 +914,19 @@ mod tests {
         let real = seeded();
         let mut sandbox = Sandbox::new(Some(&real)).unwrap();
         assert_eq!(sandbox.additions(&real), (vec![], vec![]));
-        sandbox.settings.custom_words.push("Katapult".into());
+        sandbox.settings.custom_words.push("Katalyst".into());
         let form = WordReplacement {
-            from: "catapult".into(),
-            to: "Katapult".into(),
+            from: "catalyst".into(),
+            to: "Katalyst".into(),
             language: None,
             match_case: false,
         };
         sandbox.settings.word_replacements.push(form.clone());
         assert_eq!(
             sandbox.additions(&real),
-            (vec!["Katapult".to_string()], vec![form.clone()])
+            (vec!["Katalyst".to_string()], vec![form.clone()])
         );
-        sandbox.remove_word("katapult").unwrap();
+        sandbox.remove_word("katalyst").unwrap();
         sandbox.remove_rule(&form).unwrap();
         assert_eq!(sandbox.additions(&real), (vec![], vec![]));
     }
@@ -937,8 +937,8 @@ mod tests {
             let mut sandbox = Sandbox::new(Some(&seeded())).unwrap();
             let first = sandbox
                 .observe(
-                    "we use catapult daily",
-                    "we use Katapult daily",
+                    "we use catalyst daily",
+                    "we use Katalyst daily",
                     "capture",
                     Some("d1"),
                     Some("en"),
@@ -947,8 +947,8 @@ mod tests {
                 .unwrap();
             let second = sandbox
                 .observe(
-                    "we use catapult daily",
-                    "we use Katapult daily",
+                    "we use catalyst daily",
+                    "we use Katalyst daily",
                     "capture",
                     Some("d2"),
                     Some("en"),
@@ -967,7 +967,7 @@ mod tests {
             sandbox
                 .observe(
                     "we use cata pult daily",
-                    "we use Katapult daily",
+                    "we use Katalyst daily",
                     "capture",
                     Some(id),
                     Some("en"),
@@ -1005,7 +1005,7 @@ mod tests {
         assert_eq!(second.rules_added.len(), 1);
         assert_eq!(
             sandbox.apply("cata pult ships", Some("en")),
-            "Katapult ships"
+            "Katalyst ships"
         );
     }
 
@@ -1016,7 +1016,7 @@ mod tests {
             sandbox
                 .observe(
                     "we use cata pult daily",
-                    "we use Katapult daily",
+                    "we use Katalyst daily",
                     "capture",
                     Some(id),
                     Some("en"),
@@ -1088,8 +1088,8 @@ mod tests {
         let mut sandbox = Sandbox::new(None).unwrap();
         let report = sandbox
             .observe(
-                "Something broke",
-                "omething broke",
+                "Anything broke",
+                "nything broke",
                 "history",
                 None,
                 None,
@@ -1180,15 +1180,15 @@ mod tests {
         let mut sandbox = Sandbox::new(None).unwrap();
         let report = sandbox
             .observe(
-                "we use Catapult",
-                "we use Katapult",
+                "we use Catalyst",
+                "we use Katalyst",
                 "history",
                 None,
                 None,
                 Close::NextDictation,
             )
             .unwrap();
-        let p = pair(&report, "Catapult");
+        let p = pair(&report, "Catalyst");
         assert_eq!(p.state, "active");
         let snapshot = sandbox.act(p.entry_id.unwrap(), "undo").unwrap();
         assert!(snapshot.word_replacements.is_empty());
@@ -1197,10 +1197,10 @@ mod tests {
 
     #[test]
     fn capture_replay_learns_only_when_the_anchor_closes() {
-        let pasted = "we use catapult daily";
+        let pasted = "we use catalyst daily";
         let snapshots = vec![
-            "we use Kcatapult daily".to_string(),
-            "we use Katapult daily".to_string(),
+            "we use Kcatalyst daily".to_string(),
+            "we use Katalyst daily".to_string(),
         ];
         let mut sandbox = Sandbox::new(None).unwrap();
         let report = sandbox
@@ -1208,11 +1208,11 @@ mod tests {
             .unwrap();
         let capture = report.capture.as_ref().unwrap();
         assert_eq!(capture.outcome, "learned");
-        assert_eq!(capture.learned.as_deref(), Some("we use Katapult daily"));
+        assert_eq!(capture.learned.as_deref(), Some("we use Katalyst daily"));
         // Judged after 30 s of still text: final, but a name over a word
         // people say, so it is held until a repeat asks.
         assert_eq!(capture.close, "stable");
-        assert_eq!(pair(&report, "catapult").state, "held_ask");
+        assert_eq!(pair(&report, "catalyst").state, "held_ask");
 
         let report = sandbox
             .capture(pasted, &[], ReplayClose::NextDictation, Some("d2"), None)
@@ -1295,8 +1295,8 @@ mod tests {
         crate::dictionary_store::observe_edit(
             &real,
             &mut real_settings,
-            "we use Catapult",
-            "we use Katapult",
+            "we use Catalyst",
+            "we use Katalyst",
             "history",
             Some("en"),
             Close::Saved,
@@ -1320,8 +1320,8 @@ mod tests {
             .unwrap();
         sandbox
             .observe(
-                "we use Katapult",
-                "we use Catapult",
+                "we use Katalyst",
+                "we use Catalyst",
                 "history",
                 None,
                 None,
@@ -1360,8 +1360,8 @@ mod tests {
         let mut sandbox = Sandbox::new(Some(&settings)).unwrap();
         let report = sandbox
             .observe(
-                "we use Catapult",
-                "we use Katapult",
+                "we use Catalyst",
+                "we use Katalyst",
                 "history",
                 None,
                 None,

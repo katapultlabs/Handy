@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Học từ chỉnh sửa (macOS)",
-        "captureDescription": "Sau khi Handy dán văn bản, ứng dụng sẽ theo dõi nhanh phần văn bản lân cận. Các kết quả khớp rõ ràng với vốn từ bạn đã dạy Handy sẽ được tự động học kèm tùy chọn Hoàn tác; các cặp chưa chắc chắn sẽ chờ bạn phê duyệt. Chỉ các cặp sửa và một vài từ ngữ cảnh được lưu cục bộ."
+        "captureDescription": "Sau khi dán, Handy đọc nhanh phần văn bản quanh chỗ dán để xem bạn sửa gì. Một chỉnh sửa xuất hiện trong hai lần đọc chính tả sẽ được học, có Hoàn tác; các chỉnh sửa chưa chắc chắn sẽ hỏi trước. Chỉ lưu trên thiết bị này: các cặp sửa lỗi và số đếm theo ngày và theo ID ứng dụng. Không lưu văn bản đọc chính tả, và số đếm cũ bị xóa sau 90 ngày."
       },
       "chineseScript": {
         "title": "Chữ Hán giản thể/phồn thể",
@@ -777,10 +777,7 @@
         "saveEdit": "Học từ bản sửa",
         "cancelEdit": "Hủy",
         "nothingLearned": "Không có đề xuất mới từ chỉnh sửa này",
-        "added": "Đã đề xuất: {{wrong}} → {{right}}",
-        "undo": "Bỏ qua",
         "alreadyKnown": "Đã được xem xét hoặc đề xuất: {{wrong}} → {{right}}",
-        "autoAdded": "Đã học: {{wrong}} → {{right}}",
         "learnedFor": "Đã học cho {{language}}: {{pairs}}",
         "waiting": "Đang chờ bạn duyệt: {{pairs}}",
         "approved": "Giờ luôn được thay thế: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Phòng thử nghiệm sửa lỗi",
         "captureByApp": "Ghi nhận theo ứng dụng (30 ngày)",
         "captureByAppNone": "Chưa đếm lần dán nào",
-        "description": "Thử các chỉnh sửa trên một bản sao tách biệt của bộ học. Từ điển và cài đặt của bạn không bao giờ thay đổi.",
+        "description": "Thử chỉnh sửa trên một bản sao tách biệt của bộ học. Từ, thay thế và cài đặt của bạn không bao giờ thay đổi.",
         "handyWrote": "Handy đã viết",
         "youCorrected": "Bạn đã sửa thành",
         "source": "Nguồn",
@@ -1089,8 +1085,6 @@
           "heard": "Dạng nghe được",
           "decision": "Quyết định"
         },
-        "noticeLabel": "Thông báo",
-        "noNotice": "Không có thông báo",
         "wordAdded": "Đã thêm vào Từ tùy chỉnh: {{word}}",
         "seen": "Đã thấy {{count}} lần",
         "dictations": "Các lần đọc: {{list}}",

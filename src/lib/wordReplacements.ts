@@ -9,7 +9,7 @@ const EDGE_QUOTES =
 /**
  * Cleans what the user typed: no markup characters, no quotes around the
  * term, single spaces. Apostrophes and quotes inside a word stay
- * ("O'Neil", "Catapult's", "rock 'n' roll").
+ * ("O'Neil", "Catalyst's", "rock 'n' roll").
  */
 export const normalizeTerm = (term: string) =>
   term
@@ -67,7 +67,7 @@ export const hasReplacementFor = (
 
 /**
  * A learned correction becomes a Custom Word too when its target reads like
- * a name or a term: it has a capital letter ("Katapult", "GitHub") or a
+ * a name or a term: it has a capital letter ("Katalyst", "GitHub") or a
  * digit ("GPT-5"). "main" stays a plain rule.
  */
 export const looksLikeName = (word: string) => /[\p{Lu}\d]/u.test(word);

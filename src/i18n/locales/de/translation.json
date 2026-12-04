@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Aus Bearbeitungen lernen (macOS)",
-        "captureDescription": "Nachdem Handy Text eingefügt hat, beobachtet es kurz den Text in der Nähe. Eindeutige Treffer mit dem Wortschatz, den du Handy beigebracht hast, werden automatisch mit einer Rückgängig-Option gelernt; unsichere Paare warten auf deine Bestätigung. Nur Korrekturpaare und einige Kontextwörter werden lokal gespeichert."
+        "captureDescription": "Nach dem Einfügen liest Handy kurz den Text um die eingefügte Stelle, um zu sehen, was du korrigierst. Eine Korrektur, die in zwei Diktaten vorkommt, wird gelernt, mit Rückgängig; unsichere fragen zuerst. Nur auf diesem Gerät gespeichert: die Korrekturpaare und Zählungen pro Tag und pro App-ID. Diktierter Text wird nicht gespeichert, und alte Zählungen werden nach 90 Tagen gelöscht."
       },
       "chineseScript": {
         "title": "Chinesische Schrift",
@@ -777,10 +777,7 @@
         "saveEdit": "Aus Korrektur lernen",
         "cancelEdit": "Abbrechen",
         "nothingLearned": "Keine neuen Vorschläge aus dieser Bearbeitung",
-        "added": "Vorgeschlagen: {{wrong}} → {{right}}",
-        "undo": "Ignorieren",
         "alreadyKnown": "Bereits geprüft oder vorgeschlagen: {{wrong}} → {{right}}",
-        "autoAdded": "Gelernt: {{wrong}} → {{right}}",
         "learnedFor": "Für {{language}} gelernt: {{pairs}}",
         "waiting": "Wartet auf deine Freigabe: {{pairs}}",
         "approved": "Wird jetzt immer ersetzt: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Korrekturlabor",
         "captureByApp": "Erfassung nach App (30 Tage)",
         "captureByAppNone": "Noch keine Einfügungen gezählt",
-        "description": "Probiere Korrekturen an einer isolierten Kopie des Lernmoduls aus. Dein Wörterbuch und deine Einstellungen ändern sich nie.",
+        "description": "Probiere Korrekturen an einer abgeschotteten Kopie des Lernens aus. Deine Wörter, Ersetzungen und Einstellungen ändern sich nie.",
         "handyWrote": "Handy schrieb",
         "youCorrected": "Du hast korrigiert zu",
         "source": "Quelle",
@@ -1089,8 +1085,6 @@
           "heard": "Gehörte Form",
           "decision": "Entscheidung"
         },
-        "noticeLabel": "Hinweis",
-        "noNotice": "Kein Hinweis",
         "wordAdded": "Zu Benutzerdefinierte Wörter hinzugefügt: {{word}}",
         "seen": "{{count}}× gesehen",
         "dictations": "Diktate: {{list}}",

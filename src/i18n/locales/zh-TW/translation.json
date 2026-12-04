@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "從編輯內容學習（macOS）",
-        "captureDescription": "Handy 貼上文字後，會短暫留意附近的文字。與你教給 Handy 的詞彙明確相符的內容會自動學習，並提供「復原」選項；不確定的配對則會等候你的核准。只有修正配對和少量上下文詞彙會儲存在本機。"
+        "captureDescription": "貼上後，Handy 會短暫讀取貼上處周圍的文字，以了解你修改了什麼。在兩次聽寫中出現的修改會被學習，並可復原；不確定的修改會先詢問。僅儲存在本裝置上：修正詞對，以及按天和按 App ID 的計數。不儲存任何聽寫文字，舊計數會在 90 天後刪除。"
       },
       "chineseScript": {
         "title": "繁簡轉換",
@@ -777,10 +777,7 @@
         "saveEdit": "從修正內容學習",
         "cancelEdit": "取消",
         "nothingLearned": "這次編輯沒有產生新的建議",
-        "added": "建議：{{wrong}} → {{right}}",
-        "undo": "忽略",
         "alreadyKnown": "已檢視或建議：{{wrong}} → {{right}}",
-        "autoAdded": "已學習：{{wrong}} → {{right}}",
         "learnedFor": "已為{{language}}學習：{{pairs}}",
         "waiting": "等待你的確認：{{pairs}}",
         "approved": "現在一律替換：{{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "修正實驗室",
         "captureByApp": "依應用程式統計的擷取（30 天）",
         "captureByAppNone": "尚未統計任何貼上",
-        "description": "在學習器的沙盒副本上試驗修正。你的詞典和設定不會有任何改變。",
+        "description": "在學習功能的隔離副本上嘗試修正。你的詞語、取代和設定都不會改變。",
         "handyWrote": "Handy 寫成",
         "youCorrected": "你改成了",
         "source": "來源",
@@ -1089,8 +1085,6 @@
           "heard": "聽到的形式",
           "decision": "決定"
         },
-        "noticeLabel": "通知",
-        "noNotice": "無通知",
         "wordAdded": "已加入自訂詞彙：{{word}}",
         "seen": "已見 {{count}} 次",
         "dictations": "聽寫：{{list}}",

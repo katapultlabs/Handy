@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Aprender de las ediciones (macOS)",
-        "captureDescription": "Después de que Handy pega el texto, observa brevemente el texto cercano. Las coincidencias claras con el vocabulario que le enseñaste a Handy se aprenden automáticamente con la opción de deshacer; los pares inciertos esperan tu aprobación. Solo se guardan localmente los pares de corrección y unas pocas palabras de contexto."
+        "captureDescription": "Después de pegar, Handy lee brevemente el texto alrededor de lo pegado para ver qué corriges. Una corrección vista en dos dictados se aprende, con Deshacer; las dudosas preguntan primero. Solo se guarda en este dispositivo: los pares de corrección y conteos por día y por ID de app. No se guarda texto dictado, y los conteos antiguos se borran a los 90 días."
       },
       "chineseScript": {
         "title": "Escritura china",
@@ -777,10 +777,7 @@
         "saveEdit": "Aprender de la corrección",
         "cancelEdit": "Cancelar",
         "nothingLearned": "Esta edición no generó sugerencias nuevas",
-        "added": "Sugerencia: {{wrong}} → {{right}}",
-        "undo": "Ignorar",
         "alreadyKnown": "Ya se revisó o sugirió: {{wrong}} → {{right}}",
-        "autoAdded": "Aprendida: {{wrong}} → {{right}}",
         "learnedFor": "Aprendido para {{language}}: {{pairs}}",
         "waiting": "Esperando tu aprobación: {{pairs}}",
         "approved": "Ahora siempre se reemplaza: {{pairs}}",
@@ -1021,10 +1018,9 @@
         }
       },
       "correctionLab": {
-        "title": "Laboratorio de correcciones",
         "captureByApp": "Captura por app (30 días)",
         "captureByAppNone": "Aún no se ha contado ningún pegado",
-        "description": "Prueba correcciones en una copia aislada del aprendizaje. Tu diccionario y tus ajustes nunca cambian.",
+        "description": "Prueba correcciones en una copia aislada del aprendizaje. Tus palabras, reemplazos y ajustes nunca cambian.",
         "handyWrote": "Handy escribió",
         "youCorrected": "Lo corregiste a",
         "source": "Fuente",
@@ -1089,8 +1085,6 @@
           "heard": "Forma oída",
           "decision": "Decisión"
         },
-        "noticeLabel": "Aviso",
-        "noNotice": "Sin aviso",
         "wordAdded": "Añadida a Palabras personalizadas: {{word}}",
         "seen": "Visto {{count}}×",
         "dictations": "Dictados: {{list}}",

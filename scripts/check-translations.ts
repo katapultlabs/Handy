@@ -76,6 +76,21 @@ function hasKeyPath(obj: TranslationData, keyPath: string[]): boolean {
   return true;
 }
 
+// English plurals only need `_one` and `_other`. Other languages need more
+// forms (Russian `_few` and `_many`, Arabic `_zero` and `_two`, ...), so a
+// plural form is not an extra key when the reference has the key's `_other`.
+const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
+
+function isPluralFormOf(
+  reference: TranslationData,
+  keyPath: string[],
+): boolean {
+  const leaf = keyPath[keyPath.length - 1];
+  if (!PLURAL_SUFFIX.test(leaf)) return false;
+  const other = leaf.replace(PLURAL_SUFFIX, "_other");
+  return hasKeyPath(reference, [...keyPath.slice(0, -1), other]);
+}
+
 function loadTranslationFile(lang: string): TranslationData | null {
   const filePath = path.join(LOCALES_DIR, lang, "translation.json");
 
@@ -129,7 +144,9 @@ function validateTranslations(): void {
     // Find extra keys (keys in language but not in reference)
     const langKeyPaths = getAllKeyPaths(langData);
     const extra = langKeyPaths.filter(
-      (keyPath) => !hasKeyPath(referenceData, keyPath),
+      (keyPath) =>
+        !hasKeyPath(referenceData, keyPath) &&
+        !isPluralFormOf(referenceData, keyPath),
     );
 
     results[lang] = {

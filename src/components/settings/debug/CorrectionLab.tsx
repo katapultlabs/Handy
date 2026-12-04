@@ -15,7 +15,8 @@ import { Textarea } from "../../ui/Textarea";
 
 // Debug-mode Correction Lab: drives the learner's sandbox
 // (src-tauri/src/dictionary_bench.rs). It never calls a command that reads
-// or writes the real Dictionary or settings, apart from bench_reset's copy.
+// or writes the real learner store or settings, apart from bench_reset's
+// copy.
 
 type Source = "history" | "capture" | "fuzzy";
 type Close = "next_dictation" | "focus_change" | "idle";
@@ -33,8 +34,8 @@ const PRESETS: {
 }[] = [
   {
     id: "name",
-    original: "we shipped the catapult build today",
-    corrected: "we shipped the Katapult build today",
+    original: "we shipped the catalyst build today",
+    corrected: "we shipped the Katalyst build today",
     language: "en",
   },
   {
@@ -57,8 +58,8 @@ const PRESETS: {
   },
   {
     id: "casing",
-    original: "the meeting is in cerritos",
-    corrected: "the meeting is in Cerritos",
+    original: "the meeting is in laguna",
+    corrected: "the meeting is in Laguna",
     language: "en",
   },
   {
@@ -83,10 +84,10 @@ const PRESETS: {
 
 const STATE_TONE: Record<string, string> = {
   dropped: "bg-wash text-ink-3 border-line",
-  noted: "bg-plum-faint text-text border-line",
+  noted: "bg-plum/10 text-text border-line",
   held: "bg-wash text-ink-2 border-line",
   held_ask: "bg-wash text-ink-2 border-line",
-  offer: "bg-plum-faint text-text border-line-strong",
+  offer: "bg-plum/10 text-text border-line-strong",
   proposed: "bg-wash text-ink-2 border-line-strong",
   ask: "bg-warning-wash text-warning border-warning",
   active: "bg-moss-wash text-moss border-moss",
