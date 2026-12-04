@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Učit se z úprav (macOS)",
-        "captureDescription": "Poté, co Handy vloží text, krátce sleduje okolní text. Jasné shody se slovní zásobou, kterou jste Handy naučili, se automaticky uloží s možností vrácení; nejisté dvojice čekají na vaše schválení. Místně se ukládají pouze dvojice oprav a několik slov kontextu."
+        "captureDescription": "Po vložení Handy krátce čte text kolem vloženého místa, aby viděl, co opravujete. Oprava viděná ve dvou diktátech se naučí, s možností Zpět; nejisté se nejdřív zeptají. Ukládá se jen v tomto zařízení: páry oprav a počty za den a za ID aplikace. Diktovaný text se neukládá a staré počty se po 90 dnech mažou."
       },
       "chineseScript": {
         "title": "Čínské písmo",

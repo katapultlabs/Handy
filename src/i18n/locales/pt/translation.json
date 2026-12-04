@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Aprender com edições (macOS)",
-        "captureDescription": "Depois que o Handy cola o texto, ele observa brevemente o texto próximo. Correspondências claras com o vocabulário que você ensinou ao Handy são aprendidas automaticamente com a opção de desfazer; pares incertos aguardam sua aprovação. Somente os pares de correção e algumas palavras de contexto são salvos localmente."
+        "captureDescription": "Depois de colar, o Handy lê brevemente o texto ao redor do que foi colado para ver o que você corrige. Uma correção vista em dois ditados é aprendida, com Desfazer; as incertas perguntam antes. Guardado apenas neste dispositivo: os pares de correção e contagens por dia e por ID de app. Nenhum texto ditado é guardado, e contagens antigas são apagadas após 90 dias."
       },
       "chineseScript": {
         "title": "Escrita chinesa",

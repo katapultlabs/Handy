@@ -1397,7 +1397,9 @@ mod macos_impl {
                 }
                 if counter == "skip_no_element" {
                     let electron = snapshot.pid.is_some_and(is_electron);
-                    info!(
+                    // Debug only: the app id says which apps the person
+                    // uses, and this fires on every paste into such an app.
+                    debug!(
                         "capture: no focused AX element in {} (AX error {}{}); skipping this dictation",
                         app_id.unwrap_or("unknown app"),
                         snapshot.ax_error.unwrap_or(0),
@@ -1724,11 +1726,11 @@ mod macos_impl {
         // A global "secure input is on" check is too wide: loginwindow or a
         // chat app can hold secure input for hours and block every capture.
         if is_secure_text_field(element.0 as AXUIElementRef) {
-            info!("capture: focused element is a secure text field; skipping");
+            debug!("capture: focused element is a secure text field; skipping");
             return Err("skip_secure");
         }
         let Some(range) = selected_range(element.0 as AXUIElementRef) else {
-            info!("capture: focused element reports no selected-text range (app may not expose AX text); skipping");
+            debug!("capture: focused element reports no selected-text range (app may not expose AX text); skipping");
             return Err("skip_no_range");
         };
         if range.location < 0 {

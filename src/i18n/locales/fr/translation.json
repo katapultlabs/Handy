@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Apprendre des modifications (macOS)",
-        "captureDescription": "Après que Handy a collé le texte, il observe brièvement le texte à proximité. Les correspondances nettes avec le vocabulaire que vous avez appris à Handy sont mémorisées automatiquement avec une option d'annulation ; les paires incertaines attendent votre approbation. Seules les paires de correction et quelques mots de contexte sont enregistrés localement."
+        "captureDescription": "Après un collage, Handy lit brièvement le texte autour pour voir ce que vous corrigez. Une correction vue dans deux dictées est apprise, avec Annuler ; les corrections incertaines demandent d'abord. Stocké uniquement sur cet appareil : les paires de correction et des compteurs par jour et par identifiant d'app. Aucun texte dicté n'est stocké, et les anciens compteurs sont supprimés après 90 jours."
       },
       "chineseScript": {
         "title": "Écriture chinoise",

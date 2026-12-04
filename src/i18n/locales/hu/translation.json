@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Tanulás a szerkesztésekből (macOS)",
-        "captureDescription": "A beillesztés után a Handy rövid ideig figyeli a közeli szöveget. A Handynek tanított szókincshez egyértelműen illeszkedő párokat automatikusan megtanulja, visszavonási lehetőséggel; a bizonytalan párok a jóváhagyásodra várnak. Csak a javítási párok és néhány környezeti szó tárolódik, helyben."
+        "captureDescription": "Beillesztés után a Handy röviden elolvassa a beillesztés körüli szöveget, hogy lássa, mit javítasz. A két diktálásban látott javítást megtanulja, Visszavonással; a bizonytalanoknál előbb kérdez. Csak ezen az eszközön tárolva: a javításpárok és a napi, illetve alkalmazásazonosítónkénti számlálók. Diktált szöveget nem tárol, és a régi számlálókat 90 nap után törli."
       },
       "chineseScript": {
         "title": "Kínai írásmód",

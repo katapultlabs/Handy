@@ -1197,11 +1197,28 @@ impl AppSettings {
 
 /// Startup entry point. Same load-or-create/salvage/migrate behavior as
 /// `get_settings`; kept as a named alias for call-site clarity, plus a
-/// one-time debug dump of the loaded settings.
+/// one-time debug dump of the loaded settings (see [`settings_for_log`]).
 pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     let settings = get_settings(app);
-    debug!("Loaded settings: {:?}", settings);
+    debug!("Loaded settings: {}", settings_for_log(&settings));
     settings
+}
+
+/// The settings as the log may show them. The log file is shared in bug
+/// reports, so the person's words, rules, prompts, filler words and script
+/// path are replaced by their counts. API keys are redacted by `SecretMap`.
+fn settings_for_log(settings: &AppSettings) -> String {
+    let mut shown = settings.clone();
+    let words = std::mem::take(&mut shown.custom_words).len();
+    let rules = std::mem::take(&mut shown.word_replacements).len();
+    let prompts = std::mem::take(&mut shown.post_process_prompts).len();
+    let fillers = shown.custom_filler_words.take().map(|words| words.len());
+    let script = shown.external_script_path.take().is_some();
+    format!(
+        "{shown:?} (custom_words: {words}, word_replacements: {rules}, \
+         post_process_prompts: {prompts}, custom_filler_words: {fillers:?}, \
+         external_script_path set: {script})"
+    )
 }
 
 pub fn get_settings(app: &AppHandle) -> AppSettings {
@@ -1596,6 +1613,32 @@ pub fn get_recording_retention_period(app: &AppHandle) -> RecordingRetentionPeri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_log_line_holds_counts_not_words() {
+        let mut settings = get_default_settings();
+        settings.custom_words = vec!["Zorbix".into()];
+        settings.word_replacements = vec![WordReplacement {
+            from: "zor bix".into(),
+            to: "Zorbix".into(),
+            language: None,
+            match_case: false,
+        }];
+        settings.custom_filler_words = Some(vec!["umbrellaword".into()]);
+        settings.external_script_path = Some("/Users/someone/paste.sh".into());
+        settings.post_process_prompts[0].prompt = "secret prompt text".into();
+        let line = settings_for_log(&settings);
+        for private in [
+            "Zorbix",
+            "zor bix",
+            "umbrellaword",
+            "someone",
+            "secret prompt",
+        ] {
+            assert!(!line.contains(private), "{private} in {line}");
+        }
+        assert!(line.contains("custom_words: 1, word_replacements: 1"));
+    }
 
     #[test]
     fn stored_binding_returns_the_requested_binding() {

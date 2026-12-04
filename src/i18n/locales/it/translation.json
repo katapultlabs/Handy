@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Impara dalle modifiche (macOS)",
-        "captureDescription": "Dopo che Handy ha incollato il testo, osserva brevemente il testo nelle vicinanze. Le corrispondenze nette con il vocabolario che hai insegnato a Handy vengono apprese automaticamente con l'opzione Annulla; le coppie incerte attendono la tua approvazione. Solo le coppie di correzione e alcune parole di contesto vengono salvate localmente."
+        "captureDescription": "Dopo aver incollato, Handy legge brevemente il testo intorno all'incollato per vedere cosa correggi. Una correzione vista in due dettature viene appresa, con Annulla; quelle incerte chiedono prima. Salvato solo su questo dispositivo: le coppie di correzione e conteggi per giorno e per ID app. Nessun testo dettato viene salvato e i conteggi vecchi vengono eliminati dopo 90 giorni."
       },
       "chineseScript": {
         "title": "Scrittura cinese",

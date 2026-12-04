@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Học từ chỉnh sửa (macOS)",
-        "captureDescription": "Sau khi Handy dán văn bản, ứng dụng sẽ theo dõi nhanh phần văn bản lân cận. Các kết quả khớp rõ ràng với vốn từ bạn đã dạy Handy sẽ được tự động học kèm tùy chọn Hoàn tác; các cặp chưa chắc chắn sẽ chờ bạn phê duyệt. Chỉ các cặp sửa và một vài từ ngữ cảnh được lưu cục bộ."
+        "captureDescription": "Sau khi dán, Handy đọc nhanh phần văn bản quanh chỗ dán để xem bạn sửa gì. Một chỉnh sửa xuất hiện trong hai lần đọc chính tả sẽ được học, có Hoàn tác; các chỉnh sửa chưa chắc chắn sẽ hỏi trước. Chỉ lưu trên thiết bị này: các cặp sửa lỗi và số đếm theo ngày và theo ID ứng dụng. Không lưu văn bản đọc chính tả, và số đếm cũ bị xóa sau 90 ngày."
       },
       "chineseScript": {
         "title": "Chữ Hán giản thể/phồn thể",

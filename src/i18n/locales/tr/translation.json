@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Düzenlemelerden öğren (macOS)",
-        "captureDescription": "Handy metni yapıştırdıktan sonra çevredeki metni kısa süre izler. Handy'ye öğrettiğiniz sözcük dağarcığıyla belirgin eşleşmeler Geri Al seçeneğiyle otomatik olarak öğrenilir; belirsiz çiftler onayınızı bekler. Yalnızca düzeltme çiftleri ve birkaç bağlam sözcüğü yerel olarak kaydedilir."
+        "captureDescription": "Handy yapıştırdıktan sonra neyi düzelttiğinizi görmek için yapıştırılan yerin çevresindeki metni kısa süre okur. İki dikte içinde görülen bir düzeltme Geri Al seçeneğiyle öğrenilir; emin olunamayanlar önce sorar. Yalnızca bu cihazda saklanır: düzeltme çiftleri ile gün başına ve uygulama kimliği başına sayımlar. Dikte edilen metin saklanmaz ve eski sayımlar 90 gün sonra silinir."
       },
       "chineseScript": {
         "title": "Çince yazı",

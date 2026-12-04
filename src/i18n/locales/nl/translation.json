@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Leren van bewerkingen (macOS)",
-        "captureDescription": "Nadat Handy tekst heeft geplakt, bekijkt het kort de tekst in de buurt. Duidelijke overeenkomsten met woordenschat die je Handy hebt geleerd, worden automatisch aangeleerd met een optie om dit ongedaan te maken; onzekere paren wachten op je goedkeuring. Alleen correctieparen en enkele contextwoorden worden lokaal opgeslagen."
+        "captureDescription": "Na het plakken leest Handy kort de tekst rond het geplakte om te zien wat je verbetert. Een verbetering die in twee dictaten voorkomt wordt geleerd, met Ongedaan maken; onzekere vragen eerst. Alleen op dit apparaat opgeslagen: de correctieparen en tellingen per dag en per app-ID. Er wordt geen gedicteerde tekst opgeslagen, en oude tellingen worden na 90 dagen verwijderd."
       },
       "chineseScript": {
         "title": "Chinees schrift",

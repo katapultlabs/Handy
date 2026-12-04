@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Aprèn de les edicions (macOS)",
-        "captureDescription": "Després que Handy enganxi el text, observa breument el text proper. Les coincidències clares amb el vocabulari que has ensenyat a Handy s'aprenen automàticament amb l'opció de desfer; les parelles incertes esperen la teva aprovació. Només es desen localment les parelles de correcció i unes quantes paraules de context."
+        "captureDescription": "Després d'enganxar, Handy llegeix breument el text al voltant del que s'ha enganxat per veure què corregeixes. Una correcció vista en dos dictats s'aprèn, amb Desfés; les dubtoses pregunten primer. Només es desa en aquest dispositiu: els parells de correcció i recomptes per dia i per ID d'app. No es desa cap text dictat, i els recomptes antics s'esborren als 90 dies."
       },
       "chineseScript": {
         "title": "Escriptura xinesa",

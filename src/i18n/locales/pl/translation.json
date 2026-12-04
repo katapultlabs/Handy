@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Uczenie się ze zmian (macOS)",
-        "captureDescription": "Po wklejeniu tekstu Handy przez chwilę obserwuje tekst w pobliżu. Wyraźne dopasowania do słownictwa nauczonego Handy są zapamiętywane automatycznie z możliwością cofnięcia; niepewne pary czekają na Twoje zatwierdzenie. Lokalnie zapisywane są tylko pary poprawek i kilka słów kontekstu."
+        "captureDescription": "Po wklejeniu Handy przez chwilę czyta tekst wokół wklejenia, aby zobaczyć, co poprawiasz. Poprawka widziana w dwóch dyktowaniach zostaje zapamiętana, z opcją Cofnij; niepewne najpierw pytają. Zapisywane tylko na tym urządzeniu: pary poprawek oraz liczniki na dzień i na identyfikator aplikacji. Podyktowany tekst nie jest zapisywany, a stare liczniki są usuwane po 90 dniach."
       },
       "chineseScript": {
         "title": "Pismo chińskie",

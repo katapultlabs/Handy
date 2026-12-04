@@ -61,6 +61,14 @@ const MAX_WAITING: i64 = 3;
 const ASK_EXPIRES_SECS: i64 = 30 * 24 * 60 * 60;
 /// A held or offered pair not seen again this long is forgotten.
 const HOLD_EXPIRES_SECS: i64 = 60 * 24 * 60 * 60;
+/// Daily counts (`counters`, `usage_daily`) older than this are deleted.
+const DAILY_KEEP_SECS: i64 = 90 * 24 * 60 * 60;
+/// Expired or held pairs, and heard sound forms, not seen this long are
+/// deleted.
+const EVIDENCE_KEEP_SECS: i64 = 180 * 24 * 60 * 60;
+/// A rejected pair blocks relearning; it is deleted only when neither seen
+/// nor changed for this long.
+const REJECTED_KEEP_SECS: i64 = 365 * 24 * 60 * 60;
 
 /// One learned pair, as the frontend sees it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
@@ -771,6 +779,44 @@ pub(crate) fn expire_waiting(conn: &Connection, now: i64) -> Result<(usize, usiz
         params![HELD, HELD_ASK, OFFERED, now - HOLD_EXPIRES_SECS],
     )?;
     Ok((expired, forgotten))
+}
+
+/// Rows deleted by [`prune_old`], per table.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Pruned {
+    pub counters: usize,
+    pub usage_daily: usize,
+    pub learning: usize,
+    pub sound_forms: usize,
+}
+
+/// Deletes what the learner no longer needs, so `dictionary.db` keeps only
+/// recent local data: daily counts older than 90 days, expired or held
+/// pairs not seen for 180 days, rejected pairs neither seen nor changed for
+/// 365 days, and heard sound forms not seen for 180 days. Active pairs,
+/// taught forms, and rejected forms (they block a match) stay. One
+/// immediate transaction; never changes `user_version`.
+pub(crate) fn prune_old(conn: &mut Connection, now: i64) -> Result<Pruned> {
+    let tx = begin_write(conn)?;
+    let oldest_day = local_day(now - DAILY_KEEP_SECS);
+    let pruned = Pruned {
+        counters: tx.execute("DELETE FROM counters WHERE day < ?1", [&oldest_day])?,
+        usage_daily: tx.execute("DELETE FROM usage_daily WHERE day < ?1", [&oldest_day])?,
+        learning: tx.execute(
+            "DELETE FROM learning WHERE state IN (?1, ?2, ?3, ?4) AND last_seen < ?5",
+            params![EXPIRED, HELD, HELD_ASK, OFFERED, now - EVIDENCE_KEEP_SECS],
+        )? + tx.execute(
+            "DELETE FROM learning WHERE state = 'rejected'
+             AND last_seen < ?1 AND updated_at < ?1",
+            [now - REJECTED_KEEP_SECS],
+        )?,
+        sound_forms: tx.execute(
+            "DELETE FROM sound_forms WHERE polarity = 'heard' AND last_seen < ?1",
+            [now - EVIDENCE_KEEP_SECS],
+        )?,
+    };
+    tx.commit()?;
+    Ok(pruned)
 }
 
 /// What a sighting does to a pair that is neither active nor answered.
@@ -2132,7 +2178,7 @@ impl DictionaryManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         let app_data_dir = crate::portable::app_data_dir(app_handle)?;
         let db_path = app_data_dir.join(crate::dictionary_db::FILE_NAME);
-        let conn = crate::dictionary_db::open(&db_path)?;
+        let mut conn = crate::dictionary_db::open(&db_path)?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
         let created = crate::dictionary_db::ensure_learning_tables(&conn)?;
         // The paste path reads settings; copy the old active rows there once.
@@ -2159,6 +2205,11 @@ impl DictionaryManager {
                 info!("dictionary: {expired} questions expired, {forgotten} held pairs forgotten")
             }
             Err(err) => warn!("dictionary: could not expire waiting pairs: {err}"),
+        }
+        match prune_old(&mut conn, now()) {
+            Ok(pruned) if pruned == Pruned::default() => {}
+            Ok(pruned) => info!("dictionary: deleted old rows: {pruned:?}"),
+            Err(err) => warn!("dictionary: could not delete old rows: {err}"),
         }
         let manager = Self {
             app_handle: app_handle.clone(),
@@ -3215,6 +3266,75 @@ mod tests {
         )
         .unwrap();
         assert_eq!(kinds(&out), vec![Ask]);
+    }
+
+    #[test]
+    fn old_counts_and_stale_evidence_are_pruned_but_blocks_stay() {
+        let mut conn = fresh();
+        let day = 24 * 60 * 60;
+        let now = 1_000 * day;
+        let insert_pair = |from: &str, state: &str, seen: i64| {
+            conn.execute(
+                "INSERT INTO learning (from_text, to_text, from_key, to_key, state, source,
+                     first_seen, last_seen, updated_at)
+                 VALUES (?1, 'Zorbix', ?2, 'zorbix', ?3, 'capture', ?4, ?4, ?4)",
+                params![from, key(from), state, seen],
+            )
+            .unwrap();
+        };
+        insert_pair("zor a", EXPIRED, now - 181 * day);
+        insert_pair("zor b", HELD_ASK, now - 181 * day);
+        insert_pair("zor c", EXPIRED, now - 179 * day);
+        insert_pair("zor d", "rejected", now - 200 * day);
+        insert_pair("zor e", "rejected", now - 366 * day);
+        insert_pair("zor f", "active", now - 900 * day);
+        for (form, polarity, seen) in [
+            ("zor g", "heard", now - 181 * day),
+            ("zor h", "heard", now - 10 * day),
+            ("zor i", "taught", now - 900 * day),
+            ("zor j", "rejected", now - 900 * day),
+        ] {
+            conn.execute(
+                "INSERT INTO sound_forms (term_key, form_key, form, polarity, first_seen, last_seen)
+                 VALUES ('zorbix', ?1, ?1, ?2, ?3, ?3)",
+                params![form, polarity, seen],
+            )
+            .unwrap();
+        }
+        count(&conn, now - 91 * day, "ask_shown", 1).unwrap();
+        count(&conn, now - 2 * day, "ask_shown", 1).unwrap();
+        add_corrections(&conn, now - 91 * day, 1).unwrap();
+        add_corrections(&conn, now - 2 * day, 1).unwrap();
+
+        let pruned = prune_old(&mut conn, now).unwrap();
+        assert_eq!(
+            pruned,
+            Pruned {
+                counters: 1,
+                usage_daily: 1,
+                learning: 3,
+                sound_forms: 1
+            }
+        );
+        let left = |sql: &str| -> Vec<String> {
+            let mut stmt = conn.prepare(sql).unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        assert_eq!(
+            left("SELECT from_text FROM learning ORDER BY from_text"),
+            ["zor c", "zor d", "zor f"]
+        );
+        assert_eq!(
+            left("SELECT form FROM sound_forms ORDER BY form"),
+            ["zor h", "zor i", "zor j"]
+        );
+        assert_eq!(left("SELECT day FROM counters").len(), 1);
+        assert_eq!(left("SELECT day FROM usage_daily").len(), 1);
+        // Nothing left to prune the second time.
+        assert_eq!(prune_old(&mut conn, now).unwrap(), Pruned::default());
     }
 
     #[test]

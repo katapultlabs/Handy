@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Aus Bearbeitungen lernen (macOS)",
-        "captureDescription": "Nachdem Handy Text eingefügt hat, beobachtet es kurz den Text in der Nähe. Eindeutige Treffer mit dem Wortschatz, den du Handy beigebracht hast, werden automatisch mit einer Rückgängig-Option gelernt; unsichere Paare warten auf deine Bestätigung. Nur Korrekturpaare und einige Kontextwörter werden lokal gespeichert."
+        "captureDescription": "Nach dem Einfügen liest Handy kurz den Text um die eingefügte Stelle, um zu sehen, was du korrigierst. Eine Korrektur, die in zwei Diktaten vorkommt, wird gelernt, mit Rückgängig; unsichere fragen zuerst. Nur auf diesem Gerät gespeichert: die Korrekturpaare und Zählungen pro Tag und pro App-ID. Diktierter Text wird nicht gespeichert, und alte Zählungen werden nach 90 Tagen gelöscht."
       },
       "chineseScript": {
         "title": "Chinesische Schrift",

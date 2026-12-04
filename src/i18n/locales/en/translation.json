@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Learn from edits (macOS)",
-        "captureDescription": "After Handy pastes, it briefly watches nearby text. Clear matches to vocabulary you taught Handy are learned automatically with Undo; uncertain pairs wait for your approval. Only correction pairs and a few context words are stored locally."
+        "captureDescription": "After Handy pastes, it briefly reads the text around the paste to see what you fix. A fix seen in two dictations is learned, with Undo; unsure fixes ask first. Stored only on this device: the correction pairs and counts per day and per app ID. No dictated text is stored, and old counts are deleted after 90 days."
       },
       "chineseScript": {
         "title": "Chinese Script",

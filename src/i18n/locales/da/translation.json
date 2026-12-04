@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Lær af ændringer (macOS)",
-        "captureDescription": "Når Handy har indsat tekst, holder appen kort øje med tekst i nærheden. Tydelige match til ordforråd, du har lært Handy, læres automatisk med mulighed for at fortryde; usikre par venter på din godkendelse. Kun rettelsespar og nogle få kontekstord gemmes lokalt."
+        "captureDescription": "Efter indsættelse læser Handy kort teksten omkring det indsatte for at se, hvad du retter. En rettelse set i to dikteringer bliver lært, med Fortryd; usikre spørger først. Gemmes kun på denne enhed: rettelsesparrene og optællinger pr. dag og pr. app-id. Ingen dikteret tekst gemmes, og gamle optællinger slettes efter 90 dage."
       },
       "chineseScript": {
         "title": "Kinesisk skrift",

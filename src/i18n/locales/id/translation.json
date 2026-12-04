@@ -672,7 +672,7 @@
       },
       "dictionary": {
         "captureLabel": "Pelajari dari suntingan (macOS)",
-        "captureDescription": "Setelah Handy menempel, Handy mengamati teks di sekitarnya sebentar. Kecocokan jelas dengan kosakata yang Anda ajarkan dipelajari otomatis dengan Urungkan; pasangan yang belum pasti menunggu persetujuan Anda. Hanya pasangan koreksi dan beberapa kata konteks yang disimpan secara lokal."
+        "captureDescription": "Setelah menempel, Handy sebentar membaca teks di sekitar tempelan untuk melihat apa yang Anda perbaiki. Perbaikan yang terlihat di dua dikte dipelajari, dengan Urungkan; perbaikan yang tidak pasti bertanya dulu. Hanya disimpan di perangkat ini: pasangan koreksi dan hitungan per hari serta per ID aplikasi. Tidak ada teks dikte yang disimpan, dan hitungan lama dihapus setelah 90 hari."
       },
       "chineseScript": {
         "title": "Aksara Tionghoa",
