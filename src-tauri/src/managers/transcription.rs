@@ -1817,6 +1817,22 @@ pub(crate) fn fuzzy_proposal(text: &str, settings: &AppSettings) -> Option<(Stri
     (proposal != original).then_some((original, proposal))
 }
 
+/// The exact tier over an LLM's reply, which can undo a correction
+/// ("Katapult" back to "Catapult"). Notes what it applied. Fails open: a
+/// panic keeps the reply as the LLM wrote it.
+pub(crate) fn correct_post_processed(
+    reply: String,
+    settings: &AppSettings,
+    language: Option<&str>,
+) -> String {
+    fail_open_text_transform(reply, |reply| {
+        let (out, applied, fixes) =
+            word_corrections(settings).apply_and_report_fixes(&reply, language);
+        crate::dictionary_store::note_applied(applied, fixes);
+        out
+    })
+}
+
 /// The exact tier, filler removal, and normalization of `heard`, as
 /// `post_process_transcription_text` runs them, and where each change of the
 /// exact tier landed in the result. It skips Chinese script conversion and
@@ -2031,7 +2047,7 @@ where
         Ok(processed) => processed,
         Err(payload) => {
             error!(
-                "Optional transcription text post-processing panicked: {}; using the raw transcription",
+                "Optional transcription text post-processing panicked: {}; using the text as it was before it",
                 panic_payload_message(payload.as_ref())
             );
             fallback
@@ -2303,6 +2319,28 @@ mod tests {
         });
 
         assert_eq!(result, raw);
+    }
+
+    #[test]
+    fn the_exact_tier_runs_again_on_an_llm_reply() {
+        let settings = AppSettings {
+            custom_words: vec!["WorkOS".to_string()],
+            word_replacements: vec![crate::settings::WordReplacement {
+                from: "catapult".to_string(),
+                to: "Katapult".to_string(),
+                language: None,
+                match_case: false,
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            correct_post_processed(
+                "The catapult team moved to work os.".to_string(),
+                &settings,
+                None
+            ),
+            "The Katapult team moved to WorkOS."
+        );
     }
 
     #[test]

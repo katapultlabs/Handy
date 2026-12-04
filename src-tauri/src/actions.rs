@@ -495,10 +495,11 @@ pub(crate) async fn process_transcription_output(
             PostProcessOutcome::Done(processed_text) => {
                 // The LLM can undo a correction ("Katapult" back to
                 // "Catapult"), so the exact tier runs again on its reply.
-                let (processed_text, applied, fixes) =
-                    crate::managers::transcription::word_corrections(&settings)
-                        .apply_and_report_fixes(&processed_text, language);
-                crate::dictionary_store::note_applied(applied, fixes);
+                let processed_text = crate::managers::transcription::correct_post_processed(
+                    processed_text,
+                    &settings,
+                    language,
+                );
                 post_processed_text = Some(processed_text.clone());
                 final_text = processed_text;
 
