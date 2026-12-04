@@ -3,11 +3,20 @@ import type { WordReplacement } from "@/bindings";
 /** Longest word, form, or replacement the settings accept. */
 export const MAX_TERM_LENGTH = 50;
 
-/** Cleans what the user typed: no markup characters, single spaces. */
+const EDGE_QUOTES =
+  /^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g;
+
+/**
+ * Cleans what the user typed: no markup characters, no quotes around the
+ * term, single spaces. Apostrophes and quotes inside a word stay
+ * ("O'Neil", "Catapult's", "rock 'n' roll").
+ */
 export const normalizeTerm = (term: string) =>
   term
-    .replace(/[<>"']/g, "")
+    .replace(/[<>]/g, "")
     .replace(/\s+/g, " ")
+    .trim()
+    .replace(EDGE_QUOTES, "")
     .trim();
 
 /** Words and replacements compare without case, as the matcher does. */
