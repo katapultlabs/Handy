@@ -1853,7 +1853,7 @@ pub(crate) fn trace_text(
             }
             None => crate::dictionary_sound::matcher_for(settings),
         };
-        let (out, spans, _) = matcher.apply(heard);
+        let (out, spans, _) = matcher.apply_in(heard, language);
         let changes: Vec<_> = spans
             .into_iter()
             .map(crate::playground::ByteChange::from_span)
@@ -1982,11 +1982,12 @@ pub(super) fn post_process_transcription_text_for(
             raw
         };
         // Fork: the sound tier, between the model and the exact tier. It
-        // writes a Custom Word only over a span no spoken language says
+        // writes a Custom Word the person taught it, only over a span no
+        // spoken language says, read in the dictation's language when known
         // (`dictionary_sound`), so the exact tier still has the last word.
         let corrected = if crate::dictionary_sound::enabled(settings) {
-            let (out, spans, hits) =
-                crate::dictionary_sound::matcher_for(settings).apply(&corrected);
+            let (out, spans, hits) = crate::dictionary_sound::matcher_for(settings)
+                .apply_in(&corrected, output_language.language());
             if !hits.is_empty() {
                 debug!("Sound tier wrote {} word(s)", hits.len());
             }
@@ -2915,12 +2916,21 @@ mod tests {
             selected_language: "es".to_string(),
             spoken_languages: vec!["en".to_string(), "es".to_string()],
             custom_words: vec!["Yoifer".to_string(), "Katapult".to_string()],
-            word_replacements: vec![crate::settings::WordReplacement {
-                from: "catapult".to_string(),
-                to: "Katapult".to_string(),
-                language: None,
-                match_case: false,
-            }],
+            word_replacements: vec![
+                crate::settings::WordReplacement {
+                    from: "catapult".to_string(),
+                    to: "Katapult".to_string(),
+                    language: None,
+                    match_case: false,
+                },
+                // One fix taught the sound tier the word.
+                crate::settings::WordReplacement {
+                    from: "JFER".to_string(),
+                    to: "Yoifer".to_string(),
+                    language: None,
+                    match_case: false,
+                },
+            ],
             experimental_enabled: true,
             ..Default::default()
         };

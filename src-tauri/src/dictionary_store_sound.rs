@@ -3,7 +3,7 @@
 //! Part of `dictionary_store`; tables in `dictionary_db`.
 
 use super::{contains_term, count, dictation_id, has_rule, Close, LearnedPair, ToClass};
-use crate::dictionary_sound::{self as sound_tier, FormClass, SoundMatcher, SoundState};
+use crate::dictionary_sound::{self as sound_tier, SoundForm, SoundMatcher, SoundState};
 use crate::settings::AppSettings;
 use anyhow::Result;
 use log::info;
@@ -29,30 +29,61 @@ pub(crate) fn load_sound_state(conn: &Connection) -> Result<SoundState> {
         state.terms.entry(term).or_default().threshold = Some(threshold as f32);
     }
     let mut stmt = conn.prepare(
-        "SELECT term_key, form, polarity, class FROM sound_forms ORDER BY first_seen, form_key",
+        "SELECT term_key, form, polarity FROM sound_forms ORDER BY first_seen, form_key",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, String>(2)?,
-            row.get::<_, String>(3)?,
         ))
     })?;
     for row in rows {
-        let (term, form, polarity, class) = row?;
+        let (term, form, polarity) = row?;
         let entry = state.terms.entry(term).or_default();
-        if polarity == "rejected" {
-            entry.rejected.push(form);
-        } else {
-            entry.forms.push((form, FormClass::parse(&class)));
+        match polarity.as_str() {
+            REJECTED => entry.rejected.push(form),
+            TAUGHT => entry.forms.push(SoundForm::taught(&form)),
+            _ => entry.forms.push(SoundForm::seen(&form)),
         }
     }
     Ok(state)
 }
 
-/// Records `heard` as a form of `term` seen in `dictation`. A surface the
-/// person rejected for this term stays rejected.
+/// `sound_forms.polarity` of a form only seen: no evidence.
+const HEARD: &str = "heard";
+/// `sound_forms.polarity` of the person's own fix: evidence that lets the
+/// sound tier write the term ([`SoundForm::evidence`]).
+const TAUGHT: &str = "taught";
+/// `sound_forms.polarity` of a surface the person put back: it never
+/// matches again, and is no evidence.
+const REJECTED: &str = "rejected";
+
+/// Records `heard` as a form of `term` taught in `dictation`: the person's
+/// explicit fix, or the pair of a rule that reached active. From now on
+/// the sound tier may write `term` (see [`SoundForm::evidence`]). A
+/// rejected surface stays rejected.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) fn teach_form(
+    conn: &Connection,
+    term: &str,
+    heard: &str,
+    spoken: &[String],
+    dictation: &str,
+    now: i64,
+) -> Result<()> {
+    note_form(conn, term, heard, spoken, dictation, now)?;
+    conn.execute(
+        "UPDATE sound_forms SET polarity = ?3
+         WHERE term_key = ?1 AND form_key = ?2 AND polarity = ?4",
+        params![sound_key(term), sound_key(heard), TAUGHT, HEARD],
+    )?;
+    Ok(())
+}
+
+/// Records `heard` as a form of `term` seen in `dictation`. A seen form is
+/// no evidence: the tier does not write the term for it. A taught or
+/// rejected surface keeps its polarity.
 pub(super) fn note_form(
     conn: &Connection,
     term: &str,
@@ -74,7 +105,7 @@ pub(super) fn note_form(
         )
         .optional()?;
     match existing {
-        Some((polarity, _)) if polarity == "rejected" => {}
+        Some((polarity, _)) if polarity == REJECTED => {}
         Some((_, dictations)) => {
             let mut ids: Vec<String> = serde_json::from_str(&dictations).unwrap_or_default();
             if !ids.iter().any(|id| id == dictation) {
@@ -109,8 +140,10 @@ pub(super) fn note_form(
     Ok(())
 }
 
-/// Marks `surface` as never to be written as `term` again.
-fn reject_form(conn: &Connection, term: &str, surface: &str, now: i64) -> Result<()> {
+/// Marks `surface` as never to be written as `term` again: it never
+/// matches, whatever its score, and is no evidence. Undo of a learned
+/// rule and its demotion should call this for the rule's `from`.
+pub(super) fn reject_form(conn: &Connection, term: &str, surface: &str, now: i64) -> Result<()> {
     conn.execute(
         "INSERT INTO sound_forms (term_key, form_key, form, polarity, class, seen_count,
              dictations, first_seen, last_seen)
@@ -125,7 +158,7 @@ fn reject_form(conn: &Connection, term: &str, surface: &str, now: i64) -> Result
 /// How many of the person's dictations showed any heard form of `term`.
 pub(crate) fn term_dictations(conn: &Connection, term: &str) -> Result<usize> {
     let mut stmt = conn
-        .prepare("SELECT dictations FROM sound_forms WHERE term_key = ?1 AND polarity = 'heard'")?;
+        .prepare("SELECT dictations FROM sound_forms WHERE term_key = ?1 AND polarity IN ('heard', 'taught')")?;
     let rows = stmt.query_map(params![sound_key(term)], |row| row.get::<_, String>(0))?;
     let mut ids: HashSet<String> = HashSet::new();
     for row in rows {
@@ -273,7 +306,7 @@ impl SoundFeedback {
     /// Updates each term's threshold: a revert raises it by
     /// [`sound_tier::UNDO_STEP`] and rejects the surface for good; a fix of
     /// a span the tier could take but scored below the threshold lowers it
-    /// to that score (at least [`sound_tier::MISS_STEP`]), never under
+    /// by [`sound_tier::MISS_STEP`], never under
     /// [`sound_tier::FLOOR`]; a change the person kept on a final read
     /// nudges it down by [`sound_tier::ACCEPT_STEP`], never under
     /// [`sound_tier::ACCEPT_FLOOR`].
@@ -303,7 +336,9 @@ impl SoundFeedback {
                 continue;
             };
             if score < threshold && score >= sound_tier::FLOOR {
-                let lowered = (threshold - sound_tier::MISS_STEP).min(score);
+                // One step per miss, never straight to the score: a single
+                // fix must not open the term to everything that scores so.
+                let lowered = threshold - sound_tier::MISS_STEP;
                 set_sound_threshold(conn, &pair.to, lowered, Counter::Missed, now)?;
                 count(conn, now, "sound_missed", 1)?;
             }
@@ -329,5 +364,48 @@ impl SoundFeedback {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::get_default_settings;
+
+    #[test]
+    fn a_taught_form_is_evidence_and_a_rejected_one_is_not() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::dictionary_db::ensure_learning_tables(&conn).unwrap();
+        let mut s = get_default_settings();
+        s.experimental_enabled = true;
+        s.spoken_languages = vec!["en".into(), "es".into()];
+        s.custom_words = vec!["Yoifer".into()];
+        let spoken = s.spoken_languages.clone();
+        let fix = |conn: &Connection, text: &str| {
+            SoundMatcher::new(&s, &load_sound_state(conn).unwrap())
+                .apply(text)
+                .0
+        };
+        // Seen only: no evidence.
+        note_form(&conn, "Yoifer", "JFE", &spoken, "d0", 900).unwrap();
+        assert_eq!(fix(&conn, "Y JFR está."), "Y JFR está.");
+        // Taught: evidence.
+        teach_form(&conn, "Yoifer", "JFE", &spoken, "d1", 1_000).unwrap();
+        let state = load_sound_state(&conn).unwrap();
+        assert_eq!(
+            state.term("Yoifer").unwrap().forms,
+            vec![SoundForm::taught("JFE")]
+        );
+        assert_eq!(term_dictations(&conn, "Yoifer").unwrap(), 2);
+        assert_eq!(fix(&conn, "Y JFR está."), "Y Yoifer está.");
+        // Seen again: still taught.
+        note_form(&conn, "Yoifer", "JFE", &spoken, "d2", 1_100).unwrap();
+        assert_eq!(fix(&conn, "Y JFR está."), "Y Yoifer está.");
+        // Rejected: no evidence, and teaching it again leaves it rejected.
+        reject_form(&conn, "Yoifer", "JFE", 2_000).unwrap();
+        teach_form(&conn, "Yoifer", "JFE", &spoken, "d3", 3_000).unwrap();
+        let state = load_sound_state(&conn).unwrap();
+        assert!(state.term("Yoifer").unwrap().forms.is_empty());
+        assert_eq!(fix(&conn, "Y JFR está."), "Y JFR está.");
     }
 }

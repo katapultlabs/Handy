@@ -1,6 +1,7 @@
 //! The sound tier of word correction: spans of the model's text that sound
 //! like one of the person's Custom Words, and are not an ordinary word in
-//! any spoken language, are written as that word.
+//! any spoken language, are written as that word, once the person has
+//! taught the tier that word.
 //!
 //! The model writes a word it has never heard in many ways: one name came
 //! back as "JFE", "JFR", and "JFER" in three dictations. An exact rule fixes
@@ -20,22 +21,39 @@
 //! - **Score.** The best normalized edit similarity between a span's keys
 //!   and a term's keys. The first sound must agree.
 //!
-//! Safety comes before recall (a wrong change costs more than a miss). A
-//! span may change only when none of its words is a stop word, a Custom
-//! Word, or a rule's side, and when each word is a letter clump, a token no
-//! language can say ("jfer"), or a form the person taught for that term. A
-//! capitalized, pronounceable word mid-sentence ("Jeifer") may change only
-//! for a term the model has already written as a non-word, and only on a
-//! stricter score; a real name that sounds alike ("Thomas" for "Tomás") is
-//! therefore left alone unless the person taught the term a non-word form.
+//! Safety comes before recall (a wrong change costs more than a miss):
+//!
+//! - **Evidence.** The tier writes a term only after the person fixed a
+//!   heard form to it: the `from` of a rule to the term, or a form the
+//!   store marks as taught ([`SoundForm::evidence`]). A Custom Word with no
+//!   evidence is never written by sound.
+//! - **Spans.** A span may change only when none of its words is a stop
+//!   word, a Custom Word (or its plural), or a rule's side, and when each
+//!   word is a letter clump ("JFE", never a sayable acronym like "REST"), a
+//!   token no language can say ("jfer"; digraphs count as one sound, so
+//!   "months" is sayable), or the whole span is a form the person taught.
+//!   Abbreviations ("Dr", "Sra") and plural acronyms ("PRs") are words. A
+//!   span has as many words as the term, so no neighbour is deleted and no
+//!   word is added.
+//! - **Spelled letters.** A clump's letter-name reading ("jay ef ee") is
+//!   compared only with a term the person taught from letters that spell
+//!   like it.
+//! - **Language.** When the dictation's language is known, spans and terms
+//!   are read in that language only.
+//! - **Names.** A capitalized, pronounceable word mid-sentence ("Jeifer")
+//!   may change only for a term the model has written as a non-word, on a
+//!   stricter score, when it also sounds like that non-word and keeps the
+//!   term's vowels: "Sarah", "Sierra", and "Syria" stay for "Sara".
+//!
 //! [`is_known_word`] is the hook for a lexicon (a later phase); it knows
 //! nothing yet, and a short built-in list covers common acronyms.
 //!
 //! Each term has its own threshold, kept in `dictionary.db` (see
 //! `dictionary_store`): it starts at [`START_THRESHOLD`], rises when the
-//! person reverts a change (and that surface never matches again), falls
-//! toward [`FLOOR`] when the person fixes a span the tier scored just below
-//! it, and drifts down a little with each change the person kept.
+//! person reverts a change (and that surface never matches again, whatever
+//! its score), falls by [`MISS_STEP`] toward [`FLOOR`] when the person
+//! fixes a span the tier scored just below it, and drifts down a little
+//! with each change the person kept.
 //!
 //! Alphabet: `V` a vowel run, `P` p, `B` b and v, `T` t, d, th, `K` k, hard
 //! c, q, `G` hard g, `S` s, z, soft c, `F` f, ph, `H` h (English) and j, soft
@@ -56,11 +74,12 @@ use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 pub const START_THRESHOLD: f32 = 0.80;
 /// The lowest a missed correction can bring a threshold.
 pub const FLOOR: f32 = 0.72;
-/// The highest reverts can push a threshold.
-pub const CEILING: f32 = 0.97;
+/// The highest reverts can push a threshold. A term at the ceiling stops
+/// matching by sound; only its exact taught forms still change.
+pub const CEILING: f32 = 1.0;
 /// How much one revert raises a threshold.
 pub const UNDO_STEP: f32 = 0.05;
-/// How much one missed correction lowers a threshold, at least.
+/// How much one missed correction lowers a threshold.
 pub const MISS_STEP: f32 = 0.02;
 /// How much one kept change lowers a threshold.
 pub const ACCEPT_STEP: f32 = 0.005;
@@ -506,7 +525,8 @@ const ONSETS: &[&str] = &[
 /// What a single token of the model's text is, for the tier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenKind {
-    /// 2 to 5 letters with at least two capitals: "JFE", "JFr".
+    /// 2 to 5 letters with at least two capitals that no language can say:
+    /// "JFE", "JFr", "TMS".
     Clump,
     /// No spoken language can say it ("jfer", "xqz"), or the lexicon says
     /// it is no word.
@@ -518,18 +538,48 @@ pub enum TokenKind {
     Plain,
 }
 
-fn is_clump(token: &str) -> bool {
+/// 2 to 5 letters with at least two capitals: the shape of a letter clump.
+fn clump_shaped(token: &str) -> bool {
     let letters = token.chars().count();
     let capitals = token.chars().filter(|c| c.is_uppercase()).count();
-    let titlecase = token.chars().next().is_some_and(char::is_uppercase) && capitals == 1;
-    (2..=5).contains(&letters)
-        && token.chars().all(char::is_alphabetic)
-        && capitals >= 2
-        && !titlecase
+    (2..=5).contains(&letters) && token.chars().all(char::is_alphabetic) && capitals >= 2
+}
+
+/// A letter clump: clump-shaped, and no language can say it ("JFE", "JFr",
+/// "TMS"). A clump people can say ("REST", "SEO", "IDE", "NASA") is an
+/// acronym: a word.
+fn is_clump(token: &str) -> bool {
+    clump_shaped(token) && unpronounceable(token)
+}
+
+/// `w` with each consonant digraph or trigraph that spells one sound
+/// (th, sh, ch, ck, gh, ght, ng, ph, qu, wh, ll, rr) as one consonant
+/// (`#`), so a consonant run counts sounds, not letters: "months",
+/// "lights", "birthday" stay sayable.
+fn collapse_digraphs(w: &[u8]) -> Vec<u8> {
+    const GROUPS: &[&[u8]] = &[
+        b"ght", b"th", b"sh", b"ch", b"ck", b"gh", b"ng", b"ph", b"qu", b"wh", b"ll", b"rr",
+    ];
+    let mut out = Vec::with_capacity(w.len());
+    let mut i = 0;
+    'outer: while i < w.len() {
+        for group in GROUPS {
+            if w[i..].starts_with(group) {
+                out.push(b'#');
+                i += group.len();
+                continue 'outer;
+            }
+        }
+        out.push(w[i]);
+        i += 1;
+    }
+    out
 }
 
 /// True when no English or Spanish word could be spelled this way: no
-/// vowel, four consonants in a row, or a start no word has ("jf", "tx").
+/// vowel, a start no word has ("jf", "tx"), four consonant sounds at the
+/// start, or five anywhere. A digraph counts once ([`collapse_digraphs`]),
+/// so "strength", "instrucciones", and "twelfths" are sayable.
 fn unpronounceable(token: &str) -> bool {
     let w = ascii_letters(token);
     if w.len() < 2 {
@@ -539,18 +589,58 @@ fn unpronounceable(token: &str) -> bool {
     if !w.iter().any(|&c| vowelish(c)) {
         return true;
     }
-    let mut run = 0;
-    for &c in &w {
-        run = if vowelish(c) { 0 } else { run + 1 };
-        if run >= 4 {
+    if !vowelish(w[0]) && !vowelish(w[1]) {
+        let onset = std::str::from_utf8(&w[..2]).unwrap_or_default();
+        if !ONSETS.contains(&onset) {
             return true;
         }
     }
-    if !vowelish(w[0]) && !vowelish(w[1]) {
-        let onset = std::str::from_utf8(&w[..2]).unwrap_or_default();
-        return !ONSETS.contains(&onset);
+    let mut run = 0;
+    let mut leading = true;
+    for c in collapse_digraphs(&w) {
+        if vowelish(c) {
+            run = 0;
+            leading = false;
+            continue;
+        }
+        run += 1;
+        if run >= 5 || (leading && run >= 4) {
+            return true;
+        }
     }
     false
+}
+
+/// Abbreviations people write with few or no vowels: titles and units.
+/// Plain words, never letters read out.
+const ABBREVIATIONS: &[&str] = &[
+    "dr", "dra", "mr", "mrs", "ms", "mx", "sr", "sra", "srta", "sres", "st", "jr", "ltd", "vs",
+    "ud", "uds", "vd", "av", "km", "kg", "cm", "mm", "ml", "mg", "ft", "lb", "lbs", "px", "hrs",
+    "pts", "hz", "khz", "mhz", "ghz", "kb", "mb", "gb", "tb", "pp", "pg", "tel",
+];
+
+/// "Dr", "Mrs", "Sra": a known abbreviation, or a title-case token of at
+/// most four letters with no vowel.
+fn is_abbreviation(token: &str, lower: &str) -> bool {
+    if ABBREVIATIONS.contains(&lower) {
+        return true;
+    }
+    let mut chars = token.chars();
+    let titlecase = chars.next().is_some_and(char::is_uppercase) && chars.all(char::is_lowercase);
+    titlecase
+        && token.chars().count() <= 4
+        && !lower
+            .chars()
+            .any(|c| matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y'))
+}
+
+/// "PRs", "PDFs", "KPIs": an acronym in capitals with a plural s. It stays
+/// the plural of that acronym, never a different word.
+fn is_plural_acronym(token: &str) -> bool {
+    let Some(stem) = token.strip_suffix('s') else {
+        return false;
+    };
+    stem.chars().count() >= 2 && stem.chars().all(char::is_uppercase)
 }
 
 /// A stop word of `language`, from the `stop_words` crate.
@@ -564,7 +654,11 @@ pub fn token_kind(token: &str, sentence_start: bool, langs: &[Lang]) -> TokenKin
         return TokenKind::Plain;
     }
     let lower = token.to_lowercase();
-    if BUILTIN_WORDS.contains(&lower.as_str()) {
+    if BUILTIN_WORDS.contains(&lower.as_str())
+        || is_abbreviation(token, &lower)
+        || is_plural_acronym(token)
+        || (clump_shaped(token) && !unpronounceable(token))
+    {
         return TokenKind::Plain;
     }
     let mut unknown_somewhere = false;
@@ -694,14 +788,6 @@ impl FormClass {
             Self::Word => "word",
         }
     }
-
-    pub fn parse(code: &str) -> Self {
-        match code {
-            "not_a_word" => Self::NotAWord,
-            "phrase" => Self::Phrase,
-            _ => Self::Word,
-        }
-    }
 }
 
 /// The class of a heard form, judged mid-sentence.
@@ -735,7 +821,8 @@ pub fn heard_class(heard: &str, spoken: &[String]) -> FormClass {
 /// readings in the spoken languages, letter clumps also spelled out.
 pub fn sounds_alike(a: &str, b: &str, spoken: &[String]) -> f32 {
     let langs = langs_of(spoken);
-    best_score(&readings_of_text(a, &langs), &readings_of_text(b, &langs))
+    let (a, b) = (readings_of_text(a, &langs), readings_of_text(b, &langs));
+    best_score(&keys_of(a.iter()), &keys_of(b.iter()))
 }
 
 /// True when the tier could take `heard` mid-sentence at all, score aside:
@@ -760,15 +847,44 @@ fn trim_punct(token: &str) -> &str {
 // Per-term state (persisted by dictionary_store)
 // ---------------------------------------------------------------------------
 
+/// A heard form the store holds for a term.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SoundForm {
+    /// The heard form as the model wrote it ("JFE").
+    pub form: String,
+    /// The person's own fix: an explicit edit, or the pair of a rule that
+    /// reached active (`polarity = 'taught'` in `sound_forms`). Only such a
+    /// form lets the tier write the term. A form that was only seen (held,
+    /// offered, a fuzzy guess) is not evidence and changes nothing.
+    pub evidence: bool,
+}
+
+impl SoundForm {
+    pub fn taught(form: &str) -> Self {
+        Self {
+            form: form.to_string(),
+            evidence: true,
+        }
+    }
+
+    pub fn seen(form: &str) -> Self {
+        Self {
+            form: form.to_string(),
+            evidence: false,
+        }
+    }
+}
+
 /// What the store knows about one term.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TermState {
     /// The term's own threshold; `None`: [`START_THRESHOLD`].
     pub threshold: Option<f32>,
-    /// Heard forms the person corrected to this term, with their class.
-    pub forms: Vec<(String, FormClass)>,
+    /// Heard forms of this term. The matcher reads only those with
+    /// `evidence`, and judges their class itself.
+    pub forms: Vec<SoundForm>,
     /// Surfaces the person put back after this tier wrote the term: they
-    /// never match again.
+    /// never match again, and are no evidence.
     pub rejected: Vec<String>,
 }
 
@@ -789,34 +905,69 @@ impl SoundState {
 // The matcher
 // ---------------------------------------------------------------------------
 
+/// One reading of a span, a term, or a form: its key in one language, and
+/// whether some token in it was spelled out letter by letter.
+#[derive(Clone, Debug, PartialEq)]
+struct Reading {
+    lang: Lang,
+    spelled: bool,
+    key: Key,
+}
+
+/// One evidence form of a term, read.
+struct FormEntry {
+    /// The form as taught, one space between words.
+    surface: String,
+    fold: String,
+    /// Every word is clump-shaped: an exact match keeps its case ("REST"
+    /// is not "rest").
+    clump: bool,
+    /// A stored form the exact tier does not own (no rule has it as
+    /// `from`), and no word people say unless a clump: when it comes back
+    /// exactly, this tier writes the term.
+    exact: bool,
+    readings: Vec<Reading>,
+}
+
 /// One Custom Word, read.
 struct TermEntry {
     canonical: String,
     fold: String,
     words: usize,
     /// The term read in each language.
-    readings: Vec<Key>,
-    /// The person's taught forms, read in each language (and spelled, for
-    /// clumps).
-    form_readings: Vec<Key>,
-    /// Fold keys of non-word forms: such a span is the person's own fix.
-    form_folds: HashSet<String>,
+    readings: Vec<Reading>,
+    /// The person's evidence for this term: the `from` of every rule to it,
+    /// and every form they taught. Empty: the tier never writes the term.
+    forms: Vec<FormEntry>,
+    /// Some evidence form, read as letters, sounds like the term ("JFE"),
+    /// so the model spells this term: only then is a span's spelled reading
+    /// compared with it.
+    spells: bool,
     /// Fold keys the person put back: never written as this term.
     rejected: HashSet<String>,
     threshold: f32,
-    /// The model has already written this term as a non-word, so it is one
-    /// the model mishears.
+    /// Some evidence form is a non-word, so the model mishears this term
+    /// and a capitalized word may be a misspelling of it.
     hard: bool,
+    /// The term's vowels ([`vowel_skeletons`]).
+    vowels: Vec<Vec<u8>>,
     /// The first sounds of all its readings ([`first_sounds`]).
     firsts: u32,
 }
 
-/// A bit per sound class that starts one of `keys`. Keys with different
-/// first sounds score 0, so a window and a term that share no bit are
-/// never compared.
-fn first_sounds<'k>(keys: impl IntoIterator<Item = &'k Key>) -> u32 {
-    keys.into_iter()
-        .filter_map(|key| key.first())
+impl TermEntry {
+    fn has_evidence(&self) -> bool {
+        !self.forms.is_empty()
+    }
+}
+
+/// A bit per sound class that starts one of `readings`. Keys with
+/// different first sounds score 0, so a window and a term that share no
+/// bit are never compared.
+fn first_sounds<'r>(readings: impl IntoIterator<Item = &'r Reading>) -> u32 {
+    readings
+        .into_iter()
+        .filter_map(|reading| reading.key.first())
         .filter(|class| class.is_ascii_uppercase())
         .fold(0, |mask, class| mask | 1 << (class - b'A'))
 }
@@ -838,46 +989,54 @@ pub struct SoundMatcher {
     /// Fold keys of every Custom Word and both sides of every rule: the
     /// exact tier owns them.
     protected: HashSet<String>,
-    /// Fold keys of every term's non-word forms.
+    /// Fold keys of every term's exact forms ([`FormEntry::exact`]).
     learned: HashSet<String>,
-    /// Some term has a non-word form, so a capitalized word may be a
-    /// misspelling of it.
+    /// Some term is [`TermEntry::hard`].
     any_hard: bool,
     max_words: usize,
 }
 
 /// The readings of a run of words: per language, the words' keys joined;
 /// for a clump, its spelled letters as well.
-fn readings_of(tokens: &[&str], langs: &[Lang], clumps: &[bool]) -> Vec<Key> {
-    let mut out: Vec<Key> = Vec::new();
+fn readings_of(tokens: &[&str], langs: &[Lang], clumps: &[bool]) -> Vec<Reading> {
+    let mut out: Vec<Reading> = Vec::new();
     for &lang in langs {
         // Each token read as a word, or (a clump) spelled; every mix of the
         // two, at most 2^3.
-        let mut partial: Vec<KeyBuf> = vec![KeyBuf::default()];
+        let mut partial: Vec<(KeyBuf, bool)> = vec![(KeyBuf::default(), false)];
         for (token, &clump) in tokens.iter().zip(clumps) {
             let word = lang.key(token);
             let spelled = clump.then(|| lang.letters_key(token));
             let mut next = Vec::with_capacity(partial.len() * 2);
-            for buf in partial {
+            for (buf, was_spelled) in partial {
                 if let Some(spelled) = &spelled {
                     let mut other = KeyBuf(buf.0.clone());
                     other.extend(spelled);
-                    next.push(other);
+                    next.push((other, true));
                 }
                 let mut same = buf;
                 same.extend(&word);
-                next.push(same);
+                next.push((same, was_spelled));
             }
             partial = next;
         }
-        for buf in partial {
+        for (buf, spelled) in partial {
             let key = buf.into_key();
-            if !key.is_empty() && !out.contains(&key) {
-                out.push(key);
+            if key.is_empty() {
+                continue;
+            }
+            match out.iter_mut().find(|r| r.lang == lang && r.key == key) {
+                // The same key read as words and spelled: it is a word reading.
+                Some(existing) => existing.spelled &= spelled,
+                None => out.push(Reading { lang, spelled, key }),
             }
         }
     }
     out
+}
+
+fn keys_of<'r>(readings: impl Iterator<Item = &'r Reading>) -> Vec<&'r Key> {
+    readings.map(|reading| &reading.key).collect()
 }
 
 fn words_of(s: &str) -> Vec<&str> {
@@ -898,14 +1057,14 @@ fn spellable(token: &str) -> bool {
                 .any(|c| matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u' | 'y')))
 }
 
-fn readings_of_text(s: &str, langs: &[Lang]) -> Vec<Key> {
+fn readings_of_text(s: &str, langs: &[Lang]) -> Vec<Reading> {
     let tokens = words_of(s);
     let clumps: Vec<bool> = tokens.iter().map(|t| spellable(t)).collect();
     readings_of(&tokens, langs, &clumps)
 }
 
 /// The best score of any of `keys` against `targets`.
-fn best_score(keys: &[Key], targets: &[Key]) -> f32 {
+fn best_score(keys: &[&Key], targets: &[&Key]) -> f32 {
     let mut best = 0.0f32;
     for key in keys {
         for target in targets {
@@ -916,6 +1075,73 @@ fn best_score(keys: &[Key], targets: &[Key]) -> f32 {
         }
     }
     best
+}
+
+/// The vowels of `word`, one class per vowel run, to tell apart names that
+/// share their consonants ("Paris" and "Pérez", "Dumas" and "Tamés"). y is
+/// a vowel unless a vowel follows it; ay, ey, oy, uy read as ai, ei, oi,
+/// ui; ai and ei are one class (an English spelling of a Spanish ei, as in
+/// "Jaifer" for "Yeifer"). A second variant drops a silent final e.
+fn vowel_skeletons(word: &str) -> Vec<Vec<u8>> {
+    let w = ascii_letters(word);
+    let mut runs: Vec<Vec<u8>> = Vec::new();
+    let mut current: Vec<u8> = Vec::new();
+    for (i, &c) in w.iter().enumerate() {
+        let next = w.get(i + 1).copied().unwrap_or(0);
+        if is_vowel(c) || (c == b'y' && !is_vowel(next)) {
+            current.push(if c == b'y' { b'i' } else { c });
+        } else if !current.is_empty() {
+            runs.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        runs.push(current);
+    }
+    let index = |c: u8| match c {
+        b'a' => 0u8,
+        b'e' => 1,
+        b'i' => 2,
+        b'o' => 3,
+        _ => 4,
+    };
+    let class = |run: &Vec<u8>| match run.as_slice() {
+        [one] => *one,
+        [b'a' | b'e', b'i', ..] => b'D',
+        [a, b, ..] => 0x80 + 5 * index(*a) + index(*b),
+        [] => 0,
+    };
+    let skeleton: Vec<u8> = runs.iter().map(class).collect();
+    let mut out = vec![skeleton.clone()];
+    let n = w.len();
+    if n > 3 && w[n - 1] == b'e' && !is_vowel(w[n - 2]) && w[n - 2] != b'y' {
+        let mut silent = skeleton;
+        silent.pop();
+        out.push(silent);
+    }
+    out
+}
+
+/// [`at_sentence_start`], looking past opening marks: quotes, brackets,
+/// "«". An opening "¿" or "¡" starts a sentence itself.
+fn sentence_start(text: &str, start: usize) -> bool {
+    let before = &text[..start];
+    let trimmed = before.trim_end_matches(|c: char| {
+        matches!(c, '¿' | '¡' | '«' | '"' | '“' | '‘' | '\'' | '(' | '[')
+            || (c.is_whitespace() && c != '\n' && c != '\r')
+    });
+    if before[trimmed.len()..].contains(['¿', '¡']) {
+        return true;
+    }
+    at_sentence_start(text, trimmed.len())
+}
+
+/// The languages a dictation in `language` is read in: that language when
+/// it is known, else every spoken one.
+fn utterance_langs(language: Option<&str>, spoken: &[Lang]) -> Vec<Lang> {
+    match language.map(str::trim).filter(|code| !code.is_empty()) {
+        Some(code) if language_key(code) != "auto" => langs_of(&[code.to_string()]),
+        _ => spoken.to_vec(),
+    }
 }
 
 /// The words of one text, read once.
@@ -936,15 +1162,20 @@ struct Window {
     /// The one word is a [`TokenKind::Name`].
     name: bool,
     fold: String,
-    keys: Vec<Key>,
+    /// The words as written, one space between them.
+    surface: String,
+    readings: Vec<Reading>,
+    /// Only for a name: its vowels ([`vowel_skeletons`]).
+    vowels: Vec<Vec<u8>>,
     firsts: u32,
 }
 
 impl SoundMatcher {
-    /// Reads every Custom Word of `settings`, with the forms its rules and
-    /// `state` hold for it.
+    /// Reads every Custom Word of `settings`, with the evidence its rules
+    /// and `state` hold for it.
     pub fn new(settings: &AppSettings, state: &SoundState) -> Self {
-        let langs = langs_of(&settings.spoken_languages);
+        let spoken = &settings.spoken_languages;
+        let langs = langs_of(spoken);
         let mut protected: HashSet<String> = HashSet::new();
         for word in &settings.custom_words {
             protected.insert(fold_key(word));
@@ -962,54 +1193,86 @@ impl SoundMatcher {
             if fold.chars().count() < 2 || !seen.insert(fold.clone()) {
                 continue;
             }
-            let readings: Vec<Key> = readings_of_text(canonical, &langs)
+            let readings: Vec<Reading> = readings_of_text(canonical, &langs)
                 .into_iter()
-                .filter(|key| key.len() >= MIN_KEY)
+                .filter(|reading| reading.key.len() >= MIN_KEY)
                 .collect();
             if readings.is_empty() {
                 continue;
             }
             let stored = state.terms.get(&fold);
-            let mut forms: Vec<(String, FormClass)> = settings
-                .word_replacements
-                .iter()
-                .filter(|rule| fold_key(&rule.to) == fold && !rule.from.trim().is_empty())
-                .map(|rule| {
-                    let class = heard_class(&rule.from, &settings.spoken_languages);
-                    (rule.from.trim().to_string(), class)
-                })
-                .collect();
-            if let Some(stored) = stored {
-                // A heard form that may be a real word only joins once it is
-                // a rule the person kept (above).
-                forms.extend(
-                    stored
-                        .forms
-                        .iter()
-                        .filter(|(_, class)| *class != FormClass::Word)
-                        .cloned(),
-                );
-            }
             let rejected: HashSet<String> = stored
                 .map(|s| s.rejected.iter().map(|r| fold_key(r)).collect())
                 .unwrap_or_default();
-            let mut form_readings = Vec::new();
-            let mut form_folds = HashSet::new();
-            let mut hard = false;
-            for (form, class) in &forms {
-                let form_fold = fold_key(form);
-                if rejected.contains(&form_fold) {
+            // Evidence: the `from` of every rule to this term (the person
+            // typed it, or it reached active), and every stored form the
+            // person taught. A form that was only seen is none.
+            let mut taught: Vec<(String, bool)> = settings
+                .word_replacements
+                .iter()
+                .filter(|rule| fold_key(&rule.to) == fold)
+                .map(|rule| {
+                    (
+                        rule.from.split_whitespace().collect::<Vec<_>>().join(" "),
+                        false,
+                    )
+                })
+                .collect();
+            if let Some(stored) = stored {
+                taught.extend(
+                    stored
+                        .forms
+                        .iter()
+                        .filter(|form| form.evidence)
+                        .map(|form| {
+                            (
+                                form.form.split_whitespace().collect::<Vec<_>>().join(" "),
+                                true,
+                            )
+                        }),
+                );
+            }
+            let mut forms = Vec::new();
+            let mut form_seen = HashSet::new();
+            let (mut hard, mut spells) = (false, false);
+            for (form, from_store) in taught {
+                let form_fold = fold_key(&form);
+                if form_fold.is_empty()
+                    || form_fold == fold
+                    || rejected.contains(&form_fold)
+                    || !form_seen.insert(form_fold.clone())
+                {
                     continue;
                 }
-                if *class == FormClass::NotAWord {
-                    hard = true;
-                    form_folds.insert(form_fold);
-                }
-                for key in readings_of_text(form, &langs) {
-                    if key.len() >= 2 && !form_readings.contains(&key) {
-                        form_readings.push(key);
-                    }
-                }
+                // The class is judged now, not as stored: older rows were
+                // classed by older rules.
+                let class = heard_class(&form, spoken);
+                let tokens = words_of(&form);
+                let clump = tokens.iter().all(|token| clump_shaped(token));
+                hard |= class == FormClass::NotAWord;
+                let form_readings: Vec<Reading> = readings_of_text(&form, &langs)
+                    .into_iter()
+                    .filter(|reading| reading.key.len() >= 2)
+                    .collect();
+                // The model spells this term when a taught form, read as
+                // letters, sounds like it ("JFE": "jay ef ee"). A clump
+                // that does not (an abbreviation the person expands) says
+                // nothing about how the model writes the term.
+                spells |= best_score(
+                    &keys_of(form_readings.iter().filter(|r| r.spelled)),
+                    &keys_of(readings.iter()),
+                ) >= FLOOR;
+                forms.push(FormEntry {
+                    clump,
+                    // A clump the person taught keeps its case, so even a
+                    // sayable one ("REST") never takes the word ("rest").
+                    exact: from_store
+                        && (class != FormClass::Word || clump)
+                        && !protected.contains(&form_fold),
+                    surface: form,
+                    fold: form_fold,
+                    readings: form_readings,
+                });
             }
             let threshold = stored
                 .and_then(|s| s.threshold)
@@ -1019,10 +1282,15 @@ impl SoundMatcher {
                 canonical: canonical.to_string(),
                 fold,
                 words: words_of(canonical).len().max(1),
-                firsts: first_sounds(readings.iter().chain(&form_readings)),
+                firsts: first_sounds(
+                    readings
+                        .iter()
+                        .chain(forms.iter().flat_map(|form| &form.readings)),
+                ),
+                vowels: vowel_skeletons(canonical),
                 readings,
-                form_readings,
-                form_folds,
+                forms,
+                spells,
                 rejected,
                 threshold,
                 hard,
@@ -1030,13 +1298,19 @@ impl SoundMatcher {
         }
         let max_words = terms
             .iter()
-            .map(|t| t.words + 1)
+            .map(|t| t.words)
+            .chain(
+                terms
+                    .iter()
+                    .flat_map(|t| t.forms.iter().filter(|f| f.exact))
+                    .map(|f| words_of(&f.surface).len()),
+            )
             .max()
             .unwrap_or(1)
             .min(MAX_WINDOW);
         let learned = terms
             .iter()
-            .flat_map(|t| t.form_folds.iter().cloned())
+            .flat_map(|t| t.forms.iter().filter(|f| f.exact).map(|f| f.fold.clone()))
             .collect();
         let any_hard = terms.iter().any(|t| t.hard);
         Self {
@@ -1049,44 +1323,91 @@ impl SoundMatcher {
         }
     }
 
-    /// The score `window` gets against term `index`, and the bar it must
-    /// reach; `None` when the term may not take it at all.
-    fn judge(&self, window: &Window, index: usize) -> Option<(f32, f32)> {
+    /// The score `window` gets against term `index` when read in `langs`,
+    /// and the bar it must reach; `None` when the term may not take it at
+    /// all. A term without evidence is scored too, with every reading, so
+    /// it can make a span ambiguous; it never takes one ([`Self::resolve`]).
+    fn judge(&self, window: &Window, index: usize, langs: &[Lang]) -> Option<(f32, f32)> {
         let term = &self.terms[index];
         if window.fold == term.fold || term.rejected.contains(&window.fold) {
             return None;
         }
-        if term.form_folds.contains(&window.fold) {
+        let exact = term.forms.iter().any(|form| {
+            form.exact
+                && if form.clump {
+                    form.surface == window.surface
+                } else {
+                    form.fold == window.fold
+                }
+        });
+        if exact {
             // The person already fixed exactly this to the term.
-            return Some((1.0, term.threshold));
+            return Some((1.0, 0.0));
         }
-        if (!window.not_a_word && !window.name) || window.firsts & term.firsts == 0 {
+        if (!window.not_a_word && !window.name)
+            || window.words != term.words
+            || window.firsts & term.firsts == 0
+        {
             return None;
         }
-        let bar = if window.name {
+        let open = !term.has_evidence();
+        if !open && term.threshold >= CEILING - 1e-4 {
+            // Reverted so often that only exact forms still change.
+            return None;
+        }
+        // Word readings in the dictation's language; a span's spelled
+        // reading, in any language, only for a term the model spells.
+        let window_keys = keys_of(window.readings.iter().filter(|r| {
+            open || if r.spelled {
+                term.spells
+            } else {
+                langs.contains(&r.lang)
+            }
+        }));
+        let term_keys = keys_of(
+            term.readings
+                .iter()
+                .filter(|r| open || langs.contains(&r.lang)),
+        );
+        let form_keys = keys_of(
+            term.forms
+                .iter()
+                .flat_map(|form| &form.readings)
+                .filter(|r| open || r.spelled || langs.contains(&r.lang)),
+        );
+        let to_term = best_score(&window_keys, &term_keys);
+        let to_form = best_score(&window_keys, &form_keys);
+        if window.name {
             if !term.hard {
                 return None;
             }
-            (term.threshold + NAME_MARGIN).max(NAME_MIN)
-        } else {
-            term.threshold
-        };
-        let score = best_score(&window.keys, &term.readings)
-            .max(best_score(&window.keys, &term.form_readings));
-        Some((score, bar))
+            // A capitalized word may be a real name ("Sarah" for "Sara"):
+            // it must sound like the term, sound like what the model wrote
+            // for it before, and keep the term's vowels.
+            let bar = (term.threshold + NAME_MARGIN).max(NAME_MIN);
+            let anchored = to_form >= term.threshold;
+            let vowels = window.vowels.iter().any(|v| term.vowels.contains(v));
+            let score = if anchored && vowels { to_term } else { 0.0 };
+            return Some((score, bar));
+        }
+        Some((to_term.max(to_form), term.threshold))
     }
 
-    /// The term this window becomes, with its score, if any. Ambiguous
-    /// windows (two terms within [`AMBIGUITY_MARGIN`]) become nothing.
-    fn resolve(&self, window: &Window) -> Option<(usize, f32)> {
+    /// The term this window becomes, with its score, if any. Only a term
+    /// with evidence takes a window. Ambiguous windows (two terms within
+    /// [`AMBIGUITY_MARGIN`]) become nothing.
+    fn resolve(&self, window: &Window, langs: &[Lang]) -> Option<(usize, f32)> {
         let mut best: Option<(usize, f32)> = None;
         let mut scores = Vec::new();
         for index in 0..self.terms.len() {
-            let Some((score, bar)) = self.judge(window, index) else {
+            let Some((score, bar)) = self.judge(window, index, langs) else {
                 continue;
             };
             scores.push((index, score));
-            if score >= bar && best.is_none_or(|(_, top)| score > top) {
+            if self.terms[index].has_evidence()
+                && score >= bar
+                && best.is_none_or(|(_, top)| score > top)
+            {
                 best = Some((index, score));
             }
         }
@@ -1100,8 +1421,8 @@ impl SoundMatcher {
     }
 
     /// The words of `text`, each read once: where it is, its fold key,
-    /// and what kind of token it is there (a word the exact tier owns is
-    /// [`TokenKind::Plain`]).
+    /// and what kind of token it is there (a word the exact tier owns, or
+    /// its plural, is [`TokenKind::Plain`]).
     fn tokens<'t>(&self, text: &'t str) -> Tokens<'t> {
         let runs = word_runs(text);
         let mut tokens = Tokens {
@@ -1113,10 +1434,14 @@ impl SoundMatcher {
         for &(start, end) in &tokens.runs {
             let token = &text[start..end];
             let fold = fold_key(token);
-            let kind = if self.protected.contains(&fold) {
+            let plural_of_protected = ["s", "es"].iter().any(|suffix| {
+                fold.strip_suffix(suffix)
+                    .is_some_and(|stem| self.protected.contains(stem))
+            });
+            let kind = if self.protected.contains(&fold) || plural_of_protected {
                 TokenKind::Plain
             } else {
-                token_kind(token, at_sentence_start(text, start), &self.langs)
+                token_kind(token, sentence_start(text, start), &self.langs)
             };
             tokens.folds.push(fold);
             tokens.kinds.push(kind);
@@ -1165,26 +1490,44 @@ impl SoundMatcher {
             .zip(kinds)
             .map(|(word, kind)| *kind == TokenKind::Clump || spellable(word))
             .collect();
-        let keys = readings_of(&words, &self.langs, &clumps);
+        let readings = readings_of(&words, &self.langs, &clumps);
         Some(Window {
             start,
             end,
             words: words.len(),
             not_a_word,
             name,
-            firsts: first_sounds(&keys),
-            keys,
+            firsts: first_sounds(&readings),
+            vowels: if name {
+                vowel_skeletons(words[0])
+            } else {
+                Vec::new()
+            },
+            surface: words.join(" "),
+            readings,
             fold,
         })
     }
 
-    /// Writes every span that sounds like a Custom Word as that word.
-    /// Returns the text, where each change landed (kind
-    /// [`ChangeKind::Sound`]), and what each change was.
+    /// [`Self::apply_in`] for a dictation whose language is unknown.
+    #[cfg(test)]
     pub fn apply(&self, text: &str) -> (String, Vec<AppliedSpan>, Vec<SoundHit>) {
+        self.apply_in(text, None)
+    }
+
+    /// Writes every span that sounds like a Custom Word the person taught
+    /// as that word. `language` is the dictation's, when known: spans and
+    /// terms are then read in it only. Returns the text, where each change
+    /// landed (kind [`ChangeKind::Sound`]), and what each change was.
+    pub fn apply_in(
+        &self,
+        text: &str,
+        language: Option<&str>,
+    ) -> (String, Vec<AppliedSpan>, Vec<SoundHit>) {
         if self.terms.is_empty() || text.is_empty() || text.len() > MAX_TEXT_BYTES {
             return (text.to_string(), Vec::new(), Vec::new());
         }
+        let langs = utterance_langs(language, &self.langs);
         let tokens = self.tokens(text);
         let count = tokens.runs.len();
         // (score, words, start, end, term)
@@ -1194,7 +1537,7 @@ impl SoundMatcher {
                 let Some(window) = self.window(&tokens, first, last) else {
                     continue;
                 };
-                if let Some((index, score)) = self.resolve(&window) {
+                if let Some((index, score)) = self.resolve(&window, &langs) {
                     candidates.push((score, window.words, window.start, window.end, index));
                 }
             }
@@ -1223,7 +1566,7 @@ impl SoundMatcher {
         for (start, end, index, score) in claimed {
             out.push_str(&text[cursor..start]);
             let term = &self.terms[index].canonical;
-            let written = if at_sentence_start(text, start) {
+            let written = if sentence_start(text, start) {
                 capitalize_first(term)
             } else {
                 term.clone()
@@ -1250,7 +1593,7 @@ impl SoundMatcher {
     }
 
     /// The Custom Word this tier would write for `heard` standing alone
-    /// mid-sentence, if any.
+    /// mid-sentence, in a dictation of unknown language, if any.
     pub fn would_write(&self, heard: &str) -> Option<&str> {
         let text = format!("x {}", heard.trim());
         let tokens = self.tokens(&text);
@@ -1259,7 +1602,7 @@ impl SoundMatcher {
             return None;
         }
         let window = self.window(&tokens, 1, count - 1)?;
-        self.resolve(&window)
+        self.resolve(&window, &self.langs)
             .map(|(index, _)| self.terms[index].canonical.as_str())
     }
 
@@ -1269,14 +1612,17 @@ impl SoundMatcher {
     pub fn score(&self, heard: &str, term: &str) -> Option<(f32, f32)> {
         let fold = fold_key(term);
         let entry = self.terms.iter().find(|t| t.fold == fold)?;
-        let keys = readings_of_text(heard, &self.langs);
-        let forms: Vec<Key> = entry
-            .form_readings
+        let readings = readings_of_text(heard, &self.langs);
+        let keys = keys_of(readings.iter());
+        let forms: Vec<&Key> = entry
+            .forms
             .iter()
+            .flat_map(|form| &form.readings)
+            .map(|reading| &reading.key)
             .filter(|key| !keys.contains(key))
-            .cloned()
             .collect();
-        let score = best_score(&keys, &entry.readings).max(best_score(&keys, &forms));
+        let score =
+            best_score(&keys, &keys_of(entry.readings.iter())).max(best_score(&keys, &forms));
         Some((score, entry.threshold))
     }
 }
