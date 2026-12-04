@@ -7,12 +7,24 @@
 //!   the word's own spelling: "work os" → "WorkOS", "medellin" → "Medellín",
 //!   "uxui" / "ux ui" → "UX/UI". Nothing else matches: no edit distance, no
 //!   phonetics, so an ordinary word that only resembles a term is left alone.
+//!   A fold match can also be an ordinary word: "it" for "IT", "si" for
+//!   "sí", "comes" (you eat) for a name "Comés". So one word the model wrote
+//!   without a capital of its own (a capital that only starts the sentence
+//!   does not count) is left as said, unless the term's spelling marks it
+//!   as no ordinary word: inner capitals or digits ("WorkOS", "5G"), or
+//!   pieces of two or more characters ("UX/UI").
 //! - **Word replacements.** "When you hear `from`, write `to`", whole words,
 //!   case-insensitive unless `match_case`. A trailing `s` after a match is
-//!   carried onto the replacement ("Catapults" → "Katapults"); a trailing
-//!   `'s` stays in the text as it is. An empty `to` deletes the words, and
-//!   one of the spaces around them goes too ("it is basically done" →
-//!   "it is done"). An empty or blank `from` matches nothing.
+//!   carried onto the replacement only where it reads as a plural
+//!   ("Catapults" → "Katapults"; see [`carries_plural`]); a trailing `'s`
+//!   stays in the text as it is. An empty `to` deletes the words, and one of
+//!   the spaces around them goes too ("it is basically done" → "it is
+//!   done"), with a comma the words leave dangling; a capital that started
+//!   the sentence moves to the next word. An empty or blank `from` matches
+//!   nothing.
+//!
+//! Text and terms are compared in NFC, and nothing inside an email address,
+//! a URL, or a file path is changed.
 //!
 //! On overlap a replacement beats a Custom Word (so "Maine → main" has the
 //! last word over a Custom Word "Maine"), then the longest match wins.
@@ -20,8 +32,9 @@
 //! calls a model; build a [`Replacer`] once and reuse it.
 
 use aho_corasick::AhoCorasick;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
-use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
+use unicode_normalization::{char::is_combining_mark, is_nfc, UnicodeNormalization};
 
 // Bound pathological overlapping pattern sets. Skip the whole pass rather
 // than apply an incomplete set of corrections or stall a dictation.
@@ -193,23 +206,6 @@ pub(crate) fn claim<K: Ord>(mut candidates: Vec<Candidate<K>>) -> BTreeMap<usize
     claims
 }
 
-/// `text` with each claimed span replaced by what `render` returns for it.
-pub(crate) fn splice(
-    text: &str,
-    claims: &BTreeMap<usize, (usize, usize)>,
-    mut render: impl FnMut(usize, usize, usize) -> String,
-) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut cursor = 0;
-    for (&start, &(end, id)) in claims {
-        out.push_str(&text[cursor..start]);
-        out.push_str(&render(id, start, end));
-        cursor = end;
-    }
-    out.push_str(&text[cursor..]);
-    out
-}
-
 /// Lowercase, without accents: "Medellín" → "medellin".
 fn fold(s: &str) -> String {
     s.nfd()
@@ -224,12 +220,13 @@ pub(crate) fn fold_key(s: &str) -> String {
     word_runs(s).iter().map(|&(a, b)| fold(&s[a..b])).collect()
 }
 
-/// Byte ranges of the runs of word characters in `s`.
+/// Byte ranges of the runs of word characters in `s`. A combining mark
+/// stays with the word it follows, so a match never ends before an accent.
 fn word_runs(s: &str) -> Vec<(usize, usize)> {
     let mut runs = Vec::new();
     let mut start = None;
     for (i, c) in s.char_indices() {
-        if is_word_char(c) {
+        if is_word_char(c) || (start.is_some() && is_combining_mark(c)) {
             start.get_or_insert(i);
         } else if let Some(begin) = start.take() {
             runs.push((begin, i));
@@ -241,17 +238,112 @@ fn word_runs(s: &str) -> Vec<(usize, usize)> {
     runs
 }
 
-/// The span a deletion removes: the match and the spaces after it, or, when
+/// `piece`, with a capital on its first letter when `pending` asks for one.
+/// The first non-empty piece settles `pending`.
+fn take_capital<'a>(piece: &'a str, pending: &mut bool) -> Cow<'a, str> {
+    if !*pending || piece.is_empty() {
+        return Cow::Borrowed(piece);
+    }
+    *pending = false;
+    if piece.chars().next().is_some_and(char::is_lowercase) {
+        Cow::Owned(capitalize_first(piece))
+    } else {
+        Cow::Borrowed(piece)
+    }
+}
+
+/// The span a deletion removes:the match and the spaces after it, or, when
 /// none follow (end of text, punctuation), the spaces before it. So
 /// "it is basically done" → "it is done" and "done basically." → "done.".
+/// A comma after the words goes too when nothing would be left before it
+/// but the start of a sentence or another comma: "Um, we go" → "We go",
+/// "it is, you know, fine" → "it is, fine".
 fn deletion_span(text: &str, start: usize, end: usize) -> (usize, usize) {
     let is_space = |c: char| c == ' ' || c == '\t';
-    let after = text[end..].len() - text[end..].trim_start_matches(is_space).len();
+    let spaces_after = |at: usize| text[at..].len() - text[at..].trim_start_matches(is_space).len();
+    let after = spaces_after(end);
+    let before = text[..start].len() - text[..start].trim_end_matches(is_space).len();
+    if text[end + after..].starts_with(',') {
+        let comma_end = end + after + 1;
+        if opens_a_sentence(text, start) {
+            return (start, comma_end + spaces_after(comma_end));
+        }
+        if text[..start - before].ends_with(',') {
+            return (start - before, comma_end);
+        }
+    }
     if after > 0 {
         return (start, end + after);
     }
-    let before = text[..start].len() - text[..start].trim_end_matches(is_space).len();
     (start - before, end)
+}
+
+/// [`at_sentence_start`], also past an opening mark: "¿", "¡", "«", a quote,
+/// or a bracket.
+fn opens_a_sentence(text: &str, start: usize) -> bool {
+    let before = text[..start].trim_end_matches(['¿', '¡', '«', '"', '“', '‘', '\'', '(', '[']);
+    at_sentence_start(text, before.len())
+}
+
+/// True when `text[start..end]` has a capital the model chose: any capital
+/// but a first letter that only starts the sentence.
+fn has_own_capital(text: &str, start: usize, end: usize) -> bool {
+    let sentence_capital = opens_a_sentence(text, start);
+    text[start..end]
+        .chars()
+        .enumerate()
+        .any(|(i, c)| c.is_uppercase() && !(i == 0 && sentence_capital))
+}
+
+/// True when `text[start..end]` sits inside an email address, a URL, or a
+/// file path: the run of text around it, up to whitespace, has an "@" or
+/// "://", or a slash, backslash, or dotted name ("workos.com", "client.ts")
+/// outside the span.
+fn inside_an_address(text: &str, start: usize, end: usize) -> bool {
+    let chunk_start = text[..start]
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let chunk_end = text[end..]
+        .find(char::is_whitespace)
+        .map_or(text.len(), |i| end + i);
+    let chunk = &text[chunk_start..chunk_end];
+    if chunk.contains('@') || chunk.contains("://") {
+        return true;
+    }
+    let (before, after) = (&text[chunk_start..start], &text[end..chunk_end]);
+    let slash = |s: &str| s.contains(['/', '\\']);
+    // A dot with a word character right after it, in `s` + what follows.
+    let dotted = |s: &str, next: Option<char>| {
+        s.char_indices()
+            .any(|(i, c)| c == '.' && s[i + 1..].chars().next().or(next).is_some_and(is_word_char))
+    };
+    slash(before)
+        || slash(after)
+        || dotted(before, text[start..].chars().next())
+        || dotted(after, None)
+}
+
+/// True when an `s` right after a match of `from` reads as its plural, so
+/// the replacement carries it ("catapults" → "Katapults"). Only after a
+/// last word of four or more letters that ends in a consonant: a short
+/// word plus `s` is often a word of its own ("con" / "cons", "new" /
+/// "news"), and a vowel plus `s` often makes a name or a Spanish word
+/// ("Carlo" / "Carlos", "marte" / "martes").
+pub(crate) fn carries_plural(from: &str) -> bool {
+    let Some(&(start, end)) = word_runs(from).last() else {
+        return false;
+    };
+    if end != from.len() {
+        return false;
+    }
+    let word = fold(&from[start..end]);
+    word.chars().count() >= 4
+        && word
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_alphabetic() && !"aeiouysxz".contains(c))
 }
 
 /// What may join the pieces of one spoken term: a run of spaces on one line,
@@ -274,11 +366,17 @@ struct Term {
     /// The spelling marks where its pieces meet (WorkOS, GitHub, iPhone, 5G),
     /// so text that splits it ("work os") may be joined back.
     may_join: bool,
+    /// The spelling is no ordinary word: inner capitals or digits, or two or
+    /// more pieces of two or more characters each ("UX/UI"), so a lowercase
+    /// word that folds to it is the term. "IT", "sí", "Comés", and "U.S."
+    /// are not marked: "it", "si", "comes", and "us" are ordinary words.
+    marked: bool,
 }
 
 impl Term {
     fn new(canonical: &str) -> Option<(Self, String)> {
-        let canonical = canonical.trim();
+        let canonical: String = canonical.trim().nfc().collect();
+        let canonical = canonical.as_str();
         let runs = word_runs(canonical);
         let key = fold_key(canonical);
         // One letter folds onto too many ordinary words ("C++" → "c").
@@ -292,11 +390,16 @@ impl Term {
                     .windows(2)
                     .any(|w| w[1].is_uppercase() && !w[0].is_uppercase())
         });
+        let long_pieces = runs.len() >= 2
+            && runs
+                .iter()
+                .all(|&(s, e)| canonical[s..e].chars().count() >= 2);
         Some((
             Self {
                 canonical: canonical.to_string(),
                 pieces: runs.len(),
                 may_join,
+                marked: may_join || long_pieces,
             },
             key,
         ))
@@ -384,16 +487,16 @@ impl Replacer {
             .into_iter()
             .filter(|rule| !rule.from.trim().is_empty())
             .map(|rule| {
-                let from = rule.from.trim();
+                let from: String = rule.from.trim().nfc().collect();
                 Rule {
-                    from: from.to_string(),
-                    to: rule.to.to_string(),
+                    len: from.chars().count(),
+                    from,
+                    to: rule.to.nfc().collect(),
                     language: rule
                         .language
                         .map(language_key)
                         .filter(|code| !code.is_empty()),
                     match_case: rule.match_case,
-                    len: from.chars().count(),
                 }
             })
             .collect();
@@ -491,6 +594,29 @@ impl Replacer {
         if self.is_empty() || text.is_empty() || text.len() > MAX_TRANSCRIPT_BYTES {
             return text.to_string();
         }
+        // Compared in NFC, so "cafe" + combining accent is "café" and a fix
+        // never leaves a second accent behind. Text with nothing to change
+        // comes back as it was given.
+        let normalized: Cow<str> = if is_nfc(text) {
+            Cow::Borrowed(text)
+        } else {
+            Cow::Owned(text.nfc().collect())
+        };
+        let out = self.apply_normalized(&normalized, language, fired, spans);
+        if out == *normalized {
+            text.to_string()
+        } else {
+            out
+        }
+    }
+
+    fn apply_normalized(
+        &self,
+        text: &str,
+        language: Option<&str>,
+        fired: &mut Vec<usize>,
+        mut spans: Option<&mut Vec<AppliedSpan>>,
+    ) -> String {
         let language = language.map(language_key);
         let mut hits = Vec::new();
         let mut candidates = Vec::new();
@@ -526,34 +652,43 @@ impl Replacer {
                 }
             }
         };
-        let Some(spans) = spans else {
-            return splice(text, &claims, |id, start, end| {
-                render(id, start, end, fired)
-            });
-        };
-        // The same splice, also noting where each change lands.
+        // Splice, noting where each change lands. A deletion that took a
+        // sentence's capitalized first word hands the capital on: "Basically
+        // it works" → "It works".
         let mut out = String::with_capacity(text.len());
         let mut cursor = 0;
+        let mut capitalize_next = false;
         for (&start, &(end, id)) in &claims {
-            out.push_str(&text[cursor..start]);
-            let written = render(id, start, end, fired);
+            out.push_str(&take_capital(&text[cursor..start], &mut capitalize_next));
             let heard = &text[start..end];
+            let rendered = render(id, start, end, fired);
+            let written = take_capital(&rendered, &mut capitalize_next).into_owned();
+            if written.is_empty()
+                && opens_a_sentence(text, start)
+                && heard
+                    .trim_start()
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_uppercase)
+            {
+                capitalize_next = true;
+            }
+            let at = out.len();
+            out.push_str(&written);
             if written != heard {
-                let at = out.len();
-                out.push_str(&written);
-                spans.push(AppliedSpan {
-                    start: at,
-                    end: out.len(),
-                    heard: heard.trim().to_string(),
-                    wrote: written,
-                    kind: self.kind_of(&hits[id]),
-                });
-            } else {
-                out.push_str(&written);
+                if let Some(spans) = spans.as_deref_mut() {
+                    spans.push(AppliedSpan {
+                        start: at,
+                        end: out.len(),
+                        heard: heard.trim().to_string(),
+                        wrote: written,
+                        kind: self.kind_of(&hits[id]),
+                    });
+                }
             }
             cursor = end;
         }
-        out.push_str(&text[cursor..]);
+        out.push_str(&take_capital(&text[cursor..], &mut capitalize_next));
         out
     }
 
@@ -607,18 +742,20 @@ impl Replacer {
                 }
                 let mut suffix = None;
                 if !end_boundary_ok(text, end, &rule.from) {
-                    // Carry a plural or verb `s` past the end of a word.
+                    // Carry a plural `s` past the end of a word.
                     let mut rest = text[end..].chars();
                     match (rest.next(), rest.next()) {
                         (Some(s @ ('s' | 'S')), next)
-                            if rule.from.chars().last().is_some_and(char::is_alphabetic)
-                                && !next.is_some_and(is_word_char) =>
+                            if carries_plural(&rule.from) && !next.is_some_and(is_word_char) =>
                         {
                             suffix = Some(s);
                             end += 1;
                         }
                         _ => return,
                     }
+                }
+                if inside_an_address(text, start, end) {
+                    return;
                 }
                 let (start, end) = if rule.to.trim().is_empty() {
                     deletion_span(text, start, end)
@@ -679,13 +816,19 @@ impl Replacer {
             if !joined {
                 return;
             }
-            if heard_as_ordinary_word(&text[runs[first].0..runs[last].1], &term.canonical) {
+            let (start, end) = (runs[first].0, runs[last].1);
+            // One word with no capital of the model's own is the ordinary
+            // word, unless the term's spelling is no ordinary word.
+            if pieces == 1 && !term.marked && !has_own_capital(text, start, end) {
+                return;
+            }
+            if inside_an_address(text, start, end) {
                 return;
             }
             candidates.push(Candidate {
                 rank: (Source::CustomWord, std::cmp::Reverse(e - s), index),
-                start: runs[first].0,
-                end: runs[last].1,
+                start,
+                end,
                 id: hits.len(),
             });
             hits.push(Hit {
@@ -698,10 +841,13 @@ impl Replacer {
 }
 
 /// True when the model wrote a plain name as an ordinary lowercase word:
-/// "cerritos" (small hills) for "Cerritos", "tomas" (you take) for "Tomás".
+/// "cerritos" (small hills) for "Cerritos", "comes" (you eat) for "Comés".
 /// A model capitalizes a name it recognizes, so lowercase is a sign it heard
 /// the ordinary word, and capitalizing it would be a wrong change. Terms
 /// with inner capitals or digits ("WorkOS", "UX/UI", "5G") still match.
+///
+/// The import of old Dictionary rows reads it out of context. The fold
+/// matcher itself guards more widely: see [`Term::marked`].
 pub(crate) fn heard_as_ordinary_word(heard: &str, canonical: &str) -> bool {
     let mut chars = canonical.chars();
     let plain_name = chars.next().is_some_and(char::is_uppercase)
@@ -890,18 +1036,65 @@ mod tests {
     }
 
     #[test]
+    fn a_trailing_s_is_carried_only_where_it_reads_as_a_plural() {
+        // A short word plus `s` is a word of its own.
+        let r = rules(&[("con", "Kahn")]);
+        assert_eq!(
+            fix(&r, "the pros and cons, con's car, CONS"),
+            "the pros and cons, Kahn's car, CONS"
+        );
+        // A vowel plus `s` makes a name or a Spanish word.
+        let r = rules(&[("Carlo", "Karlo"), ("marte", "Marte")]);
+        assert_eq!(fix(&r, "Carlos viene el martes"), "Carlos viene el martes");
+        assert_eq!(fix(&r, "ask Carlo"), "ask Karlo");
+        assert!(carries_plural("catapult"));
+        assert!(carries_plural("claw design"));
+        for from in ["con", "new", "Carlo", "basically", "bus", "box", "C++", ""] {
+            assert!(!carries_plural(from), "{from}");
+        }
+    }
+
+    #[test]
     fn an_empty_replacement_deletes_the_words_and_one_space() {
         let r = rules(&[("basically", ""), ("you know", " ")]);
         assert_eq!(fix(&r, "it is basically done"), "it is done");
         assert_eq!(fix(&r, "done basically."), "done.");
-        assert_eq!(fix(&r, "Basically it works"), "it works");
         assert_eq!(fix(&r, "it is you know fine"), "it is fine");
-        // Only spaces collapse; punctuation around the words stays.
-        assert_eq!(fix(&r, "it is, you know, fine"), "it is,, fine");
         assert_eq!(fix(&r, "basically"), "");
-        // Whole words only, and a carried `s` goes with the word.
+        // Whole words only; "basicallys" is no plural to carry.
         assert_eq!(fix(&r, "basicallyness stays"), "basicallyness stays");
-        assert_eq!(fix(&r, "two basicallys here"), "two here");
+        assert_eq!(fix(&r, "two basicallys here"), "two basicallys here");
+    }
+
+    #[test]
+    fn a_deletion_keeps_the_sentence_start_capitalized() {
+        let r = rules(&[("basically", ""), ("um", "")]);
+        assert_eq!(fix(&r, "Basically it works"), "It works");
+        assert_eq!(fix(&r, "Done. Basically it works"), "Done. It works");
+        assert_eq!(
+            fix(&r, "Basically it is done basically. basically"),
+            "It is done."
+        );
+        // The model wrote it lowercase: no capital to hand on.
+        assert_eq!(fix(&r, "basically it works"), "it works");
+        // Mid-sentence, the next word keeps its case.
+        assert_eq!(fix(&r, "so Um we go"), "so we go");
+    }
+
+    #[test]
+    fn a_deletion_leaves_no_dangling_comma() {
+        let r = rules(&[("um", ""), ("you know", "")]);
+        assert_eq!(
+            fix(&r, "Um, the album is umm good"),
+            "The album is umm good"
+        );
+        assert_eq!(fix(&r, "um, the album"), "the album");
+        assert_eq!(fix(&r, "Done. Um, next"), "Done. Next");
+        assert_eq!(fix(&r, "¿Um, vienes?"), "¿Vienes?");
+        assert_eq!(fix(&r, "it is, you know, fine"), "it is, fine");
+        assert_eq!(fix(&r, "so, um, we go"), "so, we go");
+        // A comma that belongs to the sentence stays.
+        assert_eq!(fix(&r, "we go um, then rest"), "we go, then rest");
     }
 
     #[test]
@@ -1037,22 +1230,142 @@ mod tests {
 
     #[test]
     fn a_plain_name_heard_as_a_lowercase_word_stays_as_said() {
-        let r = words(&["Cerritos", "Tomás", "Medellín", "WorkOS", "UX/UI"]);
+        let r = words(&["Cerritos", "Comés", "Medellín", "WorkOS", "UX/UI"]);
         // Ordinary words that fold to a name: the model wrote them lowercase.
         assert_eq!(fix(&r, "subimos a los cerritos"), "subimos a los cerritos");
-        assert_eq!(fix(&r, "si tomas el bus"), "si tomas el bus");
+        assert_eq!(fix(&r, "si comes el pan"), "si comes el pan");
         assert_eq!(fix(&r, "vivo en medellin"), "vivo en medellin");
         // Capitalized by the model: a name, so the accent is fixed.
-        assert_eq!(fix(&r, "hola Tomas"), "hola Tomás");
+        assert_eq!(fix(&r, "hola Comes"), "hola Comés");
         // Inner capitals mark a term, not a word: still fixed.
         assert_eq!(fix(&r, "we use workos"), "we use WorkOS");
         assert_eq!(fix(&r, "the uxui team"), "the UX/UI team");
     }
 
     #[test]
+    fn a_capital_that_only_starts_the_sentence_is_no_sign_of_a_name() {
+        let r = words(&["Comés", "Medellín", "Peña"]);
+        // "Comes" (you eat) at a sentence start is still the verb.
+        assert_eq!(fix(&r, "Comes el pan y te vas."), "Comes el pan y te vas.");
+        assert_eq!(fix(&r, "Pena me da. ¿Pena?"), "Pena me da. ¿Pena?");
+        // So a name there is a miss, never a wrong change; mid-sentence it
+        // is fixed.
+        assert_eq!(
+            fix(&r, "Medellin es linda. Vivo en Medellin."),
+            "Medellin es linda. Vivo en Medellín."
+        );
+        // All capitals are the model's own.
+        assert_eq!(fix(&r, "MEDELLIN es linda"), "Medellín es linda");
+    }
+
+    #[test]
+    fn all_caps_terms_need_a_capital_in_the_text() {
+        let r = words(&["IT", "US", "LA", "UN", "OK", "U.S."]);
+        for text in [
+            "I think it works and it is fine. It is.",
+            "tell us about it",
+            "voy a la casa de la abuela",
+            "es un día normal",
+            "ok, that is ok",
+            "Us too. La casa. Un día.",
+        ] {
+            assert_eq!(fix(&r, text), text, "{text}");
+        }
+        assert_eq!(fix(&r, "the It team"), "the IT team");
+        assert_eq!(fix(&r, "the Us market"), "the US market");
+        assert_eq!(fix(&r, "vivo en La desde 2020"), "vivo en LA desde 2020");
+        // A rule still says it outright.
+        let r = Replacer::new(["IT"], [rule("it department", "IT department")]);
+        assert_eq!(fix(&r, "ask the it department"), "ask the IT department");
+    }
+
+    #[test]
+    fn accented_short_words_never_take_their_accent_by_fold() {
+        let r = words(&["sí", "más", "él", "Él", "Comés", "Café"]);
+        for text in [
+            "si quieres, si",
+            "Si quieres",
+            "mas o menos",
+            "Mas o menos",
+            "el perro",
+            "El perro",
+            "comes y te vas",
+            "Comes el pan y te vas.",
+            "un cafe, por favor",
+        ] {
+            assert_eq!(fix(&r, text), text, "{text}");
+        }
+        // A capital of the model's own: a name.
+        assert_eq!(fix(&r, "vamos al Cafe central"), "vamos al Café central");
+    }
+
+    #[test]
+    fn terms_with_inner_capitals_or_digits_still_fold_match_lowercase() {
+        let r = words(&["WorkOS", "GitHub", "5G", "Q1"]);
+        assert_eq!(
+            fix(&r, "we use work os and workos"),
+            "we use WorkOS and WorkOS"
+        );
+        assert_eq!(fix(&r, "push to github"), "push to GitHub");
+        assert_eq!(fix(&r, "a 5g phone in q1"), "a 5G phone in Q1");
+    }
+
+    #[test]
+    fn nothing_inside_an_email_url_or_path_changes() {
+        let r = Replacer::new(
+            ["WorkOS", "GitHub", "Medellín", "UX/UI"],
+            [rule("catapult", "Katapult")],
+        );
+        for text in [
+            "mail ana@workos.com today",
+            "see src/workos/client.ts",
+            "open https://github.com/foo now",
+            "see github.com/foo",
+            "go to www.workos.com",
+            "C:\\Users\\catapult\\notes.txt",
+            "the catapult.dev site",
+            "ana.Medellin@mail.co",
+        ] {
+            assert_eq!(fix(&r, text), text, "{text}");
+        }
+        // Plain words around an address are still fixed.
+        assert_eq!(
+            fix(&r, "work os docs at docs.example.com, catapult."),
+            "WorkOS docs at docs.example.com, Katapult."
+        );
+        assert_eq!(fix(&r, "the ux/ui kit"), "the UX/UI kit");
+    }
+
+    #[test]
+    fn text_and_terms_compare_in_nfc() {
+        // A decomposed accent in the text: one accent in the result. Text
+        // already right is no change, so it comes back as given.
+        let r = words(&["Café", "Medellín"]);
+        let decomposed = "vamos al Cafe\u{301} y a Medelli\u{301}n";
+        assert_eq!(fix(&r, decomposed), decomposed);
+        assert_eq!(
+            fix(&r, "vamos al Cafe\u{301} y a Medellin"),
+            "vamos al Café y a Medellín"
+        );
+        assert_eq!(fix(&r, "vamos al Cafe central"), "vamos al Café central");
+        // A decomposed term writes its composed spelling.
+        let r = words(&["Medelli\u{301}n"]);
+        assert_eq!(fix(&r, "en Medellin"), "en Medellín");
+        // Nothing to change: the text comes back exactly as given.
+        let decomposed = "un cafe\u{301} solo";
+        assert_eq!(fix(&r, decomposed), decomposed);
+        // A rule matches either form.
+        let r = rules(&[("cafe\u{301}", "coffee")]);
+        assert_eq!(fix(&r, "un café"), "un coffee");
+    }
+
+    #[test]
     fn custom_words_keep_a_possessive() {
         let r = words(&["Medellín", "WorkOS"]);
-        assert_eq!(fix(&r, "Medellin's weather"), "Medellín's weather");
+        assert_eq!(
+            fix(&r, "I love Medellin's weather"),
+            "I love Medellín's weather"
+        );
         assert_eq!(fix(&r, "work os's docs"), "WorkOS's docs");
     }
 

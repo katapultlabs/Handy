@@ -1778,19 +1778,59 @@ pub(crate) fn word_corrections(settings: &AppSettings) -> Replacer {
     )
 }
 
+/// True when fuzzy correction proposes for these settings: learning is on
+/// and there are Custom Words. Cheap, so the paste path can ask it.
+pub(crate) fn fuzzy_proposes(settings: &AppSettings) -> bool {
+    settings.experimental_enabled && !settings.custom_words.is_empty()
+}
+
 /// What fuzzy correction would write for `text`, when that differs and
-/// learning is on. The caller hands the pair to the learner as source
-/// `fuzzy`, which only proposes. `None` when there is nothing to propose.
-pub(crate) fn fuzzy_proposal(text: &str, settings: &AppSettings) -> Option<String> {
-    if !settings.experimental_enabled || settings.custom_words.is_empty() {
+/// learning is on, as `(original, proposal)`. The caller hands the pair to
+/// the learner as source `fuzzy`, which only proposes. `None` when there is
+/// nothing to propose.
+///
+/// Both sides come back with whitespace collapsed to single spaces, as
+/// fuzzy correction writes its output, so a line break or a double space
+/// is never a proposal. It takes tens of milliseconds on a long dictation:
+/// call it off the paste path. A panic inside fuzzy correction proposes
+/// nothing.
+pub(crate) fn fuzzy_proposal(text: &str, settings: &AppSettings) -> Option<(String, String)> {
+    if !fuzzy_proposes(settings) {
         return None;
     }
-    let fuzzy = apply_custom_words(
-        text,
-        &settings.custom_words,
-        settings.word_correction_threshold,
-    );
-    (fuzzy != text).then_some(fuzzy)
+    let fuzzy = catch_unwind(AssertUnwindSafe(|| {
+        apply_custom_words(
+            text,
+            &settings.custom_words,
+            settings.word_correction_threshold,
+        )
+    }))
+    .map_err(|payload| {
+        error!(
+            "Fuzzy correction panicked: {}; nothing proposed",
+            panic_payload_message(payload.as_ref())
+        );
+    })
+    .ok()?;
+    let collapse = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (original, proposal) = (collapse(text), collapse(&fuzzy));
+    (proposal != original).then_some((original, proposal))
+}
+
+/// The exact tier over an LLM's reply, which can undo a correction
+/// ("Katapult" back to "Catapult"). Notes what it applied. Fails open: a
+/// panic keeps the reply as the LLM wrote it.
+pub(crate) fn correct_post_processed(
+    reply: String,
+    settings: &AppSettings,
+    language: Option<&str>,
+) -> String {
+    fail_open_text_transform(reply, |reply| {
+        let (out, applied, fixes) =
+            word_corrections(settings).apply_and_report_fixes(&reply, language);
+        crate::dictionary_store::note_applied(applied, fixes);
+        out
+    })
 }
 
 /// The exact tier, filler removal, and normalization of `heard`, as
@@ -1862,12 +1902,41 @@ pub(crate) fn trace_text(
     (text, changes)
 }
 
+/// Whether the word corrections a post-processing pass applies count
+/// toward the next pasted dictation's usage.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Usage {
+    /// A dictation: its corrections are counted when it is pasted.
+    Count,
+    /// A background job: never pasted, so its corrections must not land on
+    /// the next dictation's counts.
+    Ignore,
+}
+
 fn post_process_transcription_text(
     raw: String,
     settings: &AppSettings,
     custom_words_already_prompted: bool,
     output_language: &OutputLanguageEvidence,
     supported_languages: &[String],
+) -> String {
+    post_process_transcription_text_for(
+        raw,
+        settings,
+        custom_words_already_prompted,
+        output_language,
+        supported_languages,
+        Usage::Count,
+    )
+}
+
+pub(super) fn post_process_transcription_text_for(
+    raw: String,
+    settings: &AppSettings,
+    custom_words_already_prompted: bool,
+    output_language: &OutputLanguageEvidence,
+    supported_languages: &[String],
+    usage: Usage,
 ) -> String {
     fail_open_text_transform(raw, |raw| {
         // Last-resort language evidence: confidence-gated detection from the
@@ -1920,6 +1989,8 @@ fn post_process_transcription_text(
                 crate::dictionary_sound::matcher_for(settings).apply(&corrected);
             if !hits.is_empty() {
                 debug!("Sound tier wrote {} word(s)", hits.len());
+            }
+            if !hits.is_empty() && usage == Usage::Count {
                 crate::dictionary_store::note_sound(
                     hits,
                     spans.into_iter().map(|span| span.wrote).collect(),
@@ -1945,7 +2016,9 @@ fn post_process_transcription_text(
             });
             let (out, applied, fixes) =
                 replacer.apply_and_report_fixes(&corrected, language.as_deref());
-            crate::dictionary_store::note_applied(applied, fixes);
+            if usage == Usage::Count {
+                crate::dictionary_store::note_applied(applied, fixes);
+            }
             out
         };
 
@@ -2007,7 +2080,7 @@ where
         Ok(processed) => processed,
         Err(payload) => {
             error!(
-                "Optional transcription text post-processing panicked: {}; using the raw transcription",
+                "Optional transcription text post-processing panicked: {}; using the text as it was before it",
                 panic_payload_message(payload.as_ref())
             );
             fallback
@@ -2279,6 +2352,28 @@ mod tests {
         });
 
         assert_eq!(result, raw);
+    }
+
+    #[test]
+    fn the_exact_tier_runs_again_on_an_llm_reply() {
+        let settings = AppSettings {
+            custom_words: vec!["WorkOS".to_string()],
+            word_replacements: vec![crate::settings::WordReplacement {
+                from: "catapult".to_string(),
+                to: "Katapult".to_string(),
+                language: None,
+                match_case: false,
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            correct_post_processed(
+                "The catapult team moved to work os.".to_string(),
+                &settings,
+                None
+            ),
+            "The Katapult team moved to WorkOS."
+        );
     }
 
     #[test]
@@ -2626,6 +2721,68 @@ mod tests {
         assert!(matches!(plan.task, Task::Transcribe));
         assert_eq!(plan.language.as_deref(), Some("es"));
         assert_eq!(plan.target_language, None);
+    }
+
+    #[test]
+    fn fuzzy_proposal_ignores_whitespace_and_needs_learning_on() {
+        let settings = AppSettings {
+            experimental_enabled: true,
+            custom_words: vec!["Katapult".to_string()],
+            ..Default::default()
+        };
+        // Only line breaks, double or trailing spaces: nothing to propose.
+        for text in [
+            "First line.\nSecond line.",
+            "one  two",
+            "one two ",
+            "para one\n\npara two",
+        ] {
+            assert_eq!(fuzzy_proposal(text, &settings), None, "{text:?}");
+        }
+        // A real change: both sides in the same spacing, so only the words
+        // differ.
+        assert_eq!(
+            fuzzy_proposal("we met the\ncatapult  team", &settings),
+            Some((
+                "we met the catapult team".to_string(),
+                "we met the Katapult team".to_string()
+            ))
+        );
+        // Learning off, or no Custom Words: fuzzy correction acts instead.
+        let off = AppSettings {
+            experimental_enabled: false,
+            ..settings.clone()
+        };
+        assert!(!fuzzy_proposes(&off));
+        assert_eq!(fuzzy_proposal("the catapult team", &off), None);
+        let empty = AppSettings {
+            custom_words: Vec::new(),
+            ..settings
+        };
+        assert!(!fuzzy_proposes(&empty));
+    }
+
+    #[test]
+    #[ignore = "optimized timing; run with --release --ignored --nocapture"]
+    fn fuzzy_proposal_timing() {
+        let words: Vec<String> = (0..60).map(|i| format!("Termino{i}x")).collect();
+        let settings = AppSettings {
+            experimental_enabled: true,
+            custom_words: words,
+            ..Default::default()
+        };
+        let sentence = "so today we are going to talk about the catapult team and \
+                        the work os migration that started last week, ";
+        for repeat in [5usize, 20, 60] {
+            let text = sentence.repeat(repeat);
+            let n = text.split_whitespace().count();
+            let start = std::time::Instant::now();
+            let _ = std::hint::black_box(fuzzy_proposal(&text, &settings));
+            println!(
+                "{n} words x 60 custom words: fuzzy_proposal {:?}",
+                start.elapsed()
+            );
+        }
     }
 
     #[test]

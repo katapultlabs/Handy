@@ -495,10 +495,11 @@ pub(crate) async fn process_transcription_output(
             PostProcessOutcome::Done(processed_text) => {
                 // The LLM can undo a correction ("Katapult" back to
                 // "Catapult"), so the exact tier runs again on its reply.
-                let (processed_text, applied, fixes) =
-                    crate::managers::transcription::word_corrections(&settings)
-                        .apply_and_report_fixes(&processed_text, language);
-                crate::dictionary_store::note_applied(applied, fixes);
+                let processed_text = crate::managers::transcription::correct_post_processed(
+                    processed_text,
+                    &settings,
+                    language,
+                );
                 post_processed_text = Some(processed_text.clone());
                 final_text = processed_text;
 
@@ -955,18 +956,25 @@ impl ShortcutAction for TranscribeAction {
                             }
 
                             // Fork: what fuzzy correction would have changed
-                            // becomes a suggestion, off the paste path.
-                            if let Some(proposal) = crate::managers::transcription::fuzzy_proposal(
-                                &final_text,
-                                &get_settings(&ah),
-                            ) {
+                            // becomes a suggestion. Worked out on its own
+                            // thread: it takes tens of milliseconds on a long
+                            // dictation, and the paste must not wait for it.
+                            let settings = get_settings(&ah);
+                            if crate::managers::transcription::fuzzy_proposes(&settings) {
                                 if let Some(dm) = ah
                                     .try_state::<Arc<crate::dictionary_store::DictionaryManager>>()
                                 {
                                     let dm = Arc::clone(&dm);
-                                    let (original, language) =
+                                    let (text, language) =
                                         (final_text.clone(), paste_language.clone());
                                     tauri::async_runtime::spawn_blocking(move || {
+                                        let Some((original, proposal)) =
+                                            crate::managers::transcription::fuzzy_proposal(
+                                                &text, &settings,
+                                            )
+                                        else {
+                                            return;
+                                        };
                                         if let Err(err) = dm.learn_from_edit(
                                             &original,
                                             &proposal,
@@ -1197,19 +1205,26 @@ impl ShortcutAction for PasteLastTranscriptAction {
             return;
         }
 
-        // Paste runs on the main thread, like the transcription pipeline.
+        // Off the main thread, like the transcription pipeline's paste: the
+        // paste sleeps between steps and waits for the capture hook, and a
+        // paste into Handy's own windows needs the main thread free.
         let ah = app.clone();
         let language = entry.language.clone();
-        let _ = app.run_on_main_thread(move || {
-            crate::dictionary_capture::set_paste_language(language);
-            if let Err(e) = utils::paste(text, ah.clone()) {
-                error!("paste_last_transcript: paste failed: {}", e);
-                notices::raise(
-                    &ah,
-                    Notice::new(NoticeCode::PasteFailed, NoticeSource::Dictation),
-                );
-            }
-        });
+        let spawned = std::thread::Builder::new()
+            .name("paste".into())
+            .spawn(move || {
+                crate::dictionary_capture::set_paste_language(language);
+                if let Err(e) = utils::paste(text, ah.clone()) {
+                    error!("paste_last_transcript: paste failed: {}", e);
+                    notices::raise(
+                        &ah,
+                        Notice::new(NoticeCode::PasteFailed, NoticeSource::Dictation),
+                    );
+                }
+            });
+        if let Err(e) = spawned {
+            error!("paste_last_transcript: could not start the paste thread: {e}");
+        }
     }
 
     fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
