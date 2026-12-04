@@ -1126,72 +1126,106 @@ mod macos_impl {
         tx
     }
 
+    /// What one turn of the capture loop says to do next.
+    enum Turn {
+        Continue,
+        /// The paste side hung up: the app is quitting.
+        Exit,
+    }
+
     fn run(app: AppHandle, rx: Receiver<Msg>) {
         let mut anchor: Option<Anchor> = None;
         loop {
-            // With no anchor there is no timer and no run-loop polling. The
-            // thread sleeps until the next paste asks for a snapshot.
-            if anchor.is_none() {
-                match rx.recv() {
-                    Ok(msg) => handle_msg(&app, msg, &mut anchor),
-                    Err(_) => return,
-                }
-                continue;
-            }
-
-            loop {
-                match rx.try_recv() {
-                    Ok(msg) => handle_msg(&app, msg, &mut anchor),
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
-                }
-            }
-            let Some(a) = anchor.as_mut() else {
-                continue;
-            };
-
-            let now = Instant::now();
-            if a.created.elapsed() > Duration::from_secs(ANCHOR_TTL_SECS) {
-                // An edit still waiting is judged, but not as a final read.
-                debug!("capture: anchor expired");
-                close_anchor(&app, &mut anchor, Close::Unknown, true);
-                anchor = None;
-                continue;
-            }
-
-            if a.observer.as_mut().is_some_and(ValueObserver::take_change) {
-                a.temporal.value_changed(now);
-            }
-
-            if let Some(action) = a.temporal.due_action(now) {
-                apply_temporal_action(&app, action, &mut anchor);
-                continue;
-            }
-
-            let Some(a) = anchor.as_ref() else {
-                continue;
-            };
-            let ttl_deadline = a.created + Duration::from_secs(ANCHOR_TTL_SECS);
-            let next_deadline = a.temporal.next_deadline().unwrap_or(ttl_deadline);
-            let wait = next_deadline.saturating_duration_since(Instant::now());
-            if a.observer.is_some() {
-                // Pumping delivers AX callbacks on this dedicated thread.
-                // Slice the wait because mpsc sends cannot wake a CFRunLoop.
-                CFRunLoop::run_in_mode(
-                    unsafe { kCFRunLoopDefaultMode },
-                    wait.min(Duration::from_millis(RUN_LOOP_SLICE_MS)),
-                    true,
-                );
-            } else {
-                // recv_timeout is interruptible by snapshot/check/cancel, so
-                // the unsupported-app fallback does no extra channel polling.
-                match rx.recv_timeout(wait) {
-                    Ok(msg) => handle_msg(&app, msg, &mut anchor),
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+            // One bad read (an application answering with something
+            // unexpected) must not stop capture until Handy restarts. A
+            // panic drops only the current anchor. The paste never waits on
+            // this: a snapshot request whose turn panics drops its ack, and
+            // the paste goes ahead at once.
+            let turn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_turn(&app, &rx, &mut anchor)
+            }));
+            match turn {
+                Ok(Turn::Continue) => {}
+                Ok(Turn::Exit) => return,
+                Err(_) => {
+                    warn!("capture: a read failed unexpectedly; dropping this anchor");
+                    let stale = anchor.take();
+                    let app = &app;
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                        drop(stale);
+                        count(app, "capture_panic", None);
+                    }));
                 }
             }
         }
+    }
+
+    fn run_turn(app: &AppHandle, rx: &Receiver<Msg>, anchor: &mut Option<Anchor>) -> Turn {
+        // With no anchor there is no timer and no run-loop polling. The
+        // thread sleeps until the next paste asks for a snapshot.
+        if anchor.is_none() {
+            return match rx.recv() {
+                Ok(msg) => {
+                    handle_msg(app, msg, anchor);
+                    Turn::Continue
+                }
+                Err(_) => Turn::Exit,
+            };
+        }
+
+        loop {
+            match rx.try_recv() {
+                Ok(msg) => handle_msg(app, msg, anchor),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return Turn::Exit,
+            }
+        }
+        let Some(a) = anchor.as_mut() else {
+            return Turn::Continue;
+        };
+
+        let now = Instant::now();
+        if a.created.elapsed() > Duration::from_secs(ANCHOR_TTL_SECS) {
+            // An edit still waiting is judged, but not as a final read.
+            debug!("capture: anchor expired");
+            close_anchor(app, anchor, Close::Unknown, true);
+            *anchor = None;
+            return Turn::Continue;
+        }
+
+        if a.observer.as_mut().is_some_and(ValueObserver::take_change) {
+            a.temporal.value_changed(now);
+        }
+
+        if let Some(action) = a.temporal.due_action(now) {
+            apply_temporal_action(app, action, anchor);
+            return Turn::Continue;
+        }
+
+        let Some(a) = anchor.as_ref() else {
+            return Turn::Continue;
+        };
+        let ttl_deadline = a.created + Duration::from_secs(ANCHOR_TTL_SECS);
+        let next_deadline = a.temporal.next_deadline().unwrap_or(ttl_deadline);
+        let wait = next_deadline.saturating_duration_since(Instant::now());
+        if a.observer.is_some() {
+            // Pumping delivers AX callbacks on this dedicated thread.
+            // Slice the wait because mpsc sends cannot wake a CFRunLoop.
+            CFRunLoop::run_in_mode(
+                unsafe { kCFRunLoopDefaultMode },
+                wait.min(Duration::from_millis(RUN_LOOP_SLICE_MS)),
+                true,
+            );
+        } else {
+            // recv_timeout is interruptible by snapshot/check/cancel, so
+            // the unsupported-app fallback does no extra channel polling.
+            match rx.recv_timeout(wait) {
+                Ok(msg) => handle_msg(app, msg, anchor),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Turn::Exit,
+            }
+        }
+        Turn::Continue
     }
 
     fn handle_msg(app: &AppHandle, msg: Msg, anchor: &mut Option<Anchor>) {
@@ -1282,12 +1316,39 @@ mod macos_impl {
         }
     }
 
-    fn cf_to_string(v: &Retained) -> Option<String> {
-        if v.0.is_null() {
+    /// The UTF-16 units of a CFString value, or `None` when the value is not
+    /// a string. AX text is UTF-16 and can hold a lone surrogate: a window
+    /// cut inside an emoji. `CFString::to_string` asserts on that and would
+    /// stop the capture thread, so the units are copied as they are.
+    pub(super) fn cf_utf16(v: CFTypeRef) -> Option<Vec<u16>> {
+        use core_foundation::base::CFGetTypeID;
+        use core_foundation::string::{
+            CFStringGetCharacters, CFStringGetLength, CFStringGetTypeID,
+        };
+        if v.is_null() || unsafe { CFGetTypeID(v) } != unsafe { CFStringGetTypeID() } {
             return None;
         }
-        let s = unsafe { CFString::wrap_under_get_rule(v.0 as CFStringRef) };
-        Some(s.to_string())
+        let s = v as CFStringRef;
+        let len = unsafe { CFStringGetLength(s) }.max(0);
+        let mut units = vec![0u16; len as usize];
+        if len > 0 {
+            unsafe {
+                CFStringGetCharacters(
+                    s,
+                    CFRange {
+                        location: 0,
+                        length: len,
+                    },
+                    units.as_mut_ptr(),
+                )
+            };
+        }
+        Some(units)
+    }
+
+    /// A CFString value as text; a lone surrogate becomes U+FFFD.
+    fn cf_to_string(v: &Retained) -> Option<String> {
+        cf_utf16(v.0).map(|units| String::from_utf16_lossy(&units))
     }
 
     /// The focused element and its process. Ask the frontmost application
@@ -1381,6 +1442,13 @@ mod macos_impl {
 
     fn char_count(element: AXUIElementRef) -> Option<i64> {
         let v = ax_attr(element, "AXNumberOfCharacters")?;
+        // An application can answer with another type; never read it as a
+        // number.
+        if unsafe { core_foundation::base::CFGetTypeID(v.0) }
+            != unsafe { core_foundation::number::CFNumberGetTypeID() }
+        {
+            return None;
+        }
         let n = unsafe { CFNumber::wrap_under_get_rule(v.0 as _) };
         n.to_i64()
     }
@@ -1426,9 +1494,8 @@ mod macos_impl {
         // Fallback: full value read, truncated to a window at once. The rest
         // of the value is dropped here and never leaves this function.
         let v = ax_attr(element, "AXValue")?;
-        let full = cf_to_string(&v)?;
-        let units: Vec<u16> = full.encode_utf16().collect();
-        drop(full);
+        let units = cf_utf16(v.0)?;
+        drop(v);
         let end = (start + len).min(units.len()).min(start + FALLBACK_WINDOW);
         let start = start.min(units.len());
         Some(String::from_utf16_lossy(&units[start..end]))
@@ -2345,5 +2412,44 @@ mod tests {
         // Nothing changed: nothing waits.
         let replay = super::replay(PASTED, &[], ReplayClose::Idle);
         assert_eq!(replay.outcome, "nothing_waiting");
+    }
+
+    /// Finding 9: AX text cut inside an emoji used to panic the capture
+    /// thread in `CFString::to_string`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn ax_text_with_a_lone_surrogate_reads_with_a_replacement_character() {
+        use core_foundation::base::{kCFAllocatorDefault, CFRelease, TCFType};
+        use core_foundation::string::CFStringCreateWithCharacters;
+        let read = |units: &[u16]| unsafe {
+            let s = CFStringCreateWithCharacters(
+                kCFAllocatorDefault,
+                units.as_ptr(),
+                units.len() as isize,
+            );
+            let out = macos_impl::cf_utf16(s as _).map(|u| String::from_utf16_lossy(&u));
+            CFRelease(s as _);
+            out
+        };
+        let head: Vec<u16> = "\u{1F642} hello".encode_utf16().collect();
+        assert_eq!(read(&head).as_deref(), Some("\u{1F642} hello"));
+        // The window starts on the low surrogate.
+        assert_eq!(read(&head[1..]).as_deref(), Some("\u{FFFD} hello"));
+        // The window ends on the high surrogate.
+        let tail: Vec<u16> = "hello \u{1F642}".encode_utf16().collect();
+        assert_eq!(
+            read(&tail[..tail.len() - 1]).as_deref(),
+            Some("hello \u{FFFD}")
+        );
+        assert_eq!(read(&[]).as_deref(), Some(""));
+        // A value that is not a string is not read as one.
+        let number = core_foundation::number::CFNumber::from(7);
+        assert_eq!(macos_impl::cf_utf16(number.as_CFTypeRef()), None);
+        // The cut text still settles: the paste is seen, nothing panics.
+        let window = read(&head[1..]).unwrap();
+        assert_eq!(
+            settle_window("hello", &window, 0, None),
+            SettledObservation::Unchanged
+        );
     }
 }
