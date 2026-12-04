@@ -17,6 +17,7 @@ import { WhatsNewPreview } from "./WhatsNewPreview";
 import { KeyboardDiagnostic } from "./KeyboardDiagnostic";
 import { DebugRun, OnboardingPreview } from "./OnboardingPreview";
 import { CorrectionLab } from "./CorrectionLab";
+import { CaptureCoverage } from "./CaptureCoverage";
 import { Playground } from "./Playground";
 import type { OnboardingStep } from "../../onboarding/onboardingStore";
 
@@ -43,6 +44,7 @@ export const DebugSettings: React.FC<DebugSettingsProps> = ({
           </summary>
           <div className="pt-2">
             <CorrectionLab />
+            <CaptureCoverage />
           </div>
         </details>
       </SettingsGroup>

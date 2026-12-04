@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Laboratoř oprav",
+        "captureByApp": "Zachycení podle aplikace (30 dní)",
+        "captureByAppNone": "Zatím nebylo započítáno žádné vložení",
         "description": "Vyzkoušejte opravy na izolované kopii učení. Váš slovník a nastavení se nikdy nezmění.",
         "handyWrote": "Handy napsal",
         "youCorrected": "Opravili jste na",

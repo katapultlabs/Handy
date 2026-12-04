@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Phòng thử nghiệm sửa lỗi",
+        "captureByApp": "Ghi nhận theo ứng dụng (30 ngày)",
+        "captureByAppNone": "Chưa đếm lần dán nào",
         "description": "Thử các chỉnh sửa trên một bản sao tách biệt của bộ học. Từ điển và cài đặt của bạn không bao giờ thay đổi.",
         "handyWrote": "Handy đã viết",
         "youCorrected": "Bạn đã sửa thành",

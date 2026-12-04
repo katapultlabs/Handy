@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Düzeltme Laboratuvarı",
+        "captureByApp": "Uygulamaya göre yakalama (30 gün)",
+        "captureByAppNone": "Henüz sayılan yapıştırma yok",
         "description": "Düzeltmeleri öğrenme sisteminin yalıtılmış bir kopyasında deneyin. Sözlüğünüz ve ayarlarınız asla değişmez.",
         "handyWrote": "Handy şunu yazdı",
         "youCorrected": "Şuna düzelttiniz",

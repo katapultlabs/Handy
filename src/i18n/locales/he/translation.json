@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "מעבדת תיקונים",
+        "captureByApp": "לכידה לפי אפליקציה (30 ימים)",
+        "captureByAppNone": "עדיין לא נספרו הדבקות",
         "description": "נסו תיקונים על עותק מבודד של מנגנון הלמידה. המילון וההגדרות שלכם אף פעם לא משתנים.",
         "handyWrote": "Handy כתב",
         "youCorrected": "תיקנת ל",

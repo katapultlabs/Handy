@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Correctielab",
+        "captureByApp": "Vastleggen per app (30 dagen)",
+        "captureByAppNone": "Nog geen plakacties geteld",
         "description": "Probeer correcties op een geïsoleerde kopie van de leerfunctie. Je woordenboek en instellingen veranderen nooit.",
         "handyWrote": "Handy schreef",
         "youCorrected": "Jij corrigeerde het naar",

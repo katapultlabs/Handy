@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Javítási labor",
+        "captureByApp": "Rögzítés alkalmazásonként (30 nap)",
+        "captureByAppNone": "Még nincs megszámolt beillesztés",
         "description": "Próbálj ki javításokat a tanulás elkülönített másolatán. A szótárad és a beállításaid soha nem változnak.",
         "handyWrote": "A Handy ezt írta",
         "youCorrected": "Ezt javítottad rá",

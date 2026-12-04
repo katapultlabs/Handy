@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "纠错实验室",
+        "captureByApp": "按应用统计的捕获（30 天）",
+        "captureByAppNone": "尚未统计任何粘贴",
         "description": "在学习器的沙盒副本上试验纠错。你的词典和设置不会有任何改变。",
         "handyWrote": "Handy 写成",
         "youCorrected": "你改成了",

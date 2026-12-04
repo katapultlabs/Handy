@@ -106,7 +106,9 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
 //
 // `counters`: per local day, how often each learner event happened (a
 // question shown, a pair held, a drop and its reason). Counts only, never
-// text, so the noise budget can be measured on the device.
+// text, so the noise budget can be measured on the device. Capture's
+// coverage counters also have a per-application twin, `name@bundle.id`
+// (only a bundle identifier, never a title or text).
 const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         from_text   TEXT NOT NULL,

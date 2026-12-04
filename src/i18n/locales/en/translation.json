@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Correction Lab",
+        "captureByApp": "Capture by app (30 days)",
+        "captureByAppNone": "No pastes counted yet",
         "description": "Try corrections on a sandbox copy of the learner. Your Dictionary and settings never change.",
         "handyWrote": "Handy wrote",
         "youCorrected": "You corrected it to",

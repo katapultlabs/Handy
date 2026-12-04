@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Laboratori de correccions",
+        "captureByApp": "Captura per aplicació (30 dies)",
+        "captureByAppNone": "Encara no s'ha comptat cap enganxada",
         "description": "Prova correccions en una còpia aïllada de l'aprenentatge. El teu diccionari i els teus ajustos no canvien mai.",
         "handyWrote": "Handy ha escrit",
         "youCorrected": "Ho has corregit a",

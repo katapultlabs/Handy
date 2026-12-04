@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Lab Koreksi",
+        "captureByApp": "Tangkapan per aplikasi (30 hari)",
+        "captureByAppNone": "Belum ada tempelan yang dihitung",
         "description": "Coba koreksi pada salinan terisolasi dari pembelajaran. Kamus dan pengaturan Anda tidak pernah berubah.",
         "handyWrote": "Handy menulis",
         "youCorrected": "Anda mengoreksi menjadi",
