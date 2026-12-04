@@ -702,17 +702,17 @@ fn observe_reading(
     if is_evidence(source) && (fresh || !reverted.is_empty()) {
         add_corrections(conn, now, 1)?;
     }
-    // A heard form becomes the sound tier's evidence for its term only once
-    // a rule writes that term from it, or the person fixed it explicitly. A
-    // held pair's form would otherwise let the tier write what the learner
-    // still holds back.
+    // A heard form is taught to the sound tier as evidence for its term only
+    // once a rule writes that term from it, or the person fixed it
+    // explicitly. A held pair's form would otherwise let the tier write what
+    // the learner still holds back. A rejected surface stays rejected.
     if sound.is_some() {
         for pair in pairs.iter().filter(|pair| pair.to_class.is_term()) {
             let ruled =
                 get_by_keys(conn, &pair.from, &pair.to)?.is_some_and(|row| row.state == "active");
             let explicit_term = source == "history" && pair.decision == Decision::Term;
             if ruled || explicit_term {
-                note_form(conn, &pair.to, &pair.from, &spoken, dictation, now)?;
+                teach_form(conn, &pair.to, &pair.from, &spoken, dictation, now)?;
             }
             let learned_now = outcome.notices.iter().any(|notice| {
                 notice.kind == crate::correction_notices::CorrectionNoticeKind::Learned
@@ -723,7 +723,7 @@ fn observe_reading(
                 // "JFR") are its evidence too, now that it writes.
                 for (heard, ids) in held_forms_of(conn, &pair.to)? {
                     for id in ids.iter().filter(|id| !id.starts_with(FUZZY_PREFIX)) {
-                        note_form(conn, &pair.to, &heard, &spoken, id, now)?;
+                        teach_form(conn, &pair.to, &heard, &spoken, id, now)?;
                     }
                 }
             }
@@ -736,7 +736,7 @@ fn observe_reading(
 #[path = "dictionary_store_sound.rs"]
 mod sound_evidence;
 pub(crate) use sound_evidence::{load_sound_state, record_sound_applied, term_dictations};
-use sound_evidence::{note_form, SoundFeedback};
+use sound_evidence::{teach_form, SoundFeedback};
 
 /// Counts the questions and the rules learned without a click that one call
 /// raised.
@@ -1193,6 +1193,16 @@ pub(crate) fn confirm(
     outcome.settings_changed = true;
     set_state(conn, id, "active", true, now)?;
     set_rule_written(conn, id, written)?;
+    // Accepted: the heard form is the term's evidence now.
+    let spoken = settings.spoken_languages.clone();
+    teach_form(
+        conn,
+        &row.right,
+        &row.wrong,
+        &spoken,
+        &format!("confirm:{id}"),
+        now,
+    )?;
     outcome.report.added.push(require(conn, id)?);
     Ok(outcome)
 }
@@ -3682,6 +3692,31 @@ mod review_tests {
         let matcher =
             crate::dictionary_sound::SoundMatcher::new(&s, &load_sound_state(&conn).unwrap());
         assert!(!matcher.apply("Y JFE está.").0.contains("Yoifer"));
+    }
+
+    #[test]
+    fn f5_history_fix_of_an_invented_name_then_undo_stops_the_sound_tier() {
+        // Review 5, first case: "Y JFE está." -> "Y Yoifer está." in
+        // History, then Undo. Before, the matcher kept writing Yoifer.
+        let (conn, mut s) = (fresh(), settings());
+        let out = edit(&conn, &mut s, "Y JFE está.", "Y Yoifer está.", "history");
+        assert_eq!(kinds(&out), vec![Learned]);
+        let taught = load_sound_state(&conn).unwrap();
+        assert_eq!(forms_of(&conn, "Yoifer").0, ["JFE"], "taught as evidence");
+        // With the rule out of the way, the tier alone writes it.
+        let mut no_rule = s.clone();
+        no_rule.word_replacements.clear();
+        let before = crate::dictionary_sound::SoundMatcher::new(&no_rule, &taught);
+        assert!(before.apply("Y JFE está.").0.contains("Yoifer"), "premise");
+
+        reject(&conn, &mut s, out.report.added[0].id, 2_000).unwrap();
+        assert!(s.word_replacements.is_empty());
+        let state = load_sound_state(&conn).unwrap();
+        assert_eq!(forms_of(&conn, "Yoifer"), (vec![], vec!["JFE".to_string()]));
+        // Even with the word typed back as a Custom Word.
+        s.custom_words.push("Yoifer".into());
+        let after = crate::dictionary_sound::SoundMatcher::new(&s, &state);
+        assert!(!after.apply("Y JFE está.").0.contains("Yoifer"));
     }
 
     #[test]
