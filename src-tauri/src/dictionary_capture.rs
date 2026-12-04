@@ -127,6 +127,9 @@ enum TemporalAction {
 /// A field emptied within this long of the last read counts as a sent
 /// message: that read showed what was sent.
 const SENT_FRESH_MS: u64 = 1_500;
+/// Until a read shows the paste, an empty field is the paste not landed
+/// yet, not a field cleared. After this long, it is: the anchor drops.
+const PASTE_LANDS_WITHIN_MS: u64 = 2_000;
 
 struct CaptureTemporalState {
     observer_supported: bool,
@@ -153,6 +156,10 @@ struct CaptureTemporalState {
     /// When the field was last read, to tell a sent message from a field
     /// emptied long after the last look.
     last_read: Option<std::time::Instant>,
+    /// A read has shown the paste, as pasted or edited. Before that, no
+    /// close is judged and an empty field does not end the anchor: the
+    /// first read can come before the paste lands.
+    seen_paste: bool,
 }
 
 impl CaptureTemporalState {
@@ -172,6 +179,7 @@ impl CaptureTemporalState {
             judged: None,
             fast_until: now + std::time::Duration::from_millis(FALLBACK_FAST_AFTER_PASTE_MS),
             last_read: None,
+            seen_paste: false,
         }
     }
 
@@ -280,6 +288,12 @@ impl CaptureTemporalState {
         if !self.observer_supported {
             self.next_read = Some(self.fallback_after(now));
         }
+        if matches!(
+            observation,
+            SettledObservation::Unchanged | SettledObservation::Edited { .. }
+        ) {
+            self.seen_paste = true;
+        }
         match observation {
             SettledObservation::Unchanged => {
                 // The person put the paste back, or this is the paste's own
@@ -310,6 +324,14 @@ impl CaptureTemporalState {
                     // A read after an unaligned one shows the text again.
                     self.stable_at = Some(now + std::time::Duration::from_millis(STABLE_CLOSE_MS));
                 }
+                None
+            }
+            // The paste has not landed yet: keep the anchor and read again.
+            SettledObservation::Cleared
+                if !self.seen_paste
+                    && now.saturating_duration_since(self.start)
+                        < std::time::Duration::from_millis(PASTE_LANDS_WITHIN_MS) =>
+            {
                 None
             }
             SettledObservation::Cleared => match self.pending() {
@@ -349,6 +371,9 @@ impl CaptureTemporalState {
     fn close_now(&mut self, close: Close, then_drop: bool) -> Option<TemporalAction> {
         self.stable_at = None;
         self.focus_check_at = None;
+        if !self.seen_paste {
+            return None;
+        }
         self.pending()?;
         Some(TemporalAction::Judge {
             close: if self.unresolved {
@@ -499,16 +524,25 @@ fn align_end(
         // A fix that lengthens the last word ("the SLN." -> "the asadón.")
         // aligns best as a deletion that stops early, often with ties. When
         // the paste ended in punctuation, its end is the first such mark at a
-        // word boundary after the best match, on the same line. Without that
-        // mark the span stays ambiguous.
+        // word boundary after the best match, on the same line. The search
+        // stops at the first sentence mark: text after it is not Handy's,
+        // even when the person changed the paste's own final mark ("Jon." ->
+        // "John!"). Without such a mark the span stays ambiguous.
         ends if sentence_end => {
             let from = *ends.first()?;
             let limit = (from + MAX_END_EXTENSION_CHARS).min(tail.len());
             let mark = (from..limit)
                 .take_while(|&index| !line_break(index))
                 .find(|&index| {
-                    tail[index] == last && tail.get(index + 1).is_none_or(|c| c.is_whitespace())
+                    (tail[index] == last || is_sentence_mark(tail[index]))
+                        && tail.get(index + 1).is_none_or(|c| c.is_whitespace())
                 })?;
+            // A different sentence mark ends the span only when the paste
+            // itself ended a sentence; after a closing quote or bracket it
+            // is ambiguous.
+            if tail[mark] != last && !is_sentence_mark(last) {
+                return None;
+            }
             mark + 1
         }
         _ => return None,
@@ -519,6 +553,14 @@ fn align_end(
         return None;
     }
     Some(end)
+}
+
+/// A mark that ends a sentence.
+fn is_sentence_mark(c: char) -> bool {
+    matches!(
+        c,
+        '.' | '!' | '?' | '\u{2026}' | '\u{3002}' | '\u{FF01}' | '\u{FF1F}'
+    )
 }
 
 /// The form a character is compared in. Applications reformat pasted text:
@@ -1985,9 +2027,11 @@ mod tests {
                 then_drop: true
             })
         );
+        // The paste was seen and never edited: nothing to judge.
         let mut quiet = CaptureTemporalState::new(start, true, PASTED);
+        quiet.observed(start, SettledObservation::Unchanged);
         assert_eq!(
-            quiet.observed(start, SettledObservation::Cleared),
+            quiet.observed(ms(start, 300), SettledObservation::Cleared),
             Some(TemporalAction::Drop)
         );
     }
@@ -2450,6 +2494,73 @@ mod tests {
         assert_eq!(
             settle_window("hello", &window, 0, None),
             SettledObservation::Unchanged
+        );
+    }
+
+    /// Finding 10: the first fallback read comes 200 ms after the snapshot
+    /// and can come before the paste lands. An empty field then is not a
+    /// cleared one.
+    #[test]
+    fn an_empty_field_before_the_paste_lands_keeps_the_anchor() {
+        let start = std::time::Instant::now();
+        let pasted = "hello there";
+        let mut state = CaptureTemporalState::new(start, false, pasted);
+        let early = ms(start, FALLBACK_FAST_MS);
+        assert_eq!(state.due_action(early), Some(TemporalAction::Read));
+        let seen = settle_window(pasted, "", 0, None);
+        assert_eq!(seen, SettledObservation::Cleared);
+        assert_eq!(state.observed(early, seen), None, "the anchor stays");
+        assert_eq!(state.close_now(Close::NextDictation, false), None);
+        // The paste lands, the person fixes it and sends: judged as usual.
+        state.observed(ms(start, 400), SettledObservation::Unchanged);
+        state.observed(ms(start, 1_000), edited("hello their"));
+        assert!(matches!(
+            state.observed(ms(start, 1_200), SettledObservation::Cleared),
+            Some(TemporalAction::Judge { .. })
+        ));
+        // A paste that never shows up ends the anchor once it is overdue.
+        let mut never = CaptureTemporalState::new(start, false, pasted);
+        assert_eq!(never.observed(early, SettledObservation::Cleared), None);
+        assert_eq!(
+            never.observed(
+                ms(start, PASTE_LANDS_WITHIN_MS),
+                SettledObservation::Cleared
+            ),
+            Some(TemporalAction::Drop)
+        );
+    }
+
+    /// Finding 10: a changed final mark used to extend the span to the next
+    /// matching mark, taking in text Handy did not paste.
+    #[test]
+    fn the_end_search_stops_at_the_first_sentence_mark() {
+        let pasted = "I will call Jon.";
+        let window = "I will call John! Then we go. More text here.";
+        assert_eq!(
+            settle_window(pasted, window, 0, None),
+            SettledObservation::Edited {
+                text: "I will call John!".into(),
+                caret: Caret::Unknown
+            }
+        );
+        // The same mark still ends the span where it did.
+        assert_eq!(
+            settle_window(pasted, "I will call John. Then we go.", 0, None),
+            SettledObservation::Edited {
+                text: "I will call John.".into(),
+                caret: Caret::Unknown
+            }
+        );
+        // After a closing bracket, a sentence mark before the bracket comes
+        // back is ambiguous: not aligned.
+        assert_eq!(
+            settle_window(
+                "call Jon (the new hire)",
+                "call John (the new higher. Then more)",
+                0,
+                None
+            ),
+            SettledObservation::Unresolved
         );
     }
 }
