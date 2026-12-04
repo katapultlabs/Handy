@@ -3605,7 +3605,11 @@ mod review_tests {
             .term(term)
             .map(|t| {
                 (
-                    t.forms.iter().map(|(form, _)| form.clone()).collect(),
+                    t.forms
+                        .iter()
+                        .filter(|f| f.evidence)
+                        .map(|f| f.form.clone())
+                        .collect(),
                     t.rejected.clone(),
                 )
             })

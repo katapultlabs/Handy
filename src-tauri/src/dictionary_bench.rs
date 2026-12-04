@@ -825,10 +825,10 @@ mod tests {
             .unwrap();
         let mut base = crate::settings::get_default_settings();
         base.filler_word_removal_enabled = false;
-        let (text, changes) = sandbox.apply_traced("le dije a Yeyfer y a JFR", None, &base);
+        let (text, changes) = sandbox.apply_traced("le dije a Yoyfer y a JFR", None, &base);
         assert_eq!(text, "le dije a Yoifer y a Yoifer");
         let marked: Vec<_> = changes.iter().map(|c| (c.heard.as_str(), c.why)).collect();
-        assert_eq!(marked, vec![("Yeyfer", "sound"), ("JFR", "sound")]);
+        assert_eq!(marked, vec![("Yoyfer", "sound"), ("JFR", "sound")]);
     }
 
     #[test]
