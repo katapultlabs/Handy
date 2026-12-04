@@ -7,8 +7,8 @@ use std::time::Instant;
 use transcribe_cpp::Transcript;
 
 use super::{
-    agreed_language, engine_error, post_process_transcription_text, real_time_factor, BatchContext,
-    Transcription, TranscriptionManager,
+    agreed_language, engine_error, post_process_transcription_text_for, real_time_factor,
+    BatchContext, Transcription, TranscriptionManager, Usage,
 };
 use crate::audio_toolkit::chunking::Chunker;
 use crate::engine_supervisor::EngineError;
@@ -111,12 +111,15 @@ impl TranscriptionManager {
             .into_iter()
             .map(|t| {
                 let output_language = setup.output_language(&settings, t.language);
-                post_process_transcription_text(
+                // Never pasted: its corrections must not count toward the
+                // next dictation's usage.
+                post_process_transcription_text_for(
                     t.text,
                     &settings,
                     setup.custom_words_prompted(),
                     &output_language,
                     &setup.languages,
+                    Usage::Ignore,
                 )
             })
             .filter(|p| !p.trim().is_empty())

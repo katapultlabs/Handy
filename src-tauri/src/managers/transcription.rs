@@ -1902,12 +1902,41 @@ pub(crate) fn trace_text(
     (text, changes)
 }
 
+/// Whether the word corrections a post-processing pass applies count
+/// toward the next pasted dictation's usage.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Usage {
+    /// A dictation: its corrections are counted when it is pasted.
+    Count,
+    /// A background job: never pasted, so its corrections must not land on
+    /// the next dictation's counts.
+    Ignore,
+}
+
 fn post_process_transcription_text(
     raw: String,
     settings: &AppSettings,
     custom_words_already_prompted: bool,
     output_language: &OutputLanguageEvidence,
     supported_languages: &[String],
+) -> String {
+    post_process_transcription_text_for(
+        raw,
+        settings,
+        custom_words_already_prompted,
+        output_language,
+        supported_languages,
+        Usage::Count,
+    )
+}
+
+pub(super) fn post_process_transcription_text_for(
+    raw: String,
+    settings: &AppSettings,
+    custom_words_already_prompted: bool,
+    output_language: &OutputLanguageEvidence,
+    supported_languages: &[String],
+    usage: Usage,
 ) -> String {
     fail_open_text_transform(raw, |raw| {
         // Last-resort language evidence: confidence-gated detection from the
@@ -1960,6 +1989,8 @@ fn post_process_transcription_text(
                 crate::dictionary_sound::matcher_for(settings).apply(&corrected);
             if !hits.is_empty() {
                 debug!("Sound tier wrote {} word(s)", hits.len());
+            }
+            if !hits.is_empty() && usage == Usage::Count {
                 crate::dictionary_store::note_sound(
                     hits,
                     spans.into_iter().map(|span| span.wrote).collect(),
@@ -1985,7 +2016,9 @@ fn post_process_transcription_text(
             });
             let (out, applied, fixes) =
                 replacer.apply_and_report_fixes(&corrected, language.as_deref());
-            crate::dictionary_store::note_applied(applied, fixes);
+            if usage == Usage::Count {
+                crate::dictionary_store::note_applied(applied, fixes);
+            }
             out
         };
 
