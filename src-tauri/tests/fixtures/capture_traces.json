@@ -47,9 +47,7 @@
       "close": "next_dictation",
       "close_at_ms": 9000,
       "expect": "hold",
-      "fired": [
-        "in_progress"
-      ]
+      "fired": ["in_progress"]
     },
     {
       "name": "half-typed name over a real word, then the next dictation",
@@ -76,9 +74,7 @@
       "close": "next_dictation",
       "close_at_ms": 9000,
       "expect": "hold_ask",
-      "fired": [
-        "in_progress"
-      ]
+      "fired": ["in_progress"]
     },
     {
       "name": "pause to look up a spelling: text still for 30 s",
@@ -101,9 +97,7 @@
       "close": "stable",
       "close_at_ms": 31800,
       "expect": "hold",
-      "fired": [
-        "in_progress"
-      ]
+      "fired": ["in_progress"]
     },
     {
       "name": "look up a spelling, come back, finish, move on",
@@ -186,9 +180,7 @@
       "close": "next_dictation",
       "close_at_ms": 7000,
       "expect": "hold",
-      "fired": [
-        "in_progress"
-      ]
+      "fired": ["in_progress"]
     },
     {
       "name": "next dictation right after the last keystroke",
@@ -208,9 +200,7 @@
       "close": "next_dictation",
       "close_at_ms": 1700,
       "expect": "hold",
-      "fired": [
-        "still_typing"
-      ]
+      "fired": ["still_typing"]
     },
     {
       "name": "two fixes in one paste",
@@ -262,10 +252,7 @@
       "close": "next_dictation",
       "close_at_ms": 12000,
       "expect": "hold",
-      "fired": [
-        "scope",
-        "bulk"
-      ]
+      "fired": ["scope", "bulk"]
     },
     {
       "name": "re-dictation or paste over a selection writes two words at once",
@@ -281,9 +268,7 @@
       "close": "next_dictation",
       "close_at_ms": 8000,
       "expect": "hold",
-      "fired": [
-        "bulk"
-      ]
+      "fired": ["bulk"]
     },
     {
       "name": "one word pasted over a selection",
@@ -318,10 +303,7 @@
       "close": "next_dictation",
       "close_at_ms": 9000,
       "expect": "hold",
-      "fired": [
-        "scope",
-        "bulk"
-      ]
+      "fired": ["scope", "bulk"]
     },
     {
       "name": "a fix typed, then undone (the undo restores two words at once)",
@@ -340,9 +322,7 @@
       "close": "next_dictation",
       "close_at_ms": 8000,
       "expect": "drop",
-      "fired": [
-        "bulk"
-      ]
+      "fired": ["bulk"]
     },
     {
       "name": "message sent: the fix stood for two reads, then the field emptied",
@@ -386,11 +366,7 @@
       "close": "cleared",
       "close_at_ms": 1300,
       "expect": "hold",
-      "fired": [
-        "final",
-        "still_typing",
-        "in_progress"
-      ]
+      "fired": ["final", "still_typing", "in_progress"]
     },
     {
       "name": "fix, pause, caret to the end, Enter",
@@ -440,9 +416,7 @@
       "close": "sent",
       "close_at_ms": 1800,
       "expect": "hold",
-      "fired": [
-        "in_progress"
-      ]
+      "fired": ["in_progress"]
     },
     {
       "name": "select-all and delete right after a fix",
@@ -462,10 +436,7 @@
       "close": "cleared",
       "close_at_ms": 1500,
       "expect": "hold",
-      "fired": [
-        "final",
-        "still_typing"
-      ]
+      "fired": ["final", "still_typing"]
     },
     {
       "name": "settled, typed again, then the field emptied",
@@ -491,10 +462,7 @@
       "close": "cleared",
       "close_at_ms": 3100,
       "expect": "hold",
-      "fired": [
-        "final",
-        "still_typing"
-      ]
+      "fired": ["final", "still_typing"]
     }
   ]
 }
