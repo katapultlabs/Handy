@@ -1205,19 +1205,26 @@ impl ShortcutAction for PasteLastTranscriptAction {
             return;
         }
 
-        // Paste runs on the main thread, like the transcription pipeline.
+        // Off the main thread, like the transcription pipeline's paste: the
+        // paste sleeps between steps and waits for the capture hook, and a
+        // paste into Handy's own windows needs the main thread free.
         let ah = app.clone();
         let language = entry.language.clone();
-        let _ = app.run_on_main_thread(move || {
-            crate::dictionary_capture::set_paste_language(language);
-            if let Err(e) = utils::paste(text, ah.clone()) {
-                error!("paste_last_transcript: paste failed: {}", e);
-                notices::raise(
-                    &ah,
-                    Notice::new(NoticeCode::PasteFailed, NoticeSource::Dictation),
-                );
-            }
-        });
+        let spawned = std::thread::Builder::new()
+            .name("paste".into())
+            .spawn(move || {
+                crate::dictionary_capture::set_paste_language(language);
+                if let Err(e) = utils::paste(text, ah.clone()) {
+                    error!("paste_last_transcript: paste failed: {}", e);
+                    notices::raise(
+                        &ah,
+                        Notice::new(NoticeCode::PasteFailed, NoticeSource::Dictation),
+                    );
+                }
+            });
+        if let Err(e) = spawned {
+            error!("paste_last_transcript: could not start the paste thread: {e}");
+        }
     }
 
     fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
