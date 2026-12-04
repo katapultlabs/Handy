@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Korrekturlabor",
+        "captureByApp": "Erfassung nach App (30 Tage)",
+        "captureByAppNone": "Noch keine Einfügungen gezählt",
         "description": "Probiere Korrekturen an einer isolierten Kopie des Lernmoduls aus. Dein Wörterbuch und deine Einstellungen ändern sich nie.",
         "handyWrote": "Handy schrieb",
         "youCorrected": "Du hast korrigiert zu",

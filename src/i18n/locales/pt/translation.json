@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Laboratório de correções",
+        "captureByApp": "Captura por app (30 dias)",
+        "captureByAppNone": "Nenhuma colagem contada ainda",
         "description": "Teste correções em uma cópia isolada do aprendizado. Seu dicionário e suas configurações nunca mudam.",
         "handyWrote": "O Handy escreveu",
         "youCorrected": "Você corrigiu para",

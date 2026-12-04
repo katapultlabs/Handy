@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Korrigeringslabb",
+        "captureByApp": "Fångst per app (30 dagar)",
+        "captureByAppNone": "Inga inklistringar räknade än",
         "description": "Testa korrigeringar på en isolerad kopia av inlärningen. Din ordbok och dina inställningar ändras aldrig.",
         "handyWrote": "Handy skrev",
         "youCorrected": "Du rättade till",

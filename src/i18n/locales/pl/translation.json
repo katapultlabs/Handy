@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "Laboratorium poprawek",
+        "captureByApp": "Przechwytywanie według aplikacji (30 dni)",
+        "captureByAppNone": "Nie policzono jeszcze żadnych wklejeń",
         "description": "Wypróbuj poprawki na odizolowanej kopii mechanizmu uczenia. Twój słownik i ustawienia nigdy się nie zmieniają.",
         "handyWrote": "Handy napisał",
         "youCorrected": "Poprawiono na",

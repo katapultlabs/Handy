@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "修正ラボ",
+        "captureByApp": "アプリ別のキャプチャ（30日間）",
+        "captureByAppNone": "まだ貼り付けは数えられていません",
         "description": "学習機能のサンドボックスコピーで修正を試せます。辞書と設定は一切変更されません。",
         "handyWrote": "Handyが書いた内容",
         "youCorrected": "修正後の内容",

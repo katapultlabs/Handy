@@ -1019,6 +1019,8 @@
       },
       "correctionLab": {
         "title": "修正實驗室",
+        "captureByApp": "依應用程式統計的擷取（30 天）",
+        "captureByAppNone": "尚未統計任何貼上",
         "description": "在學習器的沙盒副本上試驗修正。你的詞典和設定不會有任何改變。",
         "handyWrote": "Handy 寫成",
         "youCorrected": "你改成了",
