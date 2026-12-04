@@ -442,9 +442,9 @@ async getDictationStats() : Promise<Result<DictationStats, string>> {
  * of the current Custom Words, word replacements, spoken languages, and
  * Experimental switch.
  */
-async benchReset(seedFromSettings: boolean) : Promise<Result<BenchSnapshot, string>> {
+async benchReset(sandbox: BenchSandbox, seedFromSettings: boolean) : Promise<Result<BenchSnapshot, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_reset", { seedFromSettings }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_reset", { sandbox, seedFromSettings }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -457,9 +457,9 @@ async benchReset(seedFromSettings: boolean) : Promise<Result<BenchSnapshot, stri
  * "idle", or none may be mid-edit. A History edit is always final. With no
  * snapshots, only the Final and Scope rules can apply.
  */
-async benchObserve(original: string, corrected: string, source: string, dictationId: string | null, language: string | null, close: string | null) : Promise<Result<BenchReport, string>> {
+async benchObserve(sandbox: BenchSandbox, original: string, corrected: string, source: string, dictationId: string | null, language: string | null, close: string | null) : Promise<Result<BenchReport, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_observe", { original, corrected, source, dictationId, language, close }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_observe", { sandbox, original, corrected, source, dictationId, language, close }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -473,9 +473,9 @@ async benchObserve(original: string, corrected: string, source: string, dictatio
  * once, then 30 s of still text), or "idle" (30 s of still text). The
  * report shows the snapshots, the close, and the rules on the reading.
  */
-async benchCapture(snapshots: string[], close: string, pasted: string, dictationId: string | null, language: string | null) : Promise<Result<BenchReport, string>> {
+async benchCapture(sandbox: BenchSandbox, snapshots: string[], close: string, pasted: string, dictationId: string | null, language: string | null) : Promise<Result<BenchReport, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_capture", { snapshots, close, pasted, dictationId, language }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_capture", { sandbox, snapshots, close, pasted, dictationId, language }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -485,9 +485,9 @@ async benchCapture(snapshots: string[], close: string, pasted: string, dictation
  * Answers a sandbox row as the overlay would: "accept", "reject", "undo",
  * or "accept_in_language".
  */
-async benchAct(pairId: number, action: string) : Promise<Result<BenchSnapshot, string>> {
+async benchAct(sandbox: BenchSandbox, pairId: number, action: string) : Promise<Result<BenchSnapshot, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_act", { pairId, action }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_act", { sandbox, pairId, action }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -496,9 +496,9 @@ async benchAct(pairId: number, action: string) : Promise<Result<BenchSnapshot, s
 /**
  * What the exact tier writes for `text` with the sandbox's rules.
  */
-async benchApply(text: string, language: string | null) : Promise<Result<string, string>> {
+async benchApply(sandbox: BenchSandbox, text: string, language: string | null) : Promise<Result<string, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_apply", { text, language }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_apply", { sandbox, text, language }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -507,9 +507,9 @@ async benchApply(text: string, language: string | null) : Promise<Result<string,
 /**
  * The sandbox's learning rows, rules, and words.
  */
-async benchState() : Promise<Result<BenchSnapshot, string>> {
+async benchState(sandbox: BenchSandbox) : Promise<Result<BenchSnapshot, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_state") };
+    return { status: "ok", data: await TAURI_INVOKE("bench_state", { sandbox }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -520,19 +520,20 @@ async benchState() : Promise<Result<BenchSnapshot, string>> {
  * the exact tier, filler removal, and normalization with the sandbox's
  * rules, and says where each change landed.
  */
-async benchApplyTraced(heard: string, language: string | null) : Promise<Result<BenchTraced, string>> {
+async benchApplyTraced(sandbox: BenchSandbox, heard: string, language: string | null) : Promise<Result<BenchTraced, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_apply_traced", { heard, language }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_apply_traced", { sandbox, heard, language }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
 /**
- * Copies the sandbox's new Custom Words and word replacements into the real
- * settings. A kept rule replaces a real one for the same heard words and
- * language. This is the only bench command that writes real data; the
- * playground calls it only on an explicit click.
+ * Copies the playground sandbox's new Custom Words and word replacements
+ * into the real settings. A kept rule replaces a real one for the same
+ * heard words and language. This is the only bench command that writes
+ * real data; the playground calls it only on an explicit click. The
+ * Correction Lab's sandbox is never copied.
  */
 async benchKeep() : Promise<Result<BenchKept, string>> {
     try {
@@ -545,9 +546,9 @@ async benchKeep() : Promise<Result<BenchKept, string>> {
 /**
  * Removes a Custom Word from the sandbox.
  */
-async benchRemoveWord(word: string) : Promise<Result<BenchSnapshot, string>> {
+async benchRemoveWord(sandbox: BenchSandbox, word: string) : Promise<Result<BenchSnapshot, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_remove_word", { word }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_remove_word", { sandbox, word }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -556,21 +557,22 @@ async benchRemoveWord(word: string) : Promise<Result<BenchSnapshot, string>> {
 /**
  * Removes a word replacement from the sandbox.
  */
-async benchRemoveRule(rule: WordReplacement) : Promise<Result<BenchSnapshot, string>> {
+async benchRemoveRule(sandbox: BenchSandbox, rule: WordReplacement) : Promise<Result<BenchSnapshot, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("bench_remove_rule", { rule }) };
+    return { status: "ok", data: await TAURI_INVOKE("bench_remove_rule", { sandbox, rule }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
 /**
- * Turns playground mode on (one lease) or off. The playground calls it
- * on focus, every few seconds while focused, and with `false` on blur
- * and unmount.
+ * Turns playground mode on (one lease) or off, and says whether it is on.
+ * The playground calls it on focus, every few seconds while focused, and
+ * with `false` on blur and unmount. A request to turn it on while debug
+ * mode is off or the main window has no focus turns it off.
  */
-async playgroundSetActive(active: boolean) : Promise<void> {
-    await TAURI_INVOKE("playground_set_active", { active });
+async playgroundSetActive(active: boolean) : Promise<boolean> {
+    return await TAURI_INVOKE("playground_set_active", { active });
 },
 async getCorrectionNotice() : Promise<Result<CorrectionNoticeSnapshot, string>> {
     try {
@@ -1697,6 +1699,18 @@ reason: string;
  * English debug text.
  */
 detail: string }
+/**
+ * Which debug tool's sandbox a command works on.
+ */
+export type BenchSandbox = 
+/**
+ * The Correction Lab. Nothing in it ever reaches the real settings.
+ */
+"lab" | 
+/**
+ * The playground. Its "Keep" copies its additions to the settings.
+ */
+"playground"
 /**
  * The sandbox as it is now.
  */

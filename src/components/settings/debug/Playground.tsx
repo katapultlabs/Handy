@@ -143,7 +143,7 @@ export const Playground: React.FC = () => {
   const startOver = useCallback(async () => {
     try {
       chipsSeenRef.current = null;
-      showSnapshot(unwrap(await commands.benchReset(true)));
+      showSnapshot(unwrap(await commands.benchReset("playground", true)));
       window.clearTimeout(idleRef.current);
       setSegmentsBoth([]);
       setView("wrote");
@@ -179,6 +179,7 @@ export const Playground: React.FC = () => {
         try {
           const report = unwrap(
             await commands.benchObserve(
+              "playground",
               segment.original,
               current,
               "capture",
@@ -196,7 +197,7 @@ export const Playground: React.FC = () => {
             },
           );
           if (lines.length > 0) setFeed((old) => [...lines, ...old]);
-          showSnapshot(unwrap(await commands.benchState()));
+          showSnapshot(unwrap(await commands.benchState("playground")));
         } catch (err) {
           fail(err);
         }
@@ -320,7 +321,11 @@ export const Playground: React.FC = () => {
       if (!payload.ai && payload.heard) {
         try {
           const shown = unwrap(
-            await commands.benchApplyTraced(payload.heard, payload.language),
+            await commands.benchApplyTraced(
+              "playground",
+              payload.heard,
+              payload.language,
+            ),
           );
           text = shown.text;
           changes = shown.changes;
@@ -337,13 +342,15 @@ export const Playground: React.FC = () => {
 
   // Playground mode: dictations land here only while the box has focus.
   // The lease is renewed while focused and ends on blur, hide, or unmount.
+  // A missed blur cannot keep it: each renewal checks that the window has
+  // focus and shows, and the backend checks focus and debug mode again.
   useEffect(() => {
     if (!focused) return;
     void commands.playgroundSetActive(true);
-    const renew = window.setInterval(
-      () => void commands.playgroundSetActive(true),
-      RENEW_MS,
-    );
+    const renew = window.setInterval(() => {
+      const visible = document.hasFocus() && !document.hidden;
+      void commands.playgroundSetActive(visible);
+    }, RENEW_MS);
     const onHide = () => {
       if (document.hidden) void commands.playgroundSetActive(false);
     };
@@ -421,7 +428,9 @@ export const Playground: React.FC = () => {
   ) => {
     if (item.entryId == null) return;
     try {
-      showSnapshot(unwrap(await commands.benchAct(item.entryId, action)));
+      showSnapshot(
+        unwrap(await commands.benchAct("playground", item.entryId, action)),
+      );
       const done: Partial<FeedItem> =
         action === "undo"
           ? { kind: "undone", text: "undone", why: undefined }
@@ -440,7 +449,7 @@ export const Playground: React.FC = () => {
 
   const removeWord = async (word: string) => {
     try {
-      showSnapshot(unwrap(await commands.benchRemoveWord(word)));
+      showSnapshot(unwrap(await commands.benchRemoveWord("playground", word)));
     } catch (err) {
       fail(err);
     }
@@ -448,7 +457,7 @@ export const Playground: React.FC = () => {
 
   const removeRule = async (rule: WordReplacement) => {
     try {
-      showSnapshot(unwrap(await commands.benchRemoveRule(rule)));
+      showSnapshot(unwrap(await commands.benchRemoveRule("playground", rule)));
     } catch (err) {
       fail(err);
     }

@@ -474,7 +474,7 @@ export const CorrectionLab: React.FC = () => {
   }, []);
 
   const refresh = useCallback(async () => {
-    setSnapshot(unwrap(await commands.benchState()));
+    setSnapshot(unwrap(await commands.benchState("lab")));
   }, []);
 
   useEffect(() => {
@@ -494,6 +494,7 @@ export const CorrectionLab: React.FC = () => {
     run(async () => {
       const result = unwrap(
         await commands.benchObserve(
+          "lab",
           original,
           corrected,
           source,
@@ -511,6 +512,7 @@ export const CorrectionLab: React.FC = () => {
     run(async () => {
       const result = unwrap(
         await commands.benchCapture(
+          "lab",
           snapshots,
           close,
           original,
@@ -524,12 +526,12 @@ export const CorrectionLab: React.FC = () => {
 
   const act = (id: number, action: Action) =>
     run(async () => {
-      setSnapshot(unwrap(await commands.benchAct(id, action)));
+      setSnapshot(unwrap(await commands.benchAct("lab", id, action)));
     });
 
   const reset = (seed: boolean) =>
     run(async () => {
-      setSnapshot(unwrap(await commands.benchReset(seed)));
+      setSnapshot(unwrap(await commands.benchReset("lab", seed)));
       setReport(null);
       setApplied(null);
       setDictation(1);
@@ -538,7 +540,9 @@ export const CorrectionLab: React.FC = () => {
   const apply = () =>
     run(async () => {
       setApplied(
-        unwrap(await commands.benchApply(sentence, language.trim() || null)),
+        unwrap(
+          await commands.benchApply("lab", sentence, language.trim() || null),
+        ),
       );
     });
 

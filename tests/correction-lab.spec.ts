@@ -37,6 +37,7 @@ test("observe, read the gate trail, undo, and try a sentence", async ({
   await lab.getByRole("button", { name: "Observe", exact: true }).click();
 
   expect(await lastPayload(page, "bench_observe")).toEqual({
+    sandbox: "lab",
     original: "we shipped the catapult build today",
     corrected: "we shipped the Katapult build today",
     source: "history",
@@ -57,6 +58,7 @@ test("observe, read the gate trail, undo, and try a sentence", async ({
   await expect(sandboxRow).toContainText("catapult → Katapult");
   await sandboxRow.getByRole("button", { name: "Undo" }).click();
   expect(await lastPayload(page, "bench_act")).toEqual({
+    sandbox: "lab",
     pairId: 1,
     action: "undo",
   });
@@ -128,6 +130,7 @@ test("a new dictation changes the id; capture replays its snapshots", async ({
   await page.getByRole("radio", { name: "Idle (30 s)" }).click();
   await page.getByRole("button", { name: "Replay" }).click();
   expect(await lastPayload(page, "bench_capture")).toEqual({
+    sandbox: "lab",
     snapshots: ["we shipped the Katapult build today"],
     close: "idle",
     pasted: "we shipped the catapult build today",
@@ -145,6 +148,7 @@ test("a new dictation changes the id; capture replays its snapshots", async ({
 
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   expect(await lastPayload(page, "bench_reset")).toEqual({
+    sandbox: "lab",
     seedFromSettings: false,
   });
   await expect(page.getByText("Nothing learned yet")).toBeVisible();

@@ -107,6 +107,15 @@ function App() {
     settingsScrollRef.current?.scrollTo({ top: 0 });
   }, [currentSection]);
 
+  // Fork: leave the Debug page when debug mode turns off, so its tools (the
+  // playground) unmount instead of staying live behind a hidden entry.
+  const debugMode = settings?.debug_mode ?? false;
+  useEffect(() => {
+    if (settings && !debugMode && currentSection === "debug") {
+      setCurrentSection("general");
+    }
+  }, [settings, debugMode, currentSection]);
+
   useEffect(() => {
     checkOnboardingStatus();
   }, []);
