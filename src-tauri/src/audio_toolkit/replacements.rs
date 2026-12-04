@@ -340,6 +340,9 @@ pub enum ChangeKind {
     Form,
     /// Any other replacement, including a deletion.
     Rule,
+    /// The fork's sound tier (`dictionary_sound`): a span that sounds like
+    /// a Custom Word. The exact tier itself never reports it.
+    Sound,
 }
 
 /// One change [`Replacer::apply_traced`] made, in byte offsets of its output.

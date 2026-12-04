@@ -1802,7 +1802,27 @@ pub(crate) fn trace_text(
     heard: &str,
     settings: &AppSettings,
     language: Option<&str>,
+    sound_state: Option<&crate::dictionary_sound::SoundState>,
 ) -> (String, Vec<crate::playground::ByteChange>) {
+    // The sound tier first, as the dictation path runs it; its changes are
+    // carried through the exact tier like any other.
+    let (heard_owned, sound_changes) = if crate::dictionary_sound::enabled(settings) {
+        let matcher = match sound_state {
+            Some(state) => {
+                std::sync::Arc::new(crate::dictionary_sound::SoundMatcher::new(settings, state))
+            }
+            None => crate::dictionary_sound::matcher_for(settings),
+        };
+        let (out, spans, _) = matcher.apply(heard);
+        let changes: Vec<_> = spans
+            .into_iter()
+            .map(crate::playground::ByteChange::from_span)
+            .collect();
+        (out, changes)
+    } else {
+        (heard.to_string(), Vec::new())
+    };
+    let heard = heard_owned.as_str();
     let replacer = word_corrections(settings);
     let language = language
         .map(str::trim)
@@ -1831,10 +1851,13 @@ pub(crate) fn trace_text(
     } else {
         String::new()
     };
-    let changes = spans
-        .into_iter()
-        .map(crate::playground::ByteChange::from_span)
-        .collect();
+    let mut changes: Vec<_> = crate::playground::carry(heard, &corrected, sound_changes, None);
+    changes.extend(
+        spans
+            .into_iter()
+            .map(crate::playground::ByteChange::from_span),
+    );
+    changes.sort_by_key(|change| (change.start, change.end));
     let changes = crate::playground::carry(&corrected, &text, changes, None);
     (text, changes)
 }
@@ -1888,6 +1911,23 @@ fn post_process_transcription_text(
             )
         } else {
             raw
+        };
+        // Fork: the sound tier, between the model and the exact tier. It
+        // writes a Custom Word only over a span no spoken language says
+        // (`dictionary_sound`), so the exact tier still has the last word.
+        let corrected = if crate::dictionary_sound::enabled(settings) {
+            let (out, spans, hits) =
+                crate::dictionary_sound::matcher_for(settings).apply(&corrected);
+            if !hits.is_empty() {
+                debug!("Sound tier wrote {} word(s)", hits.len());
+                crate::dictionary_store::note_sound(
+                    hits,
+                    spans.into_iter().map(|span| span.wrote).collect(),
+                );
+            }
+            out
+        } else {
+            corrected
         };
         // The exact tier runs after fuzzy correction, on every engine, so an
         // exact rule always has the last word: a replacement "Maine -> main"
@@ -2710,6 +2750,50 @@ mod tests {
         // A batch run of the same model still gets the terms.
         let setup = run_setup(&info, &settings, english(), Decode::Batch);
         assert_eq!(setup.run_options.vocabulary, ["Katapult"]);
+    }
+
+    #[test]
+    fn the_sound_tier_runs_before_the_exact_tier_with_learning_on() {
+        let mut settings = AppSettings {
+            selected_language: "es".to_string(),
+            spoken_languages: vec!["en".to_string(), "es".to_string()],
+            custom_words: vec!["Yoifer".to_string(), "Katapult".to_string()],
+            word_replacements: vec![crate::settings::WordReplacement {
+                from: "catapult".to_string(),
+                to: "Katapult".to_string(),
+                language: None,
+                match_case: false,
+            }],
+            experimental_enabled: true,
+            ..Default::default()
+        };
+        let text = "Y JFR está en catapult";
+        let setup = || {
+            run_setup(
+                &loaded("parakeet", true, false),
+                &settings_for_setup(),
+                english(),
+                Decode::Batch,
+            )
+        };
+        assert_eq!(
+            finished(setup(), text, &settings),
+            "Y Yoifer está en Katapult"
+        );
+        let (traced, changes) = trace_text(text, &settings, Some("es"), None);
+        assert_eq!(traced, "Y Yoifer está en Katapult");
+        let whys: Vec<_> = changes.iter().map(|c| (c.wrote.as_str(), c.why)).collect();
+        assert_eq!(whys, [("Yoifer", "sound"), ("Katapult", "form")]);
+        // Off with learning off: the fork's tier is the learner's.
+        settings.experimental_enabled = false;
+        assert_eq!(finished(setup(), text, &settings), "Y JFR está en Katapult");
+    }
+
+    fn settings_for_setup() -> AppSettings {
+        AppSettings {
+            selected_language: "es".to_string(),
+            ..Default::default()
+        }
     }
 
     #[test]

@@ -1617,7 +1617,7 @@ decision: string | null;
  */
 to_class: string | null; 
 /**
- * The class of the heard form: "phrase" or "real_word".
+ * The class of the heard form: "not_a_word", "phrase", or "real_word".
  */
 from_class: string | null; namey: boolean; match_case: boolean; 
 /**
@@ -2239,7 +2239,8 @@ export type TraceChange = { start: number; end: number; heard: string;
 wrote: string; 
 /**
  * "word" (a Custom Word), "form" (a sounds-like form of a Custom
- * Word), "rule" (another replacement), "fuzzy", or "ai".
+ * Word), "rule" (another replacement), "sound" (sounds like a Custom
+ * Word, from the sound tier), "fuzzy", or "ai".
  */
 why: string }
 export type TranscribeAcceleratorSetting = "auto" | "cpu" | "gpu"

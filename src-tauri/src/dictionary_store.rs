@@ -572,6 +572,16 @@ fn observe_reading(
     } else {
         Vec::new()
     };
+    // The same for the sound tier: a word it wrote, put back, is evidence
+    // against that surface for that term. Read before this edit's forms are
+    // stored, so a missed correction is scored as the tier saw it.
+    let sound = if is_evidence(source) {
+        Some(SoundFeedback::read(
+            conn, settings, original, corrected, dictation,
+        )?)
+    } else {
+        None
+    };
 
     count(conn, now, &format!("judged_{source}"), 1)?;
     if kind == Source::Capture {
@@ -611,12 +621,20 @@ fn observe_reading(
         let undoes_a_demoted_rule = reverted
             .iter()
             .any(|(before, after)| key(before) == from && key(after) == to);
+        let undoes_sound = sound.as_ref().is_some_and(|sound| {
+            sound
+                .reverts
+                .iter()
+                .any(|(term, surface)| key(term) == from && key(surface) == to)
+        });
         if undoes_a_rule {
             set_aside.push((pair.clone(), "undoes_rule"));
         } else if undoes_a_demoted_rule {
             set_aside.push((pair.clone(), "undoes_demoted_rule"));
+        } else if undoes_sound {
+            set_aside.push((pair.clone(), "undoes_sound"));
         }
-        !undoes_a_rule && !undoes_a_demoted_rule
+        !undoes_a_rule && !undoes_a_demoted_rule && !undoes_sound
     });
     for (_, why) in &outcome.set_aside {
         count(conn, now, &format!("drop_{why}"), 1)?;
@@ -636,6 +654,17 @@ fn observe_reading(
         add_corrections(conn, now, 1)?;
     }
 
+    if let Some(sound) = &sound {
+        sound.apply(conn, settings, &pairs, corrected, ctx.close, now)?;
+        // Evidence accrues per term: every heard form a term-like fix came
+        // from, whatever its spelling, before the pairs are judged.
+        for pair in &pairs {
+            if pair.to_class.is_term() {
+                note_form(conn, &pair.to, &pair.from, &spoken, dictation, now)?;
+            }
+        }
+    }
+
     for pair in &pairs {
         observe_pair(
             conn,
@@ -651,6 +680,11 @@ fn observe_reading(
     count_notices(conn, now, &outcome)?;
     Ok(outcome)
 }
+
+#[path = "dictionary_store_sound.rs"]
+mod sound_evidence;
+pub(crate) use sound_evidence::{load_sound_state, record_sound_applied, term_dictations};
+use sound_evidence::{note_form, SoundFeedback};
 
 /// Counts the questions and the rules learned without a click that one call
 /// raised.
@@ -768,9 +802,20 @@ fn observe_pair(
     }
 
     let (person, fuzzy) = dictation_counts(&stored_dictations(conn, row.id)?);
+    // A term the person wrote over a non-word or a phrase in two dictations
+    // repeats, whatever the model wrote each time ("JFE", then "JFR"): the
+    // evidence is the term's, not the exact pair's.
+    let term_repeated = is_evidence(source)
+        && pair.to_class.is_term()
+        && matches!(pair.from_class, FromClass::NotAWord | FromClass::Phrase)
+        && term_dictations(conn, &pair.to)? >= 2;
     // A second dictation shows the fix: the person's own twice, or the
     // person's once and fuzzy's guess once.
-    let repeated = person >= 2 || (person >= 1 && fuzzy >= 1);
+    let pair_repeated = person >= 2 || (person >= 1 && fuzzy >= 1);
+    let repeated = pair_repeated || term_repeated;
+    if term_repeated && !pair_repeated && pair.decision != Decision::Act {
+        count(conn, now, "term_repeat", 1)?;
+    }
     let asks_on_repeat = row.state == HELD_ASK || pair.decision == Decision::HoldAsk;
     let step = match pair.decision {
         Decision::Act => Step::Activate,
@@ -1188,11 +1233,14 @@ pub struct Applied {
     pub rules: Vec<(String, String)>,
     /// What each change wrote, Custom Words included; "" for a deletion.
     pub fixes: Vec<String>,
+    /// Each change of the sound tier, as `(term, heard)`.
+    pub sound: Vec<(String, String)>,
 }
 
 static APPLIED: Mutex<Applied> = Mutex::new(Applied {
     rules: Vec::new(),
     fixes: Vec::new(),
+    sound: Vec::new(),
 });
 /// A runaway loop must not grow the buffer without bound.
 const MAX_APPLIED: usize = 512;
@@ -1207,6 +1255,22 @@ pub fn note_applied(rules: Vec<(String, String)>, fixes: Vec<String>) {
         buffer.rules.extend(rules.into_iter().take(room));
         let room = MAX_APPLIED.saturating_sub(buffer.fixes.len());
         buffer.fixes.extend(fixes.into_iter().take(room));
+    }
+}
+
+/// Notes what the sound tier just did: each hit, and what it wrote (counted
+/// with the exact tier's fixes). Cheap: no I/O.
+pub fn note_sound(hits: Vec<crate::dictionary_sound::SoundHit>, wrote: Vec<String>) {
+    if hits.is_empty() {
+        return;
+    }
+    if let Ok(mut buffer) = APPLIED.lock() {
+        let room = MAX_APPLIED.saturating_sub(buffer.sound.len());
+        buffer
+            .sound
+            .extend(hits.into_iter().take(room).map(|hit| (hit.term, hit.heard)));
+        let room = MAX_APPLIED.saturating_sub(buffer.fixes.len());
+        buffer.fixes.extend(wrote.into_iter().take(room));
     }
 }
 
@@ -1530,6 +1594,7 @@ pub fn record_usage_later(app: &AppHandle, text: String, applied: Applied) {
             &text,
             &applied.rules,
             &applied.fixes,
+            &applied.sound,
         ) {
             warn!("dictionary: usage not recorded: {err}");
         }
@@ -1585,6 +1650,10 @@ impl DictionaryManager {
     }
 
     fn refresh_usage(&self, conn: &Connection) {
+        match load_sound_state(conn) {
+            Ok(state) => crate::dictionary_sound::set_state(state),
+            Err(err) => warn!("dictionary: sound state not loaded: {err}"),
+        }
         match load_usage_snapshot(conn, now()) {
             Ok(snapshot) => {
                 let next = Arc::new(snapshot);
@@ -1694,10 +1763,12 @@ impl DictionaryManager {
         text: &str,
         applied: &[(String, String)],
         fixes: &[String],
+        sound: &[(String, String)],
     ) -> Result<()> {
         let mut conn = self.conn()?;
         let tx = conn.transaction()?;
         record_usage(&tx, custom_words, text, applied, fixes, now())?;
+        record_sound_applied(&tx, text, sound, now())?;
         tx.commit()?;
         self.refresh_usage(&conn);
         let _ = self.app_handle.emit(STATS_CHANGED_EVENT, ());

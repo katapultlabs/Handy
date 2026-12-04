@@ -125,7 +125,8 @@ pub struct TraceChange {
     /// Empty when the words were removed.
     pub wrote: String,
     /// "word" (a Custom Word), "form" (a sounds-like form of a Custom
-    /// Word), "rule" (another replacement), "fuzzy", or "ai".
+    /// Word), "rule" (another replacement), "sound" (sounds like a Custom
+    /// Word, from the sound tier), "fuzzy", or "ai".
     pub why: String,
 }
 
@@ -165,6 +166,7 @@ impl ByteChange {
                 ChangeKind::Word => "word",
                 ChangeKind::Form => "form",
                 ChangeKind::Rule => "rule",
+                ChangeKind::Sound => "sound",
             },
         }
     }
@@ -270,7 +272,7 @@ pub fn trace(
     ai: bool,
 ) -> DictationTrace {
     let (traced, changes) =
-        crate::managers::transcription::trace_text(&heard, settings, language.as_deref());
+        crate::managers::transcription::trace_text(&heard, settings, language.as_deref(), None);
     let other = if ai {
         Some("ai")
     } else if !settings.experimental_enabled && !settings.custom_words.is_empty() {
