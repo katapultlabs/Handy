@@ -14,7 +14,7 @@
 //!   sounds: English J and soft G (/dʒ/) share `Y` with Spanish Y and LL
 //!   (/ʝ/); Spanish J and soft G share `H` with English H.
 //! - **Readings.** A span gets one key per spoken language. A letter clump
-//!   ("JNE", "JFr") is also read as its spelled letter names in each
+//!   ("JNE", "JNr") is also read as its spelled letter names in each
 //!   language ("jay ef ee", "jota efe e"), since that is how the model got
 //!   there. A term is read in each language too, and so is every form the
 //!   person taught for it (a rule's `from`, a heard form in the store).
@@ -61,8 +61,8 @@
 //! ch, `M`, `N` n, ñ, `L`, `R`, `W`.
 
 use crate::audio_toolkit::replacements::{
-    at_sentence_start, capitalize_first, fold_key, is_word_char, language_key, AppliedSpan,
-    ChangeKind,
+    at_sentence_start, capitalize_first, fold_key, is_word_char, language_key, word_runs,
+    AppliedSpan, ChangeKind,
 };
 use crate::settings::AppSettings;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -1626,23 +1626,6 @@ impl SoundMatcher {
             best_score(&keys, &keys_of(entry.readings.iter())).max(best_score(&keys, &forms));
         Some((score, entry.threshold))
     }
-}
-
-/// Byte ranges of the runs of word characters in `s`.
-fn word_runs(s: &str) -> Vec<(usize, usize)> {
-    let mut runs = Vec::new();
-    let mut start = None;
-    for (i, c) in s.char_indices() {
-        if is_word_char(c) {
-            start.get_or_insert(i);
-        } else if let Some(begin) = start.take() {
-            runs.push((begin, i));
-        }
-    }
-    if let Some(begin) = start {
-        runs.push((begin, s.len()));
-    }
-    runs
 }
 
 // ---------------------------------------------------------------------------

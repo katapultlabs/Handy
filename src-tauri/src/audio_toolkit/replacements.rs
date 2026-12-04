@@ -222,7 +222,7 @@ pub(crate) fn fold_key(s: &str) -> String {
 
 /// Byte ranges of the runs of word characters in `s`. A combining mark
 /// stays with the word it follows, so a match never ends before an accent.
-fn word_runs(s: &str) -> Vec<(usize, usize)> {
+pub(crate) fn word_runs(s: &str) -> Vec<(usize, usize)> {
     let mut runs = Vec::new();
     let mut start = None;
     for (i, c) in s.char_indices() {

@@ -1531,44 +1531,28 @@ pub struct Applied {
     pub sound: Vec<(String, String)>,
 }
 
-/// The dictation a note belongs to. Callers pass the same id to note and to
-/// take, so a background file job's notes never reach a pasted dictation's
-/// count. [`LEGACY_DICTATION`] is the id the old global calls use.
-pub type AppliedId = u64;
-
-/// The id [`note_applied`], [`note_sound`], and [`take_applied`] share, for
-/// callers that do not pass one yet.
-pub const LEGACY_DICTATION: AppliedId = 0;
-
-/// Per dictation, oldest first. A dictation nobody takes is dropped once
-/// [`MAX_OPEN`] newer ones exist.
-static APPLIED: Mutex<Vec<(AppliedId, Applied)>> = Mutex::new(Vec::new());
+/// What the tiers noted since the last [`take_applied`]. Only a dictation
+/// that will be pasted notes here: a background file job runs its tiers with
+/// `Usage::Ignore` (`managers::transcription`), so its changes never reach
+/// the next pasted dictation's count.
+static APPLIED: Mutex<Applied> = Mutex::new(Applied {
+    rules: Vec::new(),
+    fixes: Vec::new(),
+    sound: Vec::new(),
+});
 /// A runaway loop must not grow a buffer without bound.
 const MAX_APPLIED: usize = 512;
-/// Dictations noted and not taken, at most.
-const MAX_OPEN: usize = 16;
 
-fn with_applied(id: AppliedId, change: impl FnOnce(&mut Applied)) {
-    let mut open = APPLIED.lock().unwrap_or_else(|p| p.into_inner());
-    let at = match open.iter().position(|(open_id, _)| *open_id == id) {
-        Some(at) => at,
-        None => {
-            if open.len() >= MAX_OPEN {
-                open.remove(0);
-            }
-            open.push((id, Applied::default()));
-            open.len() - 1
-        }
-    };
-    change(&mut open[at].1);
+fn with_applied(change: impl FnOnce(&mut Applied)) {
+    change(&mut APPLIED.lock().unwrap_or_else(|p| p.into_inner()));
 }
 
-/// Notes what the exact tier just did in dictation `id`. Cheap: no I/O.
-pub fn note_applied_to(id: AppliedId, rules: Vec<(String, String)>, fixes: Vec<String>) {
+/// Notes what the exact tier just did. Cheap: no I/O.
+pub fn note_applied(rules: Vec<(String, String)>, fixes: Vec<String>) {
     if rules.is_empty() && fixes.is_empty() {
         return;
     }
-    with_applied(id, |buffer| {
+    with_applied(|buffer| {
         let room = MAX_APPLIED.saturating_sub(buffer.rules.len());
         buffer.rules.extend(rules.into_iter().take(room));
         let room = MAX_APPLIED.saturating_sub(buffer.fixes.len());
@@ -1576,17 +1560,13 @@ pub fn note_applied_to(id: AppliedId, rules: Vec<(String, String)>, fixes: Vec<S
     });
 }
 
-/// Notes what the sound tier just did in dictation `id`: each hit, and what
-/// it wrote (counted with the exact tier's fixes). Cheap: no I/O.
-pub fn note_sound_to(
-    id: AppliedId,
-    hits: Vec<crate::dictionary_sound::SoundHit>,
-    wrote: Vec<String>,
-) {
+/// Notes what the sound tier just did: each hit, and what it wrote (counted
+/// with the exact tier's fixes). Cheap: no I/O.
+pub fn note_sound(hits: Vec<crate::dictionary_sound::SoundHit>, wrote: Vec<String>) {
     if hits.is_empty() {
         return;
     }
-    with_applied(id, |buffer| {
+    with_applied(|buffer| {
         let room = MAX_APPLIED.saturating_sub(buffer.sound.len());
         buffer
             .sound
@@ -1596,29 +1576,9 @@ pub fn note_sound_to(
     });
 }
 
-/// Drains what was noted for dictation `id`.
-pub fn take_applied_of(id: AppliedId) -> Applied {
-    let mut open = APPLIED.lock().unwrap_or_else(|p| p.into_inner());
-    match open.iter().position(|(open_id, _)| *open_id == id) {
-        Some(at) => open.remove(at).1,
-        None => Applied::default(),
-    }
-}
-
-/// [`note_applied_to`] with [`LEGACY_DICTATION`]: every caller shares it,
-/// so a file job's notes reach the next paste. Pass an id instead.
-pub fn note_applied(rules: Vec<(String, String)>, fixes: Vec<String>) {
-    note_applied_to(LEGACY_DICTATION, rules, fixes);
-}
-
-/// [`note_sound_to`] with [`LEGACY_DICTATION`]. Pass an id instead.
-pub fn note_sound(hits: Vec<crate::dictionary_sound::SoundHit>, wrote: Vec<String>) {
-    note_sound_to(LEGACY_DICTATION, hits, wrote);
-}
-
-/// [`take_applied_of`] with [`LEGACY_DICTATION`]. Pass an id instead.
+/// Drains what was noted.
 pub fn take_applied() -> Applied {
-    take_applied_of(LEGACY_DICTATION)
+    std::mem::take(&mut APPLIED.lock().unwrap_or_else(|p| p.into_inner()))
 }
 
 /// How many of the exact tier's changes (`fixes`, what each wrote) are
@@ -4413,20 +4373,5 @@ mod regression_tests {
         count(&t1, 1, "ask_accepted", 1).unwrap();
         t1.commit().unwrap();
         writer.join().unwrap().unwrap();
-    }
-
-    #[test]
-    fn f15_a_file_jobs_notes_never_reach_a_pasted_dictation() {
-        let (job, paste) = (9_001, 9_002);
-        note_applied_to(
-            job,
-            vec![("job-from".into(), "job-to".into())],
-            vec!["job-to".into()],
-        );
-        note_applied_to(paste, vec![("a".into(), "b".into())], vec!["b".into()]);
-        let applied = take_applied_of(paste);
-        assert_eq!(applied.rules, [("a".to_string(), "b".to_string())]);
-        assert!(take_applied_of(paste).rules.is_empty(), "drained once");
-        assert_eq!(take_applied_of(job).fixes, ["job-to"]);
     }
 }

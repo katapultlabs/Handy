@@ -2401,6 +2401,41 @@ mod tests {
     }
 
     #[test]
+    fn a_background_jobs_corrections_never_reach_a_pasted_dictation() {
+        // The applied buffer is process-global; unique words keep this test
+        // apart from others running at once.
+        let settings = AppSettings {
+            filler_word_removal_enabled: false,
+            word_replacements: vec![crate::settings::WordReplacement {
+                from: "qxjobword".to_string(),
+                to: "Qxjobfixed".to_string(),
+                language: None,
+                match_case: false,
+            }],
+            ..Default::default()
+        };
+        let run = |usage| {
+            post_process_transcription_text_for(
+                "the qxjobword here".to_string(),
+                &settings,
+                false,
+                &OutputLanguageEvidence::ModelDetected("en".to_string()),
+                &languages(&["en"]),
+                usage,
+            )
+        };
+        let noted = |applied: &crate::dictionary_store::Applied| {
+            applied.fixes.iter().any(|fix| fix == "Qxjobfixed")
+        };
+        // A file job's run is never pasted: nothing is noted.
+        assert_eq!(run(Usage::Ignore), "the Qxjobfixed here");
+        assert!(!noted(&crate::dictionary_store::take_applied()));
+        // A dictation's run is noted for its paste.
+        assert_eq!(run(Usage::Count), "the Qxjobfixed here");
+        assert!(noted(&crate::dictionary_store::take_applied()));
+    }
+
+    #[test]
     fn mixed_chinese_english_detected_as_english_is_converted() {
         // #2239: Whisper tags mixed Mandarin/English runs as English.
         let settings = AppSettings {
