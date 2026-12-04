@@ -1053,6 +1053,24 @@ mod macos_impl {
     /// constant; the numeric value is stable ABI.
     const AX_VALUE_CFRANGE_TYPE: u32 = 4;
 
+    /// Messaging timeout (seconds) of each AX call made while the paste
+    /// waits. Well under [`SNAPSHOT_BUDGET_MS`], so one slow answer cannot
+    /// use the whole budget.
+    const SNAPSHOT_AX_TIMEOUT_S: f32 = 0.04;
+    /// Messaging timeout of the reads after the paste. The paste does not
+    /// wait on them.
+    const READ_AX_TIMEOUT_S: f32 = 0.1;
+
+    thread_local! {
+        /// Applications (bundle identifiers) whose focused element was asked
+        /// for twice and both times refused with the same error, other than
+        /// "cannot complete" (which a waking application answers). Their next
+        /// paste skips the retry wait. An element found removes the entry.
+        /// Lives for the session, on the AX thread.
+        static NO_ELEMENT: RefCell<std::collections::HashMap<String, AXError>> =
+            RefCell::new(std::collections::HashMap::new());
+    }
+
     pub enum Msg {
         Snapshot {
             pasted: String,
@@ -1468,10 +1486,10 @@ mod macos_impl {
     /// application's answer (0 when there is none).
     fn focused_element(pid: Option<i32>) -> Result<(Retained, i32), AXError> {
         let in_app = match pid {
-            Some(pid) => focused_in_application(pid),
+            Some(pid) => focused_in_application(pid, SNAPSHOT_AX_TIMEOUT_S),
             None => Err(0),
         };
-        in_app.or_else(|err| focused_system_wide().ok_or(err))
+        in_app.or_else(|err| focused_system_wide(SNAPSHOT_AX_TIMEOUT_S).ok_or(err))
     }
 
     fn frontmost_pid() -> Option<i32> {
@@ -1479,13 +1497,13 @@ mod macos_impl {
         Some(app.processIdentifier())
     }
 
-    fn focused_in_application(pid: i32) -> Result<(Retained, i32), AXError> {
+    fn focused_in_application(pid: i32, timeout: f32) -> Result<(Retained, i32), AXError> {
         unsafe {
             let app = AXUIElementCreateApplication(pid);
             if app.is_null() {
                 return Err(0);
             }
-            AXUIElementSetMessagingTimeout(app, 0.1);
+            AXUIElementSetMessagingTimeout(app, timeout);
             let app = Retained(app as CFTypeRef);
             let app_ref = app.0 as AXUIElementRef;
             // Chromium and Electron apps (Slack, Superhuman) answer only after
@@ -1493,21 +1511,21 @@ mod macos_impl {
             // keeps its full accessibility tree until it quits, which made
             // Slack visibly slower. Such apps are skipped.
             let elem = ax_attr_err(app_ref, "AXFocusedUIElement")?;
-            AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, 0.1);
+            AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, timeout);
             Ok((elem, pid))
         }
     }
 
-    fn focused_system_wide() -> Option<(Retained, i32)> {
+    fn focused_system_wide(timeout: f32) -> Option<(Retained, i32)> {
         unsafe {
             let system = AXUIElementCreateSystemWide();
             if system.is_null() {
                 return None;
             }
-            AXUIElementSetMessagingTimeout(system, 0.1);
+            AXUIElementSetMessagingTimeout(system, timeout);
             let system = Retained(system as CFTypeRef);
             let elem = ax_attr(system.0 as AXUIElementRef, "AXFocusedUIElement")?;
-            AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, 0.1);
+            AXUIElementSetMessagingTimeout(elem.0 as AXUIElementRef, timeout);
             let mut pid: i32 = 0;
             if AXUIElementGetPid(elem.0 as AXUIElementRef, &mut pid) != kAXErrorSuccess {
                 return None;
@@ -1629,28 +1647,68 @@ mod macos_impl {
     /// A first failed lookup that answered this fast is asked again once,
     /// after [`ELEMENT_RETRY_DELAY_MS`]. Applications can refuse the first
     /// question while they wake their accessibility server. Slower failures
-    /// are not retried: the paste waits at most [`SNAPSHOT_BUDGET_MS`].
+    /// are not retried: the paste waits at most [`SNAPSHOT_BUDGET_MS`]. An
+    /// application that refused the same way twice before is not retried
+    /// either ([`NO_ELEMENT`]).
     const ELEMENT_RETRY_WITHIN_MS: u64 = 40;
     const ELEMENT_RETRY_DELAY_MS: u64 = 15;
 
     fn take_snapshot(pasted: String, language: Option<String>) -> TakenSnapshot {
         let started = Instant::now();
         let front = frontmost_pid();
+        let front_id = front.and_then(bundle_id_of);
         let mut found = focused_element(front);
         let mut retried = false;
-        if found.is_err() && started.elapsed() < Duration::from_millis(ELEMENT_RETRY_WITHIN_MS) {
-            std::thread::sleep(Duration::from_millis(ELEMENT_RETRY_DELAY_MS));
-            retried = true;
-            found = focused_element(front);
+        if let Err(&first) = found.as_ref() {
+            if should_retry(front_id.as_deref(), first, started.elapsed()) {
+                std::thread::sleep(Duration::from_millis(ELEMENT_RETRY_DELAY_MS));
+                retried = true;
+                found = focused_element(front);
+                if let (Err(again), Some(id)) = (found.as_ref(), front_id.as_deref()) {
+                    note_no_element(id, first, *again);
+                }
+            }
+        }
+        if let (Ok(_), Some(id)) = (found.as_ref(), front_id.as_deref()) {
+            note_element_found(id);
         }
         let pid = found.as_ref().map(|(_, pid)| *pid).ok().or(front);
         let ax_error = found.as_ref().err().copied();
+        let app_id = if pid == front {
+            front_id
+        } else {
+            pid.and_then(bundle_id_of)
+        };
         TakenSnapshot {
-            taken: anchor_for(found, pasted, language),
+            taken: anchor_for(found, pasted, language, app_id.clone()),
             pid,
-            app_id: pid.and_then(bundle_id_of),
+            app_id,
             ax_error,
             retried,
+        }
+    }
+
+    /// Whether a first failed lookup is asked again: it answered fast, and
+    /// the application has not refused the same way twice before.
+    /// An element was found: the application answers again.
+    pub(super) fn note_element_found(app_id: &str) {
+        NO_ELEMENT.with(|known| known.borrow_mut().remove(app_id));
+    }
+
+    pub(super) fn should_retry(app_id: Option<&str>, first: AXError, elapsed: Duration) -> bool {
+        if elapsed >= Duration::from_millis(ELEMENT_RETRY_WITHIN_MS) {
+            return false;
+        }
+        let known = app_id
+            .is_some_and(|id| NO_ELEMENT.with(|known| known.borrow().get(id) == Some(&first)));
+        !known
+    }
+
+    /// The retry failed too. The same error twice, other than "cannot
+    /// complete", is the application's answer: remember it.
+    pub(super) fn note_no_element(app_id: &str, first: AXError, again: AXError) {
+        if first == again && first != accessibility_sys::kAXErrorCannotComplete {
+            NO_ELEMENT.with(|known| known.borrow_mut().insert(app_id.to_string(), first));
         }
     }
 
@@ -1658,6 +1716,7 @@ mod macos_impl {
         found: Result<(Retained, i32), AXError>,
         pasted: String,
         language: Option<String>,
+        app_id: Option<String>,
     ) -> Result<Anchor, &'static str> {
         let Ok((element, pid)) = found else {
             return Err("skip_no_element");
@@ -1678,6 +1737,8 @@ mod macos_impl {
         }
         let pasted_u16 = pasted.encode_utf16().count();
         let observer = ValueObserver::register(element.0 as AXUIElementRef, pid);
+        // The paste no longer waits: later reads may take longer.
+        unsafe { AXUIElementSetMessagingTimeout(element.0 as AXUIElementRef, READ_AX_TIMEOUT_S) };
         let now = Instant::now();
         debug!("capture: anchored at {} in pid {}", range.location, pid);
         Ok(Anchor {
@@ -1692,7 +1753,7 @@ mod macos_impl {
             pasted_u16,
             language,
             created: now,
-            app_id: bundle_id_of(pid),
+            app_id,
             noted_unaligned: false,
             noted_reformatted: false,
         })
@@ -1760,7 +1821,7 @@ mod macos_impl {
         extern "C" {
             fn CFEqual(cf1: CFTypeRef, cf2: CFTypeRef) -> u8;
         }
-        match focused_in_application(a.pid) {
+        match focused_in_application(a.pid, READ_AX_TIMEOUT_S) {
             Ok((element, _)) => unsafe { CFEqual(element.0, a.element.0) != 0 },
             Err(_) => frontmost_pid().is_none_or(|pid| pid == a.pid),
         }
@@ -2757,5 +2818,40 @@ mod tests {
                 then_drop: true
             })
         );
+    }
+
+    /// The paste waits 15 ms for a retry only where it can help: not for an
+    /// application that already refused the same way twice.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_element_retry_is_skipped_for_an_app_that_never_answers() {
+        use accessibility_sys::{kAXErrorCannotComplete, kAXErrorNoValue};
+        use macos_impl::{note_element_found, note_no_element, should_retry};
+        use std::time::Duration;
+        let fast = Duration::from_millis(5);
+        let app = "com.example.terminal";
+        assert!(should_retry(Some(app), kAXErrorNoValue, fast));
+        assert!(
+            !should_retry(Some(app), kAXErrorNoValue, Duration::from_millis(40)),
+            "a slow first failure is never retried"
+        );
+        // A waking application answers "cannot complete": never remembered.
+        note_no_element(app, kAXErrorCannotComplete, kAXErrorCannotComplete);
+        assert!(should_retry(Some(app), kAXErrorCannotComplete, fast));
+        // Two different answers: not remembered either.
+        note_no_element(app, kAXErrorNoValue, kAXErrorCannotComplete);
+        assert!(should_retry(Some(app), kAXErrorNoValue, fast));
+        // The same refusal twice: the next paste does not wait.
+        note_no_element(app, kAXErrorNoValue, kAXErrorNoValue);
+        assert!(!should_retry(Some(app), kAXErrorNoValue, fast));
+        assert!(should_retry(Some(app), kAXErrorCannotComplete, fast));
+        assert!(should_retry(
+            Some("com.example.other"),
+            kAXErrorNoValue,
+            fast
+        ));
+        // Once it answers, it gets the retry again.
+        note_element_found(app);
+        assert!(should_retry(Some(app), kAXErrorNoValue, fast));
     }
 }
