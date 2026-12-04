@@ -971,6 +971,7 @@
         "tip": {
           "word": "Fra dine ord",
           "form": "Lyder som et af dine ord",
+          "sound": "Lyder som {{word}}",
           "rule": "Fra dine erstatninger",
           "fuzzy": "Tæt på et af dine ord",
           "ai": "Omskrevet af AI-efterbehandling",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} er ikke noget, folk siger, så rettelsen er sikker.",
+          "notAWord": "{{from}} er ikke et ord på nogen af dine sprog, så rettelsen er sikker.",
           "spelling": "Kun stavningen blev ændret, så Handy beholder ordet, som du skrev det.",
           "asking": "{{from}} er også et rigtigt ord, så Handy spørger, før det ændres overalt.",
           "twice": "Handy venter på at se den samme rettelse i to dikteringer.",

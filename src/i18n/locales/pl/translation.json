@@ -971,6 +971,7 @@
         "tip": {
           "word": "Z twoich słów",
           "form": "Brzmi jak jedno z twoich słów",
+          "sound": "Brzmi jak {{word}}",
           "rule": "Z twoich zamian",
           "fuzzy": "Podobne do jednego z twoich słów",
           "ai": "Przepisane przez przetwarzanie AI",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "Nikt tak nie mówi: {{from}}, więc poprawka jest bezpieczna.",
+          "notAWord": "{{from}} nie jest słowem w żadnym z Twoich języków, więc poprawka jest bezpieczna.",
           "spelling": "Zmieniła się tylko pisownia, więc Handy zostawia słowo tak, jak je napisałeś.",
           "asking": "{{from}} to też prawdziwe słowo, więc Handy pyta, zanim zmieni je wszędzie.",
           "twice": "Handy czeka, aż zobaczy tę samą poprawkę w dwóch dyktowaniach.",

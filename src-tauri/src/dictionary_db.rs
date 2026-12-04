@@ -109,6 +109,16 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
 // text, so the noise budget can be measured on the device. Capture's
 // coverage counters also have a per-application twin, `name@bundle.id`
 // (only a bundle identifier, never a title or text).
+//
+// `sound_terms`: the sound tier's state per term (key: the term's fold key):
+// its own threshold, and how often the tier wrote it, the person kept it,
+// put it back, or fixed a span the tier scored too low.
+//
+// `sound_forms`: per term, every heard form the person corrected to it
+// (`polarity = 'heard'`, with its class: `not_a_word`, `phrase`, `word`, and
+// the dictations it came from), and every surface the person put back after
+// the sound tier wrote the term (`polarity = 'rejected'`): it never matches
+// that term again. Evidence accrues per term, not per exact pair.
 const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         from_text   TEXT NOT NULL,
@@ -149,6 +159,27 @@ const LEARNING_TABLES: &str = "CREATE TABLE IF NOT EXISTS learning (
         name  TEXT NOT NULL,
         n     INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (day, name)
+    );
+    CREATE TABLE IF NOT EXISTS sound_terms (
+        term_key    TEXT PRIMARY KEY,
+        threshold   REAL NOT NULL,
+        applied     INTEGER NOT NULL DEFAULT 0,
+        accepted    INTEGER NOT NULL DEFAULT 0,
+        undone      INTEGER NOT NULL DEFAULT 0,
+        missed      INTEGER NOT NULL DEFAULT 0,
+        updated_at  INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sound_forms (
+        term_key    TEXT NOT NULL,
+        form_key    TEXT NOT NULL,
+        form        TEXT NOT NULL,
+        polarity    TEXT NOT NULL DEFAULT 'heard',
+        class       TEXT NOT NULL DEFAULT 'word',
+        seen_count  INTEGER NOT NULL DEFAULT 0,
+        dictations  TEXT NOT NULL DEFAULT '[]',
+        first_seen  INTEGER NOT NULL,
+        last_seen   INTEGER NOT NULL,
+        PRIMARY KEY (term_key, form_key)
     );";
 
 /// Creates the learner's tables when they are missing. Returns `true` when

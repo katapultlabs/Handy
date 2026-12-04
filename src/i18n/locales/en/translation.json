@@ -971,6 +971,7 @@
         "tip": {
           "word": "From your words",
           "form": "Sounds like one of your words",
+          "sound": "Sounds like {{word}}",
           "rule": "From your replacements",
           "fuzzy": "Close to one of your words",
           "ai": "Rewritten by AI post-processing",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} isn't something people say, so the fix is safe.",
+          "notAWord": "{{from}} isn't a word in any of your languages, so the fix is safe.",
           "spelling": "Only the spelling changed, so Handy keeps the word as you wrote it.",
           "asking": "{{from}} is a real word too, so Handy asks before changing it everywhere.",
           "twice": "Handy waits to see the same fix in two dictations.",

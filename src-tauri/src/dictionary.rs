@@ -262,6 +262,11 @@ fn common_key(word: &str) -> String {
     trim_edges(word).to_lowercase().replace('’', "'")
 }
 
+/// True when `word` is a stop word of `language`.
+pub(crate) fn is_common_word(word: &str, language: &str) -> bool {
+    common_words(language).is_some_and(|set| set.contains(common_key(word).as_str()))
+}
+
 /// True when every word of `s` is a common word of `language`.
 fn all_common_in(s: &str, language: &str) -> bool {
     let Some(set) = common_words(language) else {
@@ -444,6 +449,9 @@ impl ToClass {
 /// The class of the heard form of a pair (`from`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FromClass {
+    /// Every token is a letter clump or a token no spoken language can say
+    /// ("JFER", "jfr"): no one says it, so a rule over it is safe.
+    NotAWord,
     /// Two or three tokens, not all of them common words ("super base").
     Phrase,
     /// One token, or only common words. Without a lexicon, a single token
@@ -454,6 +462,7 @@ pub enum FromClass {
 impl FromClass {
     pub fn code(self) -> &'static str {
         match self {
+            Self::NotAWord => "not_a_word",
             Self::Phrase => "phrase",
             Self::RealWord => "real_word",
         }
@@ -604,6 +613,7 @@ fn decide(
         // An explicit edit acts on a term at once and offers anything else.
         Source::History => match (to.is_term(), from) {
             (false, _) => (Offer, "plain_target"),
+            (true, FromClass::NotAWord) => (Act, "term_from_not_a_word"),
             (true, FromClass::Phrase) => (Act, "term_from_phrase"),
             (true, FromClass::RealWord) => (Act, "term_explicit"),
         },
@@ -611,8 +621,9 @@ fn decide(
             // Ordinary word to ordinary word is wording.
             (false, _) => (Drop, "plain_target"),
             // Two signals agree: a term, and a heard form no one says.
+            (true, FromClass::NotAWord) if ctx.close.is_final() => (Act, "term_from_not_a_word"),
             (true, FromClass::Phrase) if ctx.close.is_final() => (Act, "term_from_phrase"),
-            (true, FromClass::Phrase) => (Hold, "read_not_final"),
+            (true, FromClass::Phrase | FromClass::NotAWord) => (Hold, "read_not_final"),
             // The heard form is a word people say: only a repeat may ask.
             (true, FromClass::RealWord) if case_only => (Hold, "case_only"),
             (true, FromClass::RealWord) => (HoldAsk, "heard_real_word"),
@@ -657,13 +668,20 @@ fn judge_pair(mut pair: LearnedPair, ctx: &LearnContext, trace: &mut Trace) -> O
 
     let languages = ctx.languages();
     let tokens = pair.from.split_whitespace().count();
-    pair.from_class = if tokens >= 2 && !all_common_in_any(&pair.from, &languages) {
+    let not_a_word = crate::dictionary_sound::heard_class(&pair.from, ctx.spoken)
+        == crate::dictionary_sound::FormClass::NotAWord;
+    pair.from_class = if not_a_word {
+        FromClass::NotAWord
+    } else if tokens >= 2 && !all_common_in_any(&pair.from, &languages) {
         FromClass::Phrase
     } else {
         FromClass::RealWord
     };
     let from_class = pair.from_class;
     trace.step("heard", true, from_class.code(), || match from_class {
+        FromClass::NotAWord => {
+            "the heard form is a letter clump or a token no language can say".to_string()
+        }
         FromClass::Phrase => "the heard form is two or three words that make no term".to_string(),
         FromClass::RealWord if tokens >= 2 => "the heard form is only common words".to_string(),
         FromClass::RealWord => {
@@ -898,10 +916,26 @@ fn gate_run(run: &ChangedRun, ctx: &LearnContext, trace: &mut Trace) -> Option<L
         return None;
     }
 
+    // How alike the two sides sound by the sound tier's classes, a letter
+    // clump also read as spelled letters ("JFR" as "jay ef ar"). A model
+    // spells a name it never heard far from the name, so this can carry a
+    // pair that the spelling and Double Metaphone gates below would drop.
+    let classes = crate::dictionary_sound::sounds_alike(wrong, right, ctx.spoken);
+    let heard_not_a_word = crate::dictionary_sound::heard_class(wrong, ctx.spoken)
+        == crate::dictionary_sound::FormClass::NotAWord;
+
     // Gate 5a, look similar: bounded character edit distance.
     let longer = nw.chars().count().max(nr.chars().count());
     let distance = strsim::levenshtein(&nw, &nr);
-    if longer == 0 || (distance as f64) / (longer as f64) > 0.6 {
+    let spelled_apart = longer == 0 || (distance as f64) / (longer as f64) > 0.6;
+    if spelled_apart && heard_not_a_word && classes >= crate::dictionary_sound::START_THRESHOLD {
+        trace.step("edit_distance", true, "sounds_alike", || {
+            format!(
+                "{distance} edits over {longer} letters, but the heard non-word sounds \
+                 alike ({classes:.2})"
+            )
+        });
+    } else if spelled_apart {
         trace.fail("edit_distance", "too_different", || {
             format!("{distance} edits over {longer} letters is more than 60%")
         });
@@ -925,13 +959,16 @@ fn gate_run(run: &ChangedRun, ctx: &LearnContext, trace: &mut Trace) -> Option<L
         let close_keys = strsim::levenshtein(&kw, &kr) <= 1;
         let same_first_sound = kw.chars().next() == kr.chars().next();
         let named_right = right.chars().any(char::is_uppercase);
-        if !close_keys && !(same_first_sound && named_right) {
+        let classes_close = classes >= crate::dictionary_sound::FLOOR;
+        if !close_keys && !(same_first_sound && named_right) && !classes_close {
             trace.fail("sound", "sounds_different", || {
                 format!("sound keys {kw} and {kr} are too far apart")
             });
             return None;
         }
-        trace.pass("sound", || format!("sound keys {kw} and {kr}"));
+        trace.pass("sound", || {
+            format!("sound keys {kw} and {kr}; sound classes {classes:.2}")
+        });
     } else {
         trace.step("sound", true, "not_ascii", || {
             "no sound key outside ASCII letters; edit distance stands alone".to_string()

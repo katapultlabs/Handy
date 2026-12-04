@@ -15,6 +15,7 @@ mod dictionary_bench;
 mod dictionary_capture;
 mod dictionary_db;
 mod dictionary_import;
+mod dictionary_sound;
 mod dictionary_store;
 pub mod engine_supervisor;
 mod helpers;

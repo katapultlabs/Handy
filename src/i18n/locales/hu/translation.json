@@ -971,6 +971,7 @@
         "tip": {
           "word": "A szavaidból",
           "form": "Úgy hangzik, mint az egyik szavad",
+          "sound": "Úgy hangzik, mint {{word}}",
           "rule": "A cseréidből",
           "fuzzy": "Hasonlít az egyik szavadra",
           "ai": "Az AI utófeldolgozás átírta",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "A(z) {{from}} nem olyasmi, amit az emberek mondanak, ezért a javítás biztonságos.",
+          "notAWord": "{{from}} egyik nyelvedben sem szó, így a javítás biztonságos.",
           "spelling": "Csak a helyesírás változott, ezért Handy úgy tartja meg a szót, ahogy leírtad.",
           "asking": "A(z) {{from}} valódi szó is, ezért Handy rákérdez, mielőtt mindenhol cserélné.",
           "twice": "Handy megvárja, hogy ugyanazt a javítást két diktálásban lássa.",

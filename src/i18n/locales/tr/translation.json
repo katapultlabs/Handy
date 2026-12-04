@@ -971,6 +971,7 @@
         "tip": {
           "word": "Kelimelerinizden",
           "form": "Kelimelerinizden biri gibi duyuluyor",
+          "sound": "{{word}} gibi duyuluyor",
           "rule": "Değiştirmelerinizden",
           "fuzzy": "Kelimelerinizden birine yakın",
           "ai": "Yapay zeka son işlemesi yeniden yazdı",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} insanların söylediği bir şey değil, o yüzden düzeltme güvenli.",
+          "notAWord": "{{from}} dillerinizin hiçbirinde bir kelime değil, bu yüzden düzeltme güvenli.",
           "spelling": "Yalnızca yazım değişti, o yüzden Handy kelimeyi sizin yazdığınız gibi saklar.",
           "asking": "{{from}} aynı zamanda gerçek bir kelime, o yüzden Handy her yerde değiştirmeden önce sorar.",
           "twice": "Handy aynı düzeltmeyi iki dikteyde görmeyi bekler.",

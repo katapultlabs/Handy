@@ -971,6 +971,7 @@
         "tip": {
           "word": "Depuis vos mots",
           "form": "Ressemble à l'un de vos mots",
+          "sound": "Ressemble à {{word}}",
           "rule": "Depuis vos remplacements",
           "fuzzy": "Proche de l'un de vos mots",
           "ai": "Réécrit par le post-traitement IA",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} n'est pas quelque chose que l'on dit, donc la correction est sûre.",
+          "notAWord": "{{from}} n'est un mot dans aucune de vos langues, la correction est donc sûre.",
           "spelling": "Seule l'orthographe a changé, donc Handy garde le mot tel que vous l'avez écrit.",
           "asking": "{{from}} est aussi un vrai mot, donc Handy demande avant de le changer partout.",
           "twice": "Handy attend de voir la même correction dans deux dictées.",

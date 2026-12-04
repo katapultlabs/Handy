@@ -971,6 +971,7 @@
         "tip": {
           "word": "Från dina ord",
           "form": "Låter som ett av dina ord",
+          "sound": "Låter som {{word}}",
           "rule": "Från dina ersättningar",
           "fuzzy": "Nära ett av dina ord",
           "ai": "Omskrivet av AI-efterbearbetning",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} är inget folk säger, så rättelsen är säker.",
+          "notAWord": "{{from}} är inte ett ord på något av dina språk, så rättelsen är säker.",
           "spelling": "Bara stavningen ändrades, så Handy behåller ordet som du skrev det.",
           "asking": "{{from}} är också ett riktigt ord, så Handy frågar innan det ändras överallt.",
           "twice": "Handy väntar tills det ser samma rättelse i två dikteringar.",

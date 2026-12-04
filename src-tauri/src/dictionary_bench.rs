@@ -72,7 +72,7 @@ pub struct BenchPair {
     pub decision: Option<String>,
     /// The class of the target: "known", "name", or "plain".
     pub to_class: Option<String>,
-    /// The class of the heard form: "phrase" or "real_word".
+    /// The class of the heard form: "not_a_word", "phrase", or "real_word".
     pub from_class: Option<String>,
     pub namey: bool,
     pub match_case: bool,
@@ -535,7 +535,9 @@ impl Sandbox {
         settings.word_replacements = self.settings.word_replacements.clone();
         settings.spoken_languages = self.settings.spoken_languages.clone();
         settings.experimental_enabled = self.settings.experimental_enabled;
-        crate::managers::transcription::trace_text(heard, &settings, language)
+        // The sandbox's own sound evidence, never the app's.
+        let sound = crate::dictionary_store::load_sound_state(&self.conn).unwrap_or_default();
+        crate::managers::transcription::trace_text(heard, &settings, language, Some(&sound))
     }
 
     /// Removes a Custom Word from the sandbox. Its forms stay, as in
@@ -800,6 +802,32 @@ mod tests {
             .iter()
             .find(|p| p.from.as_deref() == Some(from))
             .unwrap_or_else(|| panic!("no pair from {from}: {report:#?}"))
+    }
+
+    #[test]
+    fn one_fix_in_the_lab_makes_an_unseen_spelling_sound_like_the_word() {
+        let mut seed = crate::settings::get_default_settings();
+        seed.experimental_enabled = true;
+        seed.spoken_languages = vec!["en".into(), "es".into()];
+        seed.custom_words = Vec::new();
+        seed.word_replacements = Vec::new();
+        let mut sandbox = Sandbox::new(Some(&seed)).unwrap();
+        sandbox
+            .observe(
+                "Y JFE está programado.",
+                "Y Yoifer está programado.",
+                "history",
+                None,
+                Some("es"),
+                Close::Saved,
+            )
+            .unwrap();
+        let mut base = crate::settings::get_default_settings();
+        base.filler_word_removal_enabled = false;
+        let (text, changes) = sandbox.apply_traced("le dije a Yeyfer y a JFR", None, &base);
+        assert_eq!(text, "le dije a Yoifer y a Yoifer");
+        let marked: Vec<_> = changes.iter().map(|c| (c.heard.as_str(), c.why)).collect();
+        assert_eq!(marked, vec![("Yeyfer", "sound"), ("JFR", "sound")]);
     }
 
     #[test]

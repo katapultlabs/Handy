@@ -4,7 +4,7 @@
 import type { BenchPair, BenchReport, TraceChange } from "@/bindings";
 
 /** Why Handy changed a word, as the trace names it. */
-export type Why = "word" | "form" | "rule" | "fuzzy" | "ai";
+export type Why = "word" | "form" | "rule" | "sound" | "fuzzy" | "ai";
 
 /** A highlighted change in the text, in UTF-16 offsets of the text. */
 export interface Mark {
@@ -139,7 +139,9 @@ export const spaced = (value: string, at: number, text: string): string => {
 };
 
 const asWhy = (why: string): Why =>
-  (["word", "form", "rule", "fuzzy", "ai"].includes(why) ? why : "rule") as Why;
+  (["word", "form", "rule", "sound", "fuzzy", "ai"].includes(why)
+    ? why
+    : "rule") as Why;
 
 /** Marks for a dictation placed at `offset` in the text. */
 export const marksFor = (
@@ -281,9 +283,13 @@ const linesForPair = (pair: BenchPair, key: string): FeedItem[] => {
           kind: "learned",
           text: "learned",
           why:
-            pair.decision === "act" && pair.from_class === "phrase"
-              ? "phrase"
-              : undefined,
+            pair.decision !== "act"
+              ? undefined
+              : pair.from_class === "phrase"
+                ? "phrase"
+                : pair.from_class === "not_a_word"
+                  ? "notAWord"
+                  : undefined,
         },
       ];
     case "noted":
@@ -306,7 +312,8 @@ const linesForPair = (pair: BenchPair, key: string): FeedItem[] => {
           kind: "waiting",
           text: "waiting",
           why:
-            pair.decision === "hold" && pair.from_class === "phrase"
+            pair.decision === "hold" &&
+            (pair.from_class === "phrase" || pair.from_class === "not_a_word")
               ? "notDone"
               : pair.state_reason === "case_only"
                 ? "caseOnly"

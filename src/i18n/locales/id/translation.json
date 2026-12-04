@@ -971,6 +971,7 @@
         "tip": {
           "word": "Dari kata Anda",
           "form": "Terdengar seperti salah satu kata Anda",
+          "sound": "Terdengar seperti {{word}}",
           "rule": "Dari penggantian Anda",
           "fuzzy": "Mirip salah satu kata Anda",
           "ai": "Ditulis ulang oleh pascapemrosesan AI",
@@ -999,6 +1000,7 @@
         },
         "why": {
           "phrase": "{{from}} bukan sesuatu yang biasa diucapkan orang, jadi perbaikannya aman.",
+          "notAWord": "{{from}} bukan kata dalam bahasa mana pun yang Anda gunakan, jadi perbaikannya aman.",
           "spelling": "Hanya ejaan yang berubah, jadi Handy mempertahankan kata seperti yang Anda tulis.",
           "asking": "{{from}} juga kata yang nyata, jadi Handy bertanya dulu sebelum mengubahnya di mana-mana.",
           "twice": "Handy menunggu sampai melihat perbaikan yang sama di dua dikte.",
