@@ -104,7 +104,7 @@ pub fn handle_transcribe_file(app: &AppHandle) {
 pub fn handle_quit_shortcut(app: &AppHandle) {
     // Without a tray icon, a hidden Handy is only reachable from the Dock,
     // which a user who pressed ⌘Q does not expect. Quit, as usual.
-    if !crate::tray_available(app) {
+    if !crate::tray::tray_enabled_for(app) {
         app.exit(0);
         return;
     }
