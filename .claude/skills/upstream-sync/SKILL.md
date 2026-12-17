@@ -133,6 +133,7 @@ In addition to FORK.md §3:
 | `HistorySettings.tsx` | Fork "Learn from History edits" sits next to upstream's controls. Watch hook order (a `useState` used by an effect must come before it). |
 | `src/components/ui/Button.tsx` | Upstream's classes inside the fork's `forwardRef` shape. |
 | `.gitattributes`, `AGENTS.md` | Keep both sides. In the CLI flag table, take upstream's wording and keep the fork's `--transcribe-file` row; run Prettier on the table. |
+| `.github/workflows/build.yml` signing variables | The fork builds without `sign-binaries`, so every upstream signing variable is an empty string there. Tauri treats an empty value as set and fails (Apple certificate import; since #2624 the RPM key: "failed to parse bytes as ascii armored key"). When upstream adds a signing variable, add it to the `env -u` list in `tauriScript` for unsigned builds. A green merge does not test this: only a release run does. |
 | `src/components/onboarding/usePermissions.ts` | Keep `openAccessibilitySetup()` (the drag tile). Since v0.10.2, no `resetMacosPermission` call before it. |
 
 When a merge teaches you a new recurring answer, add a row here (see §8).
