@@ -494,7 +494,10 @@ jobs:
           # Without code signing, the Apple variables above are empty strings.
           # Tauri treats an empty APPLE_CERTIFICATE as set and tries to import
           # it, so unset them and let the config's ad-hoc identity apply.
-          tauriScript: ${{ (contains(inputs.platform, 'macos') && !inputs.sign-binaries && !inputs.sign-macos) && 'env -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD -u APPLE_SIGNING_IDENTITY -u APPLE_ID -u APPLE_ID_PASSWORD -u APPLE_PASSWORD -u APPLE_TEAM_ID bun tauri' || '' }}
+          # The RPM key has the same problem on Linux: an empty
+          # TAURI_SIGNING_RPM_KEY fails with "failed to parse bytes as ascii
+          # armored key", so unset it when sign-binaries is off.
+          tauriScript: ${{ (contains(inputs.platform, 'macos') && !inputs.sign-binaries && !inputs.sign-macos) && 'env -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD -u APPLE_SIGNING_IDENTITY -u APPLE_ID -u APPLE_ID_PASSWORD -u APPLE_PASSWORD -u APPLE_TEAM_ID bun tauri' || (contains(inputs.platform, 'ubuntu') && !inputs.sign-binaries) && 'env -u TAURI_SIGNING_RPM_KEY -u TAURI_SIGNING_RPM_KEY_PASSPHRASE bun tauri' || '' }}
 
       # tauri-action uploads release assets before returning. All AppImage
       # filtering therefore happens inside linuxdeploy above; this verifies the
