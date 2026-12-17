@@ -16,7 +16,7 @@ The user always works in this order. Do not skip a stop point.
 2. **Merge** on `feat/upstream-<version>` in a worktree, after the user says go.
 3. **Fit review**: how upstream's changes fit with the fork, in code and in UX.
 4. **Test build** for the user to try. **Stop** while the user tests and asks for polish.
-5. **Land on `main` and release**. The user runs the release dispatch.
+5. **Land on `main` and release**, after the user's OK.
 6. **Update check**: the user's installed build updates itself.
 7. **Announcement drafts**, then clean up and record what was learned.
 
@@ -215,9 +215,11 @@ requests usually follow; do them on the same branch.
 2. Update `docs/FORK.md` §4 if a fork-only part moved or upstream took one.
 3. Land: `git fetch origin`, `git merge origin/main`, run the §4 checks,
    `git push origin HEAD:main`.
-4. The release dispatch is the user's: the permission classifier blocks it for
-   sessions. Give the command ready to paste:
-   `! gh api -X POST repos/katapultlabs/Handy/actions/workflows/katapult-release.yml/dispatches -f ref=main`
+4. When the user asks for the release, run the dispatch yourself:
+   `gh api -X POST repos/katapultlabs/Handy/actions/workflows/katapult-release.yml/dispatches -f ref=main`.
+   The permission check allows it when the user asked for it in this
+   conversation. If it is refused, give the user the same command with `! `
+   in front to paste.
 5. Watch the run (`gh run list -R katapultlabs/Handy --workflow katapult-release.yml -L 1`,
    `gh run watch <id>`). Known failures:
    - `422 Actions has been disabled for this repository` while settings say
