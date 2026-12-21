@@ -10,19 +10,26 @@ One fix or feature per pull request. Every pull request must fill
 `.github/PULL_REQUEST_TEMPLATE.md`, including the Human Written
 Description and the AI Assistance section.
 
+Text that goes upstream is posted under the fork owner's name. Write it as
+a draft first; post it only after the owner approves that text.
+
 ## 1. Status
 
-| Step                                | Branch             | Status                           |
-| ----------------------------------- | ------------------ | -------------------------------- |
-| Discussion: Dictionary              | none               | Draft below, not posted          |
-| PR: Dictionary core                 | `up/dictionary`    | Waits for the Discussion         |
-| PR: Learn from History edits        | `up/history-learn` | Waits for the core               |
-| PR: macOS in-place capture          | `up/capture`       | Waits for the core               |
-| Discussion + PR: Paste last         | `up/paste-last`    | Not started                      |
-| PR: Architecture docs and AGENTS.md | `up/docs`          | Can go now; stable since 2026-09 |
+| Step                                                    | Where                                            | Status                                                                                                                                                             |
+| ------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Parakeet keeps fuzzy correction after a boost           | upstream PR #2700 (not ours)                     | Same fix as the fork's `Bias::Boost`. We confirmed it from daily use, 2026-12-21. When it merges, take upstream's version at the next merge.                       |
+| Word replacements                                       | upstream PR #1533 (not ours)                     | Same shape as the fork's list. We posted our edge cases and offered tests, 2026-12-21. Do not open a competing pull request.                                       |
+| Discussion: learn corrections from the user's own fixes | https://github.com/cjpais/Handy/discussions/2732 | Posted 2026-12-21. Waits for answers.                                                                                                                              |
+| PR 1: Custom Words spelled exactly (fold match)         | `up/exact-words`                                 | Waits for #1533 and the Discussion                                                                                                                                 |
+| PR 2: Sound-alike matching for taught words             | `up/sound-alike`                                 | Waits for PR 1                                                                                                                                                     |
+| PR 3: Learn from History edits                          | `up/history-learn`                               | Waits for PR 1                                                                                                                                                     |
+| PR 4: macOS learn from the pasted-into field            | `up/capture`                                     | Waits for PR 3                                                                                                                                                     |
+| Smaller features, one Discussion each                   | none                                             | Not started: double-tap lock, ⌘Q to the menu bar, paste last transcript, Accessibility drag tile (after upstream PR #2709, which changes the same onboarding step) |
+| PR: Architecture docs                                   | `up/docs`                                        | Can go now. Remove the fork-only parts of `docs/ARCHITECTURE.md` first.                                                                                            |
 
-No standalone bug fix is pending. `audio_toolkit/text.rs` is identical to
-upstream.
+No standalone bug fix is pending. The fork's CI fix for an empty RPM key
+(`tauriScript` in `.github/workflows/build.yml`) does not apply upstream:
+every upstream build signs with the real key.
 
 ## 2. How to cut an `up/*` branch
 
@@ -31,60 +38,19 @@ upstream.
 3. `git cherry-pick <commits from main>`; squash to a few clear commits.
 4. Remove fork-only parts from the result: the version suffix,
    `docs/TEST_BUILD.md`, `docs/FORK.md`, this file, the `CLAUDE.md`
-   line.
+   line, the learner's Experimental gates that the pull request does not
+   need.
 5. Run the full check set and push to `origin up/<topic>`.
 6. Open the pull request against `cjpais/Handy:main` with the template.
    Leave the Human Written Description for a person to write.
 7. After each review round, merge `up/<topic>` into `main`.
 
-## 3. Discussion draft: Dictionary
+## 3. What the Discussion says
 
-Post in https://github.com/cjpais/Handy/discussions (Ideas). A person
-should read it once and adjust the voice before posting.
-
----
-
-**Title:** Dictionary: learn corrections from the user's edits (follow-up to #1533 and #1369)
-
-Handy already has Custom Words, a flat list with fuzzy matching. Several
-people have asked for the next step: wrong → right pairs that Handy
-learns from what the user actually corrects.
-
-- #1533 (open) adds deterministic word replacements. The maintainer said
-  he wants to merge this or a variant.
-- #1369 (closed) learned corrections from History edits through an LLM.
-  It was closed on process, not on the idea.
-- #1711 (open) exposes custom words to post-processing prompts.
-- #1333 reports fuzzy Custom Words being too aggressive.
-
-We built a version of this on our fork and have used it daily for a
-month. We would like to send it upstream in small pull requests, and are
-asking here first because of the feature freeze.
-
-What it does:
-
-1. Entries are wrong → right pairs in a SQLite table next to History.
-   They apply before post-processing with an exact, word-boundary
-   matcher. No LLM, no network.
-2. Handy learns pairs from two places: the History edit dialog, and (on
-   macOS, opt-in) the text field the transcript was pasted into, read
-   through Accessibility right after the paste.
-3. A learned pair is not applied blindly. Only a clear match to vocabulary
-   the user already taught (close spelling, same phonetic key, unchanged
-   context words) becomes an automatic rule, and it applies only near the
-   same context. Everything else waits in a Suggested list until the user
-   chooses Always replace or Ignore. Grammar and style edits (there/their,
-   contractions, punctuation) are filtered out and never learned.
-4. Everything is behind the Experimental toggle. The hot path is one
-   compiled Aho-Corasick pass; learning runs off the paste path.
-
-Proposed split, one pull request each: the store, matcher and settings
-page; learning from History edits; macOS capture; and the paste-last
-shortcut as a separate idea.
-
-Design document, with the privacy and performance budgets:
-https://github.com/katapultlabs/Handy/blob/main/docs/DICTIONARY_DESIGN.md
-
-Would this be welcome, and is the split right?
-
----
+Discussion #2732 asks if upstream wants the learner, and proposes the split
+in section 1. It builds on #1533: the learner writes only into Custom Words
+and the word replacements. It gives the owner's numbers from 2026-12-03 to
+2026-12-21: 853 dictations, about 40,000 words, 39 words fixed, 10 learned
+rules active, 7 suggestions rejected, capture read the field after 509 of
+837 pastes, and no learned rule had to be undone. Use newer numbers from
+`dictionary.db` (counts only, never words) when you reply.
